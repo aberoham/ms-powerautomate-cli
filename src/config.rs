@@ -18,7 +18,7 @@
 //!   Redactor recognises.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -129,9 +129,13 @@ impl Config {
     pub fn save(&self, dir: &Path, redactor: &Redactor) -> Result<()> {
         let value = serde_json::to_value(self)?;
         let data = serde_json::to_vec_pretty(&value)?;
-        // The value check covers strings whose JSON escaping hides a match;
+        // The value checks cover strings whose JSON escaping or percent
+        // encoding hides a match;
         // the byte check covers numbers and everything else as written.
-        if redactor.recognises_value(&value) || redactor.recognises_bytes(&data) {
+        if redactor.recognises_value(&value)
+            || redactor.redact_value(&value) != value
+            || redactor.recognises_bytes(&data)
+        {
             return Err(PaflowError::message(
                 "refusing to save config.json: a value in it looks like a secret (a token the \
                  tool holds, or a JSON Web Token); configuration never holds secrets",
@@ -316,7 +320,7 @@ fn read_verified(
 #[cfg(unix)]
 fn repair_unreadable(path: &Path, expected: &fs::Metadata, warnings: &mut dyn Write) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let handle = OpenOptions::new().write(true).open(path)?;
+    let handle = fs::OpenOptions::new().write(true).open(path)?;
     let opened = handle.metadata()?;
     if !opened.is_file() || !same_file(expected, &opened) {
         return Err(refusal(path, "changed while it was being opened"));
@@ -370,6 +374,19 @@ mod tests {
         assert_eq!(saved, stored);
         assert_eq!(Config::load(&root, &mut no_warnings()).unwrap(), config);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn save_refuses_an_encoded_secret() {
+        let dir = tempdir().unwrap();
+        let redactor = Redactor::new();
+        redactor.register("canary+slash/0001");
+        let mut config = Config::default();
+        config
+            .extra
+            .insert("later".into(), "x=canary%2Bslash%2F0001".into());
+        assert!(config.save(dir.path(), &redactor).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[test]

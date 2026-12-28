@@ -194,12 +194,14 @@ async fn drive<P>(
                 results_only: globals.results_only || defaults.results_only,
             };
             let interrupt = env.interrupt.clone();
-            // Dropping the command drops what it holds, such as a file it
-            // was writing.
+            // The interrupt is polled first, so that its signal handlers are
+            // in place before the command does anything, and so that a
+            // pending interrupt wins. Dropping the command drops what it
+            // holds, such as a file it was writing.
             let result = tokio::select! {
                 biased;
-                result = command(&mut env, &options, payload) => result,
                 () = interrupt.wait() => Err(PaflowError::Interrupted),
+                result = command(&mut env, &options, payload) => result,
             };
             match result {
                 Ok(outcome) => printer.deliver(&mut env, outcome),
@@ -282,7 +284,12 @@ impl Printer {
             None => None,
             Some(None) => return self.fail(env, true, &unprintable()),
             Some(Some((safe, line))) => {
-                if env.stderr.write_all(&line).is_err() {
+                // Flushed as well: a buffer could accept it and lose it.
+                let told = env
+                    .stderr
+                    .write_all(&line)
+                    .and_then(|()| env.stderr.flush());
+                if told.is_err() {
                     let error = PaflowError::message(
                         "the results are not printed, because what they leave out could not be \
                          written to standard error",
@@ -303,10 +310,13 @@ impl Printer {
 
     /// Exit 1: the error document on stdout under `--json`, otherwise
     /// `Error: …` on stderr. An error document that cannot be printed
-    /// safely falls back to stderr.
+    /// safely falls back to stderr. Every address in the message loses its
+    /// query, which can carry a signature that nobody registered.
     fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
+        let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
+        let message = env.redactor.redact_encoded(&message);
         if json_mode && !self.stdout_failed {
-            if let Some((stdout, bytes)) = printable(env, &error_value(error), true) {
+            if let Some((stdout, bytes)) = printable(env, &error_value(error, &message), true) {
                 return match env.stdout.write_all(&bytes) {
                     Ok(()) => Outcome::finished(
                         1,
@@ -319,11 +329,7 @@ impl Printer {
                 };
             }
         }
-        let _ = writeln!(
-            env.stderr,
-            "Error: {}",
-            sanitize_multiline(&error.to_string())
-        );
+        let _ = writeln!(env.stderr, "Error: {}", sanitize_multiline(&message));
         Outcome::finished(1, None)
     }
 
@@ -406,15 +412,22 @@ impl Printer {
             text.strip_prefix("error: ").unwrap_or(text).to_owned()
         };
         // Clap quotes the value it refused, which could be a secret pasted
-        // into the wrong place. That value is left out, and any other URL in
-        // the message is redacted as in free text.
+        // into the wrong place. That value is left out. Clap drops terminal
+        // codes from what it prints, so a value that holds any is not found
+        // there as it was typed: then the whole message goes.
         let message = match error.get(clap::error::ContextKind::InvalidValue) {
             Some(clap::error::ContextValue::String(value)) if !value.is_empty() => {
-                message.replace(&format!(" '{value}'"), "")
+                let quoted = format!(" '{value}'");
+                if message.contains(&quoted) {
+                    message.replace(&quoted, "")
+                } else {
+                    "a value that an option does not take (not repeated here)\n\n\
+                     For more information, try '--help'."
+                        .to_owned()
+                }
             }
             _ => message,
         };
-        let message = crate::redact::urls_in_text(&message, &env.redactor);
         let json_mode = json_requested(args, json_default);
         self.fail(env, json_mode, &PaflowError::message(message))
     }
@@ -512,7 +525,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_incomplete_result_exits_4_and_is_printed_whole() {
+    async fn the_exit_code_a_command_gives_is_kept_and_its_result_printed_whole() {
         let (env, captured) = Env::in_memory();
         let outcome = driven(env, &["--json"], async |_, options, _| cut_short(options)).await;
         assert_eq!(outcome.exit_code, 4);
@@ -537,26 +550,67 @@ mod tests {
         assert_eq!(outcome.document.unwrap().scope, Some(scope));
     }
 
-    struct Refusing;
+    /// Refuses to write, or accepts the bytes and loses them on a flush.
+    struct Refusing {
+        accepts: bool,
+    }
 
     impl Write for Refusing {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.accepts {
+                return Ok(bytes.len());
+            }
             Err(std::io::Error::other("closed"))
         }
         fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+            Err(std::io::Error::other("closed"))
         }
     }
 
     #[tokio::test]
     async fn results_whose_scope_cannot_be_told_are_not_printed() {
-        let captured = Captured::default();
-        let env = Env::with_writers(Box::new(captured.stdout.clone()), Box::new(Refusing));
-        let flags = ["--json", "--results-only"];
-        let outcome = driven(env, &flags, async |_, options, _| cut_short(options)).await;
-        assert_eq!(outcome.exit_code, 1);
-        let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
-        assert_eq!(printed["error"]["code"], "CommandFailed");
+        for accepts in [false, true] {
+            let captured = Captured::default();
+            let env = Env::with_writers(
+                Box::new(captured.stdout.clone()),
+                Box::new(Refusing { accepts }),
+            );
+            let flags = ["--json", "--results-only"];
+            let outcome = driven(env, &flags, async |_, options, _| cut_short(options)).await;
+            assert_eq!(outcome.exit_code, 1);
+            let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+            assert_eq!(printed["error"]["code"], "CommandFailed", "{accepts}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_error_shows_no_query_and_no_encoded_secret() {
+        for flags in [&["--json"][..], &[]] {
+            let (env, captured) = Env::in_memory();
+            env.redactor.register("canary+slash/0001");
+            let outcome = driven(env, flags, async |_, _, _| {
+                Err(PaflowError::message(
+                    "no answer from https://contoso.example/run?sig=canary-sig-0001 for \
+                     canary%2Bslash%2F0001",
+                ))
+            })
+            .await;
+            assert_eq!(outcome.exit_code, 1);
+            let printed = captured.stdout.text() + &captured.stderr.text();
+            assert!(printed.contains("contoso.example/run"), "{printed}");
+            assert!(!printed.contains("canary"), "{printed}");
+        }
+    }
+
+    /// A pending interrupt wins, so nothing starts after it.
+    #[tokio::test]
+    async fn a_command_does_not_start_after_an_interrupt() {
+        let (mut env, _) = Env::in_memory();
+        let interrupt = Arc::new(ManualInterrupt::default());
+        interrupt.fire();
+        env.interrupt = interrupt;
+        let outcome = driven(env, &[], async |_, _, _| unreachable!()).await;
+        assert_eq!(outcome.exit_code, 130);
     }
 
     #[tokio::test]

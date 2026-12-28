@@ -1015,8 +1015,7 @@ mod tests {
         assert_eq!(store.keys(), vec!["account", "account:0"]);
 
         store.set_secret("account:s1:5", b"stale").unwrap();
-        delete_all_chunks(&store, "account").unwrap();
-        store.delete("account").unwrap();
+        delete_value_with_chunk_size(&store, "account", Some(32)).unwrap();
         assert!(store.keys().is_empty());
     }
 
@@ -1123,8 +1122,7 @@ mod tests {
         let store = MemoryStore::default();
         store_value_with_chunk_size(&store, "account", &"a".repeat(100), Some(32)).unwrap();
         store.set_secret("account:s1:0", b"stale").unwrap();
-        delete_all_chunks(&store, "account").unwrap();
-        store.delete("account").unwrap();
+        delete_value_with_chunk_size(&store, "account", Some(32)).unwrap();
         assert!(store.keys().is_empty());
     }
 

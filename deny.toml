@@ -2,10 +2,11 @@
 # Advisories come from https://github.com/rustsec/advisory-db.
 
 [graph]
-# The platforms the tool is meant for.
+# The platforms the tool is meant for, and the one CI tests on Linux.
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
     "x86_64-pc-windows-msvc",

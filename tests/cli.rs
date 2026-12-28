@@ -112,6 +112,24 @@ fn an_unknown_command_or_flag_exits_1_and_is_not_repeated() {
     }
 }
 
+/// Clap drops terminal codes from a value it quotes, so the value cannot be
+/// found in the message as it was typed.
+#[test]
+fn a_refused_value_with_terminal_codes_is_not_repeated() {
+    for value in [
+        "--json=\u{1b}[31mcanary\u{1b}[0m-0001",
+        "--json=canary-0001",
+    ] {
+        for args in [&["version", value][..], &["version", value, "--json"]] {
+            let output = paflow().args(args).assert().code(1).get_output().clone();
+            let printed = [output.stdout, output.stderr].concat();
+            let printed = String::from_utf8(printed).unwrap();
+            assert!(!printed.contains("canary"), "{printed}");
+            assert!(printed.contains("--help"), "{printed}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn variables_set_flag_defaults_and_a_flag_wins() {
     let harness = Harness::new();

@@ -462,7 +462,8 @@ impl Drop for RedactingWriter {
 /// What stands in place of a part of a URL that is not shown.
 pub const REDACTED_PART: &str = "REDACTED";
 
-/// What `urls_in_text` writes in place of a URL that does not parse.
+/// What `urls_in_text` writes in place of a URL that does not parse, or that
+/// it cannot make safe.
 pub const UNREADABLE_URL: &str = "[unreadable URL]";
 
 /// `text` with every URL in it cut to its scheme, host and path. User
@@ -503,7 +504,16 @@ pub fn urls_in_text(text: &str, redactor: &Redactor) -> String {
         let prefix = cut.map_or(token, |cut| &token[..cut]);
         match ::url::Url::parse(prefix) {
             Ok(parsed) if is_harmless(prefix, &parsed, redactor) => output.push_str(prefix),
-            Ok(parsed) => output.push_str(&scheme_host_and_path(&parsed, redactor)),
+            Ok(parsed) => {
+                // Putting the path in order can bring a secret together
+                // that no single segment holds.
+                let clean = scheme_host_and_path(&parsed, redactor);
+                if redactor.recognises(&clean) || redactor.recognises(&percent_decode(&clean)) {
+                    output.push_str(UNREADABLE_URL);
+                } else {
+                    output.push_str(&clean);
+                }
+            }
             Err(_) => output.push_str(UNREADABLE_URL),
         }
         if cut.is_some() {
@@ -937,12 +947,12 @@ mod tests {
         // public-data lint does not read it.
         let broken = ["https://", "[bad?token=canary-token-0001"].concat();
         let text = format!(
-            "From https://api.flow.microsoft.com/a/b?api-version=1&sig=canary-sig-0001. Or \
+            "From https://contoso.example/a/b?api-version=1&sig=canary-sig-0001. Or \
              \"HTTP://contoso.example/y#code=canary-code-0001\", or {broken} now"
         );
         assert_eq!(
             urls_in_text(&text, &redactor),
-            "From https://api.flow.microsoft.com/a/b?REDACTED Or \
+            "From https://contoso.example/a/b?REDACTED Or \
              \"HTTP://contoso.example/y?REDACTED or [unreadable URL]?REDACTED now"
         );
         for text in [
@@ -994,6 +1004,6 @@ mod tests {
         }
         // The secret shows only in the address as it is parsed.
         let address = "https://contoso.example/a-registered/x/../secret%2D0001";
-        assert_ne!(urls_in_text(address, &redactor), address);
+        assert_eq!(urls_in_text(address, &redactor), UNREADABLE_URL);
     }
 }

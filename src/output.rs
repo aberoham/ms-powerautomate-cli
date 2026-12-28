@@ -94,10 +94,11 @@ impl Completeness {
             && self.unresolved == 0
             && self.reasons.is_empty()
             && self.sources.values().all(|source| {
-                matches!(
-                    source.status,
-                    SourceStatus::Read | SourceStatus::NotRequested
-                )
+                source.reason.is_none()
+                    && matches!(
+                        source.status,
+                        SourceStatus::Read | SourceStatus::NotRequested
+                    )
             })
     }
 }
@@ -143,14 +144,15 @@ pub enum SourceStatus {
     NotRequested,
 }
 
-/// The failure document: `{"error": {"code", "status", "message"}}`.
-pub fn error_value(error: &PaflowError) -> Value {
+/// The failure document: `{"error": {"code", "status", "message"}}`, with
+/// the error's message as the caller made it safe to show.
+pub fn error_value(error: &PaflowError, message: &str) -> Value {
     let (code, status) = error.metadata();
     json!({
         "error": {
             "code": code,
             "status": status,
-            "message": error.to_string(),
+            "message": message,
         }
     })
 }
@@ -284,7 +286,7 @@ mod tests {
 
     #[test]
     fn the_error_document_has_code_status_and_message() {
-        let value = error_value(&PaflowError::message("bad flag").context("parsing"));
+        let value = error_value(&PaflowError::message("x").context("y"), "parsing: bad flag");
         assert_eq!(
             value,
             json!({"error": {"code": "CommandFailed", "status": 0, "message": "parsing: bad flag"}})

@@ -8,6 +8,10 @@
 //! In both, a link at the destination is refused, and the temporary file is
 //! removed when anything fails. A link in the folders above the destination
 //! is followed: `/tmp` is one on macOS.
+//!
+//! Two limits. On Windows the file takes its access list from the folder it is
+//! in: the tool sets none. And a folder where other people may rename files is
+//! not a safe place to save to, because they could change the temporary file.
 
 use std::fs;
 use std::io::{self, Write};
@@ -163,9 +167,7 @@ pub fn replace_own_file(path: &Path, data: &[u8]) -> Result<()> {
     if check_dir_kind(&folder)?.is_none() {
         ensure_private_dir(&folder)?;
     }
-    if fs::symlink_metadata(path).is_ok_and(|found| is_link_like(&found)) {
-        return Err(refusal(path, "is a link, refusing to replace it"));
-    }
+    check_destination(path, Existing::Replace)?;
     let mut file = temporary_in(&folder)?;
     file.write_all(data)?;
     file.as_file().sync_all()?;

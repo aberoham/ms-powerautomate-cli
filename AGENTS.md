@@ -25,8 +25,9 @@ version` is its only command. It has no network code and no sign-in.
    the same change.
 6. **A file that a person named is written through `files::NewFile`,** and the tool's own files
    through `files::replace_own_file`. Nothing else writes a file.
-7. **Never pass off part as whole.** A result carries a `Completeness`, and one that is not plainly
-   complete exits 4 and says so, under `--results-only` too.
+7. **Never pass off part as whole.** A result carries a `Completeness`. One that is not plainly
+   complete says so, under `--results-only` too. Section 3.3 of the specification says when it also
+   exits 4.
 8. **Secrets** are registered with the redactor when they arrive. Everything printed goes through
    `Env`'s streams, never `println!`.
 

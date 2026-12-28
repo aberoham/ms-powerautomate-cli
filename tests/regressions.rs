@@ -51,6 +51,8 @@ fn r36_results_only_cannot_hide_an_outcome_that_is_not_plainly_complete() {
         outcome.sources.insert("dataverse".into(), source(status));
         outcome
     };
+    let mut explained = with_source(SourceStatus::Read);
+    explained.sources.get_mut("dataverse").unwrap().reason = Some("why".into());
     for outcome in [
         Completeness {
             complete: false,
@@ -72,6 +74,7 @@ fn r36_results_only_cannot_hide_an_outcome_that_is_not_plainly_complete() {
             reasons: vec![Reason::StoppedEarly],
             ..Completeness::local()
         },
+        explained,
         with_source(SourceStatus::Failed),
         with_source(SourceStatus::StoppedEarly),
         with_source(SourceStatus::NotApplicable),
@@ -245,6 +248,52 @@ async fn r38_an_interrupted_write_leaves_nothing() {
         assert_eq!(names(dir.path()), ["kept.json"]);
     }
     assert_eq!(fs::read(&kept).unwrap(), b"mine");
+}
+
+/// A real signal, delivered to a child process while it holds a partial file.
+#[cfg(unix)]
+#[test]
+fn r38_a_signal_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "signalled_child", "--ignored"])
+        .env("PAFLOW_TEST_FOLDER", dir.path())
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+    // The child leaves this only when the signal reached it as an interrupt.
+    assert_eq!(names(dir.path()), ["interrupted"]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "run by r38_a_signal_leaves_nothing"]
+async fn signalled_child() {
+    use ms_powerautomate_cli::env::{Interrupt, Signals};
+    let Some(folder) = std::env::var_os("PAFLOW_TEST_FOLDER").map(PathBuf::from) else {
+        return;
+    };
+    // The order in `cli::drive`: the interrupt first, then the command,
+    // which here is signalled before it first waits.
+    tokio::select! {
+        biased;
+        () = Signals.wait() => {}
+        () = async {
+            let mut file =
+                NewFile::create(&folder.join("flow.json"), Existing::Keep, LIMIT).unwrap();
+            file.append(b"part").unwrap();
+            let sent = std::process::Command::new("kill")
+                .args(["-TERM", &std::process::id().to_string()])
+                .status()
+                .unwrap();
+            assert!(sent.success());
+            std::future::pending::<()>().await;
+            file.place().unwrap();
+        } => {}
+    }
+    assert_eq!(names(&folder), [""; 0]);
+    fs::write(folder.join("interrupted"), "").unwrap();
 }
 
 #[test]

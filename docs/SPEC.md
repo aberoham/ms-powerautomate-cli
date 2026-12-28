@@ -1269,7 +1269,7 @@ someone else.
   credentials; and literal values of headers named `Authorization`, `x-api-key`, `api-key`,
   `x-functions-key` or `Ocp-Apim-Subscription-Key` (wals#1, m365#6418).
 - **One function writes files** (R-38): a private temporary file beside the destination, created
-  exclusively with mode 0600, streamed with a size limit, checked, then put in place by an
+  exclusively with mode 0600 (on Windows it takes the folder's access list), streamed with a size limit, checked, then put in place by an
   operation that fails if the name exists (a hard link and unlink, or the platform's no-replace
   rename), so that there is no gap between checking and placing. An existing file is never
   replaced without `--force`. A symbolic link at the destination is refused. Interruption
@@ -1418,8 +1418,8 @@ The rules for writes of draft 0.1 are now section 7.2 and get their tests with t
 
 ### 9.3 Defects that look present in those projects today
 
-Found by reading source, not by running anything. Step 0.1 read each line again, at the commits the
-introduction names. All ten are there. Four were worded too broadly and are corrected here: `flow
+Found by reading source, not by running anything. Step 0.1 read each line again, at the commits that
+`contrib/fetch-research.sh` names. All ten are there. Four were worded too broadly and are corrected here: `flow
 export`, `flow set`, the stale response in Terraform, and the .NET host test. Reporting them upstream
 is a decision for the maintainer (D5).
 
@@ -1509,7 +1509,10 @@ could not answer stays a gate on that work: it is not built on a guess.
   exit rule of the result envelope, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for
   the wording, R-27, R-29, R-30, R-35, R-36.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
-  to R-03, R-39, R-40.
+  to R-03, R-39, R-40. The storage code copied in 0.1 has no caller yet. Settle these before it gets
+  one: two processes that save `config.json` at once; a delete that macOS refuses without saying so;
+  a failure after the new credential is already stored; a key that looks like another key's chunk;
+  and links at the lock file on Windows.
 - **1.4 Environments and `doctor`.** `env list`, `env get`, `env default`, `OrgBinding`, the
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
   R-37.

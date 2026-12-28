@@ -3,7 +3,7 @@
 //! scans every tracked file, the research included. It is adapted from
 //! `ms-spo-cli` (`tests/fixture_lint.rs`), and fails on:
 //!
-//! - a globally unique identifier (GUID) that is neither synthetic
+//! - a globally unique identifier (GUID), with or without its hyphens, that is neither synthetic
 //!   (`00000000-0000-4000-8000-0000000000NN`) nor an allowed Microsoft
 //!   constant;
 //! - an email address outside `*.example`, internationalised ones included;
@@ -80,6 +80,7 @@ const RULE_DENY: &str = "term from PAFLOW_LINT_DENYLIST";
 const RULE_REVIEWS: &str = "review history is private and must stay outside the published tree";
 const RULE_UNREADABLE: &str = "file could not be read; the lint fails closed";
 const RULE_NOT_UTF8: &str = "file is not UTF-8 text; the lint cannot check it";
+const RULE_LINK: &str = "a symbolic link cannot be checked";
 const RULE_MISSING: &str = "named file does not exist; the lint fails closed";
 const RULE_PRIVATE_PATH: &str =
     "file path holds data the lint refuses (a deny-list term, GUID, address, URL or home path)";
@@ -174,7 +175,13 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
         if path_is_private(file, denylist) {
             findings.push(file_finding(file, RULE_PRIVATE_PATH));
         }
-        match read_for_scan(&root.join(file)) {
+        // What a link says is not what it leads to.
+        let path = root.join(file);
+        if std::fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink()) {
+            findings.push(file_finding(file, RULE_LINK));
+            continue;
+        }
+        match read_for_scan(&path) {
             Ok(Some(text)) => findings.extend(scan_text(file, &text, denylist)),
             Ok(None) => {} // listed by git but deleted in the working tree
             Err(rule) => findings.push(file_finding(file, rule)),
@@ -277,7 +284,10 @@ fn scanned_files(root: &Path) -> Vec<String> {
                 .stdout
                 .split(|byte| *byte == 0)
                 .filter(|name| !name.is_empty())
-                .map(|name| String::from_utf8_lossy(name).replace('\\', "/"))
+                .map(|name| {
+                    String::from_utf8(name.to_vec())
+                        .unwrap_or_else(|_| panic!("a tracked file name is not UTF-8"))
+                })
                 .collect::<BTreeSet<_>>()
         });
     let all = listed.unwrap_or_else(|| walk(root));
@@ -416,7 +426,7 @@ fn scan_text(file: &str, text: &str, denylist: &[DenyTerm]) -> Vec<Finding> {
                     value,
                 });
             };
-            for (start, guid) in guids(&form) {
+            for (start, guid) in guids(&form).into_iter().chain(compact_guids(&form)) {
                 if !guid_allowed(&guid) {
                     found(RULE_GUID, start, guid, String::new());
                 }
@@ -495,6 +505,28 @@ fn guids(line: &str) -> Vec<(usize, String)> {
         } else {
             start += 1;
         }
+    }
+    found
+}
+
+/// Runs of exactly 32 hex digits, as a GUID is written in the host of an
+/// environment, given back with hyphens.
+fn compact_guids(line: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for run in line.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if run.len() == 32 && run.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            let groups = [
+                &run[..8],
+                &run[8..12],
+                &run[12..16],
+                &run[16..20],
+                &run[20..],
+            ];
+            found.push((start, groups.join("-")));
+        }
+        start += run.len();
+        start += line[start..].chars().next().map_or(0, char::len_utf8);
     }
     found
 }
@@ -703,6 +735,10 @@ const ORGANISATION_SUFFIXES: &[&str] = &[
     ".sharepoint.com",
     ".onmicrosoft.com",
     ".environment.api.powerplatform.com",
+    ".environment.api.powerplatformusercontent.com",
+    ".environment.api.gov.powerplatform.microsoft.us",
+    ".environment.api.high.powerplatform.microsoft.us",
+    ".environment.api.appsplatform.us",
 ];
 
 /// A label that names a region or a service rather than an organisation:
@@ -730,12 +766,15 @@ fn is_synthetic_organisation(host: &str) -> bool {
     match suffix {
         ".sharepoint.com" => matches!(name, "contoso" | "contoso-my" | "contoso-admin"),
         ".onmicrosoft.com" => name == "contoso",
-        ".environment.api.powerplatform.com" => false,
+        _ if suffix.starts_with(".environment.") => false,
         _ => {
             let named = matches!(labels[0], "contoso" | "globaldisco");
-            labels[usize::from(named)..]
-                .iter()
-                .all(|label| is_regional(label))
+            // With no name and no placeholder before it, only the region
+            // itself passes: an organisation could be called `crm123`.
+            (named || after_placeholder || labels.len() == 1)
+                && labels[usize::from(named)..]
+                    .iter()
+                    .all(|label| is_regional(label))
         }
     }
 }
@@ -763,9 +802,12 @@ fn organisation_hosts(line: &str) -> Vec<(usize, String)> {
                     == 2;
             let start = if escaped { start + 2 } else { start };
             let host = &lower[start..at + suffix.len()];
-            // `-admin.sharepoint.com` alone is a suffix.
-            if start < at && !host.starts_with('-') {
-                found.push((start, host.to_owned()));
+            // `-my` and `-admin` stand after a placeholder, as in
+            // `<tenant>-my.sharepoint.com`.
+            let ending = ["-my.sharepoint.com", "-admin.sharepoint.com"].contains(&host);
+            let trimmed = host.trim_start_matches('-');
+            if start < at && !ending {
+                found.push((start + host.len() - trimmed.len(), trimmed.to_owned()));
             }
         }
     }
@@ -817,7 +859,6 @@ const MICROSOFT_HOSTS: &[&str] = &[
     "gov.service.flow.microsoft.us",
     "high.service.flow.microsoft.us",
     "learn.microsoft.com",
-    "login.microsoftonline.com",
     "management.azure.com",
     "schema.management.azure.com",
     "service.flow.appsplatform.us",
@@ -854,7 +895,21 @@ fn url_allowed(url: &str) -> bool {
     {
         return true;
     }
+    // A signature or a code in a query is a credential, whatever the host.
+    let query = url.split_once('?').map_or("", |(_, query)| query);
+    if query
+        .to_ascii_lowercase()
+        .split(['&', '#', ';'])
+        .any(|pair| pair.starts_with("sig=") || pair.starts_with("code="))
+    {
+        return false;
+    }
     match host.as_str() {
+        // The first segment names a tenant, by its id or by its domain.
+        "login.microsoftonline.com" => segments.first().is_none_or(|tenant| {
+            matches!(tenant.as_str(), "common" | "organizations" | "consumers")
+                || is_synthetic(tenant)
+        }),
         "graph.microsoft.com" => {
             segments.is_empty()
                 || segments[0] == "v1.0"
@@ -973,6 +1028,9 @@ fn guid_detection_needs_the_whole_shape_and_a_non_hex_boundary() {
     assert!(guids("a00000000-0000-4000-8000-000000000001").is_empty());
     assert!(guids("00000000-0000-4000-8000-000000000001f").is_empty());
     assert!(guids("0000000-0000-4000-8000-000000000001").is_empty());
+    let compact = join(&["id é ", "3f2a9c1e7b4d4e0a", "9c8f1a2b3c4d5e6f", "."]);
+    assert_eq!(scan_text("f", &compact, &[]).len(), 1);
+    assert!(scan_text("f", "00000000000040008000000000000001", &[]).is_empty());
     let real = join(&["3f2a9c1e", "-7b4d-4e0a-9c8f-", "1a2b3c4d5e6f"]);
     for text in [
         join(&["case-", &real]),
@@ -1071,6 +1129,8 @@ fn urls_pass_only_on_allowed_host_and_path_pairs() {
         "unitedstates-002.azure-apihub.net/x",
         "prod-00.westus.logic.azure.com/workflows/x",
         "europe.api.flow.microsoft.com/providers",
+        "login.microsoftonline.com/fabrikam.example/oauth2/v2.0/token",
+        "api.flow.microsoft.com/x?a=1&sig=value",
         "api.flow.microsoft.com.evil.test/",
         "[::1]/x",
         "contoso.com/",
@@ -1103,6 +1163,7 @@ fn only_the_synthetic_organisations_hosts_pass() {
         "<org>.crm4.dynamics.com, *.crmN.dynamics.com, {org}.{region}.dynamics.com, crm.dynamics.com",
         "globaldisco.crm9.dynamics.com",
         "contoso-my.sharepoint.com and contoso.onmicrosoft.com",
+        "<tenant>-my.sharepoint.com and <tenant>-admin.sharepoint.com",
         "{prefix}.{shard}.environment.api.powerplatform.com",
     ] {
         assert!(refused(text).is_empty(), "{text}: {:?}", refused(text));
@@ -1114,11 +1175,22 @@ fn only_the_synthetic_organisations_hosts_pass() {
         join(&["fabrikam", ".crm.microsoftdynamics.us"]),
         join(&["contoso.fabrikam", ".crm.dynamics.com"]),
         join(&["org1a2b3c4d", ".crm.dynamics.com"]),
+        join(&["crm123", ".crm4.dynamics.com"]),
+        join(&["api", ".crm4.dynamics.com"]),
+        join(&[
+            "0123456789abcdef.01",
+            ".environment.api.powerplatformusercontent.com",
+        ]),
+        join(&[
+            "0123456789abcdef.01",
+            ".environment.api.gov.powerplatform.microsoft.us",
+        ]),
         join(&["fabrikam", ".sharepoint.com"]),
         join(&["fabrikam", ".onmicrosoft.com"]),
         join(&["0123456789abcdef.01", ".environment.api.powerplatform.com"]),
     ] {
         assert_eq!(refused(&format!("at {host}/x")), [host.as_str()]);
+        assert_eq!(refused(&format!("at --{host}/x")), [host.as_str()]);
         assert_eq!(
             scan_text("docs/research/x.md", &host, &[]).len(),
             1,
@@ -1165,7 +1237,7 @@ fn urls_are_cut_at_markdown_and_quote_boundaries_and_nested_ones_are_found() {
     );
     let nested = join(&[
         "https",
-        "://login.microsoftonline.com/x?redirect=",
+        "://login.microsoftonline.com/common?redirect=",
         "https",
         "://intranet.corp.test/y",
     ]);
