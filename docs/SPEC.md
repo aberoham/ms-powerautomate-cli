@@ -228,7 +228,8 @@ JSON is one envelope:
 **How the exit code is decided** (R-14, R-15, R-26). Three steps, in this order, so that no two
 rules can both apply.
 
-*Step 1: the scope is fixed before any request.*
+*Step 1: the scope is fixed before any of the data asked for is read*, once the target is
+resolved and the tokens are known to be had or not.
 
 | Invocation | Required sources |
 |---|---|
@@ -243,7 +244,7 @@ rules can both apply.
 |---|---|
 | `source-unavailable` | a required source of `all` is `not-consented` or `sign-in-needed` |
 | `source-failed` | a required source failed before its first page |
-| `stopped-early` | a source, or one constituent request of a source, failed after at least one page, an empty page included; a link or token repeated or could not be followed; the page ceiling was reached |
+| `stopped-early` | a source failed after at least one page, an empty page included; one constituent request of a source failed, at any point, while another of that source returned a page; a link or token repeated or could not be followed; the page ceiling was reached |
 | `unresolved` | a combined inventory holds records whose links contradict each other (section 8) |
 | `inherently-lossy` | a run list came from the Dataverse copy or the Power Platform API |
 | `ingestion-gap` | that copy records a gap inside the window asked for |
@@ -260,7 +261,7 @@ outcome says `retention: assumed-default`; a retention of 0 is reported as inges
 | | Condition | Exit |
 |---|---|---|
 | 1 | interrupted | 130 |
-| 2 | refused before reading: arguments, an unavailable required source, a name matched while a list was incomplete | 1 |
+| 2 | refused: arguments; the source named by `--source X`, or the default source, is unavailable; a name matched while a list was incomplete | 1 |
 | 3 | no required source completed a single page | 1, with the errors |
 | 4 | any reason remains | 4, with everything that was read |
 | 5 | otherwise | 0 |
@@ -285,7 +286,7 @@ of human output, and on standard error under `--results-only`.
   | `workflow:<id>` | Dataverse | `workflowid` |
   | `unique:<id>`, `resource:<id>` | Dataverse | `workflowidunique`, `resourceid` |
   | a bare id | both | each surface's own id, as below |
-  | an exact display name | the command's | a complete list of that surface. Names are not unique (Community), so two matches are an error listing both, never "first wins" |
+  | an exact display name | the one `--source` names, else the default source of `flow list` for this target | a complete list of that surface. Names are not unique (Community), so two matches are an error listing both, never "first wins" |
 
 - `<run>`: an opaque string. Run ids are about 33 upper-case letters and digits, not GUIDs
   (Community, rcb#7).
@@ -302,14 +303,22 @@ came from. **No id is ever tried as another kind of id** (R-18).
 | The reference is native to | The command needs | What happens |
 |---|---|---|
 | the surface the command needs | | one read there |
-| the flow service | Dataverse | Read the flow-service record. If it states `workflowEntityId`, read that row in the organisation bound to the environment. If it states none, refuse: "no Dataverse row is stated for this flow" |
+| the flow service | Dataverse | **Refused until Q12 is answered** (the same gate as the combined inventory, section 8). After that: read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
 | Dataverse | the flow service | Refused, with the advice to give `service:<id>`. No link in that direction is known (Q12) |
-| either | either (`flow get`, `flow definition`, `flow diff`, `flow owners`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
+| either | either (`flow get`, `flow definition`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
+| either | each surface in turn (`flow owners`, `flow connections`) | The reference's own surface is read. The other is added only through the rows above, and is otherwise reported as not read |
+| either | the surface a saved envelope names (`flow diff`) | That surface, by the rows above. `flow diff` has no `--source` |
 
-So `run get <env> workflow:<id> <run>` is refused until Q12 finds a link from a row to a
-flow-service name, and the run commands take `service:`, a portal address, a bare id or a name.
+**The Power Platform API is addressed by `workflowid`.** Microsoft's reference calls its parameter
+`workflowId` and the research reads it as the Dataverse key (Docs for the name; Derived for the
+equality, Q12). So for references it counts as Dataverse: `run list --source dataverse` and
+`--source ppapi` take `workflow:`, a bare id or a name, and refuse `service:`. The flow-service
+run commands (`run list` by default, `run get`, `run actions`, `run content`, `trigger`) take
+`service:`, a portal address, a bare id or a name, and refuse `workflow:`.
 
-A bare id is looked up on every surface this sign-in has, **and every one of them must answer**:
+A bare id is looked up on every surface **the target has** and this sign-in can reach, **and every
+one of them must answer**. An `org:` target has Dataverse alone: there a bare id is a
+`workflowid`, and the default source of every command is `dataverse`.
 
 | Result | Outcome |
 |---|---|
@@ -332,7 +341,7 @@ the phase in section 11.
 | `version` | local | | 0 |
 | `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read] [--device-code] [--dataverse-org URL] [--cloud public]` | auth | | 1 |
 | `auth add-resource NAME [--env <env>]`, `auth refresh`, `auth status`, `auth list`, `auth default <account>`, `auth logout` | auth/local | | 1 |
-| `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env>` | read | F, P, D | 1 |
+| `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env> [--flow <flow>] [--run <run>]` | read | F, P, D | 1 |
 
 #### Looking
 
@@ -357,12 +366,23 @@ the phase in section 11.
 **`doctor --for "<command>"`** takes the words of a command as they would be typed, parses them
 with the same parser, and evaluates that command's `Need` for that invocation without running it.
 
-**`doctor --probe NAME`** runs one named, fixed, read-only request from the route list and prints
-the **shape** of the answer: field names and types, which fields were absent or null, how many
-rows, the distinct values of a status field, and the host of a link with any identifier in it
-replaced by a placeholder. It never prints a name, an id or a value, so its output can go into
-`docs/api-notes.md`. Probes are how section 12.2's questions are asked before the command that
-depends on the answer is built (section 11).
+**`doctor --probe NAME`** runs one named, fixed set of read-only requests from the route list and
+prints the **shape** of the answers and nothing that belongs to the tenant:
+
+- field names and their types, and which were absent or null. A key that a maker chose (the name
+  of an action, a trigger, a parameter or a connection reference) is printed as `<key>`;
+- quantities only as `none`, `one` or `several`, never a count;
+- values only of fields whose vocabulary the service defines (a status, a `type`, a
+  `modernflowtype`), never free text, a name or an id;
+- a comparison only as `equal`, `subset` or `differs`;
+- the host of a link with every identifier in it replaced by a placeholder.
+
+A probe that looks at one flow or one run takes `--flow` or `--run`, and prints neither.
+
+A test feeds each probe a fixture full of planted names, ids and numbers and asserts that none
+reaches the output. So a probe's output, and only that, may be copied into `docs/api-notes.md`.
+Probes are how section 12.2's questions are asked before the command that depends on the answer
+is built (section 11).
 
 **`flow list`.** The default source is the first this sign-in has of `service`, `dataverse`,
 `ppapi`. The header and `outcome.sources` say which kind of flow the chosen source cannot contain.
@@ -409,7 +429,7 @@ Copilot Studio or agent flow, and the export is refused as a non-goal; a row whe
 missing is exported with a note that its kind is unknown.
 
 **`flow diff`** compares a saved envelope with the flow as it is now, read from the same surface
-as the envelope. It refuses an envelope from another tenant, environment or flow, or of a format
+as the envelope. It refuses an envelope from another tenant, environment, organisation or flow, or of a format
 it does not know. It compares `content` alone, reports a change of state separately, and prints
 what differs by JSON path, without values unless `--show-values` is given.
 
@@ -671,7 +691,7 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "pauto.flow/1", "read_at", "tenant", "environment", "source": {"surface", "route"}, "ids", "state", "content"}` |
+| **envelope** | `flow definition` | `{"format": "pauto.flow/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "state", "content"}` |
 | **backup** | a write, after version 1 | section 7 |
 
 - **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
@@ -1367,7 +1387,8 @@ could not answer stays a gate on that work: it is not built on a guess.
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
   R-37.
 - **1.5 Plain flow reads and the probes for session A.** `flow list --source service` (both
-  requests), `dataverse` and `ppapi`; `flow get`; the resolver. Probes: `flow-list-variants`,
+  requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time: translation between surfaces waits for Q12
+  and arrives with 1.8. Probes: `flow-list-variants`,
   `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`, `ppapi-flows`,
   `environment-record`. R-15 within a surface, R-18, R-23, R-24, R-25.
 - **1.6 Live session A** (section 11.1).
@@ -1439,7 +1460,7 @@ resource was refused when the registration was made, that refusal and its code a
    known to hold a personal, a shared, a solution and a non-solution flow; without one, Q7b stays
    open and both requests stay.
 7. Record answers in `docs/api-notes.md`: status codes, field names and types, and the output of
-   probes, which holds no tenant data by construction. **Never** copy names, addresses, ids or
+   probes, which is built to hold no tenant data (section 3.5). **Never** copy names, addresses, ids or
    counts from any other output, and never commit a trace.
 
 A question the account or the tenant cannot answer **stays an Assumption**, and stays a gate.
@@ -1476,13 +1497,13 @@ more: 29 for the flow service and 20 for Dataverse.
 
 | | Question | Asked by | Session | Until answered |
 |---|---|---|---|---|
-| Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | `auth login`; `run list` | A; B for runs | Ask for both; expect an administrator |
+| Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made, recorded by the person who made it; `auth login`; `run list` | before A; A; B for runs | Ask for both; expect an administrator |
 | Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | The spelling is data; sign-in is sequential |
 | Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | `org:<host>` |
-| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | `auth login` | A | Expect an administrator |
+| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator |
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | 404 is "missing, hidden or elsewhere" |
-| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which counts rows by `type` and `modernflowtype` with no `type` filter | A | Never infer "not in a solution" |
-| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants` | A | Send both |
+| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | Never infer "not in a solution" |
+| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | `--source ppapi` states it may be solution flows only |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | Use `api.flow.microsoft.com` only |
 | Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | Stop and exit 4 |
@@ -1595,4 +1616,8 @@ is stricter, and agy accepted that and the other three points not taken.
 that meet them: how duplicate keys are detected in JSON without a new dependency, and access lists
 for key files on Windows.
 
-Draft 0.3 has not been reviewed.
+A closure check of draft 0.3 by Codex found two of its six blockers still open and raised two
+more, and agy's found the same four and no others. All were small: no reference rule for the Power Platform API's run list; one row of the exit
+table that still contradicted `--source all`; probes that printed counts while claiming to print
+no tenant data; and a read-only session asked to find out who may consent. agy added that a
+probe would have printed the names makers give their actions. This text has those fixes, and holds translation between surfaces back until Q12 is answered.
