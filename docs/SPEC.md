@@ -159,7 +159,9 @@ is never cut short by something set elsewhere. A `--page-size` above a route's k
 is refused before sending.
 
 The write flags arrive with the first write, in phase W (section 7): `--dry-run`, `--yes`,
-`--expect-digest HEX`, `--no-write`.
+`--expect-digest HEX`, `--accept-unconditional`, `--no-write`, `--backup-dir DIR`. **None of them
+can be set by a variable**, except `PAFLOW_NO_WRITE=1`: nothing in an environment can approve a
+write.
 
 `PAFLOW_CONFIG_DIR` moves the configuration. **No variable or flag changes an endpoint.** A
 Dataverse organisation that cannot be discovered is named as the target itself, `org:<host>`
@@ -344,7 +346,7 @@ the phase in section 11.
 | Command | Class | Surface | From |
 |---|---|---|---|
 | `version` | local | | 0 |
-| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read\|write] [--browser] [--dataverse-org URL] [--cloud public]` | auth | | 1 |
+| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access LEVEL] [--browser] [--dataverse-org URL] [--cloud public]` | auth | | 1; the levels `write` and `admin-write` from W and 4 |
 | `auth add-resource NAME [--env <env>]`, `auth refresh`, `auth status`, `auth list`, `auth default <account>`, `auth logout` | auth/local | | 1 |
 | `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env> [--flow <flow>] [--run <run>]` | read | F, P, D | 1 |
 
@@ -489,7 +491,8 @@ src/
   ids.rs                      EnvironmentId, FlowRef, RunId, OrgBinding
   odata.rs                    ODataLiteral, ODataExpr
   capability.rs               Need, Capability, have/missing/unknown (section 6)
-  routes.rs                   ReadRoute, ReadPost: every request the tool can send
+  routes.rs                   ReadRoute, ReadPost, WriteRoute: every request the tool can send
+  safety.rs                   from phase W: plans, approval, the one send, reconciliation
   paging.rs                   one loop, one strategy per surface (section 4.8)
   http.rs                     the one transport: origin check, retry, bounds, tracing
   files.rs                    the one way a file is written (section 7.5)
@@ -517,7 +520,8 @@ three faults).
 ### 4.3 Requests can only come from a list
 
 `routes.rs` holds every method and path that reaches tenant data, as enum variants. A test asserts
-that the set holds no method but `GET` and the listed `ReadPost`s (R-29). Another scans the source
+that the read routes hold no method but `GET` and the listed `ReadPost`s, and that a `WriteRoute`
+can be reached only through `safety.rs` (R-29). Another scans the source
 for HTTP calls made outside `http.rs` and `auth.rs`, and for host or api-version literals outside
 `cloud.rs` and `routes.rs` (m365#6297: two ARM addresses written out in a command were missed by a
 host move for nine months).
@@ -583,6 +587,9 @@ definition to the service, and nothing read shows what the service does with it.
   interrupted. Never without a limit (m365 `request.ts:202`; tf#1246: 401 retried for ever;
   sc#511). While one request to a host waits out a `Retry-After`, no other request goes to that
   host.
+- **A write is transmitted once.** None of the retries above applies to a `WriteRoute`: not a
+  connection error, not 429, not a 5xx, and not the refresh-and-repeat after a 401. The token is
+  checked to have minutes left before the send. A test counts transmissions under each failure.
 - **Reads are sequential by default.** A command that makes one request per flow or per action
   says how many before it starts.
 - **Headers.** `User-Agent: ms-powerautomate-cli/<version>`. A fresh `x-ms-client-request-id` on
@@ -768,7 +775,7 @@ service read is asked to prove identity: Dataverse's `WhoAmI` returns a Datavers
 business unit and an organisation id, and they are kept as what they are.
 
 1. **Choose.** `--resources` names any of `flow-service`, `power-platform-api`, `dataverse`. The
-   default is all three. `--access` is `read`, `admin-read` or, from phase W, `write`.
+   default is all three. `--access` is `read` or `admin-read`, and later `write` and `admin-write` (point 3 below).
 2. **Sign in interactively** for the first chosen resource whose host is known, plus `openid`,
    `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. Device
    code is the default, as in `spo`. `--browser` signs in with the system browser and PKCE, is
@@ -829,12 +836,21 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
    consent to the flow service alone, and the tool then sees the user's flows and no solutions.
 2. **Dataverse has no read-only permission.** `user_impersonation` gives the tool everything the
    user's security roles allow in that environment (Docs).
-3. **The access level is a setting of this tool, not a limit on the token.** `admin-read` adds no
-   permission: an administrative route answers according to the caller's role. Below `write`
-   the tool refuses every write before planning it. **It is not containment.** Anything running as the
-   same user can read the same credential. To give an agent read-only access, give it a
-   registration without write permissions and an account whose Dataverse role is read-only;
-   `docs/auth.md` and `SKILL.md` say so.
+3. **What the access level limits, and what it does not.**
+
+   | Level | Flow service scopes asked for | The tool then |
+   |---|---|---|
+   | `read` | the read scopes | plans no write and uses no administrative route |
+   | `admin-read` | the same | also uses the administrative reads. It adds no permission: such a route answers by the caller's role |
+   | `write`, from phase W | also `Flows.Manage.All` | plans writes to flows the caller owns |
+   | `admin-write`, from phase 4 | the same as `write` | also plans the administrative writes |
+
+   Raising the level needs `auth login` again, and for `write` a registration made with
+   `--with-writes` and consented to. On the flow service the level does decide which scopes the
+   token holds. **On Dataverse it limits nothing**: `user_impersonation` is all there is.
+   **It is not containment.** Anything running as the same user can read the same credential. To
+   give an agent read-only access, give it a registration without write permissions and an
+   account whose Dataverse role is read-only; `docs/auth.md` and `SKILL.md` say so.
 
 ### 5.3 Hosts, clouds and the Dataverse organisation
 
@@ -1065,7 +1081,9 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 
   | Delivered | Answer | The read shows | Outcome | Exit |
   |---|---|---|---|---|
-  | no | | not read | `not_sent`: refused locally, declined, or no connection | 1, or 3 when declined |
+  | no, `--dry-run` | | not read | `planned`: the plan and its digest are printed | 0 |
+  | no | | not read | `not_sent`: refused locally (`--no-write`, an access level too low, a digest that does not match, a refused plan) or no connection | 1 |
+  | no | | not read | `not_sent`: declined at the prompt, or `--no-input` without `--yes` | 3 |
   | yes or not known | any | unreadable | `unknown` | 4 |
   | yes or not known | accepted or none | as intended | `applied` | 0 |
   | yes | refused | as intended | `changed_by_other`: it is as asked, and not by this request | 4 |
@@ -1090,11 +1108,17 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   replaces content is not offered until a precondition is shown to work.
 - **An unconditional delete or stop is offered, and says what it is.** A flow outside a solution
   exists on the flow service alone, and that is where most clean-up is. For those two operations
-  the tool reads the flow again immediately before sending and stops if its fingerprint differs
-  from the plan's. A gap of milliseconds remains. The plan and the report say: "this request
-  carries no precondition; a change made in that instant is not detected". For a stop the cost of
-  that is nothing. For a delete it is a flow deleted in a state a moment newer than the saved
-  copy, and the saved copy is why it is acceptable.
+  the tool reads the flow again as the last thing before sending and stops if the fingerprint
+  differs from the plan's. **A window remains, and its length is not known.** The plan says:
+  "this request carries no precondition; a change made after the last read is not detected", and
+  for a delete the approval must acknowledge that sentence (`--accept-unconditional` beside
+  `--yes`). A stop could turn off a flow someone had just turned on again; a delete could remove
+  an edit newer than the saved copy.
+- **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
+  the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
+  or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
+  Fields the service changes by itself (throttling and licence data, estimates) are left out, so
+  that a digest from `--dry-run` still matches a moment later.
 - **Each operation defines its own proof**: the statuses that mean accepted, the read that
   reconciles, the predicate for success, the deadline, and what stays ambiguous. A row whose
   `statecode` is 1 is not a trigger that registered; a 404 after a delete may be a hidden row.
@@ -1133,20 +1157,72 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 | Write | Flow in a solution | Flow outside a solution | Approval | Known before it ships |
 |---|---|---|---|---|
 | `flow disable <env> <flow>` | Dataverse `PATCH` of the state, with `If-Match` | flow service `stop` | `y` or `--yes` | Q13. Whether `statecode` must be sent with `statuscode` (every client sends both; Microsoft's sample sends one). The answer of `stop` on a flow already off |
-| `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the flow's name; `--yes` only with `--expect-digest` | The answers for a flow that is on, off, missing and someone else's. How a deleted flow reads back on each surface |
+| `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the first eight characters of the flow's id, which the plan shows beside its name, owner and route; `--yes` only with `--expect-digest` | The answers for a flow that is on, off and missing. How a deleted flow reads back on each surface |
 
-- **A delete saves the definition first** (section 7.2), and the report gives the file's path.
-- **A delete of a flow that is on is refused**: turn it off first. Two steps, two approvals, and
-  the first shows whether anything depended on it.
+**Which route.** A write never guesses the surface and never falls back to the other one.
+
+| Route | Offered only when |
+|---|---|
+| Dataverse | the reference resolves to a `workflow` row that was read in the organisation bound to the environment; Q13 has shown that the table enforces ETags; the row came with one |
+| flow service | the flow-service record was read, **and** there is positive evidence that the flow has no Dataverse row: the environment has no database, or Q12 has found a field of the record that says so and a Dataverse read in that environment confirms no row names this flow |
+| neither | the evidence is missing, unreadable or contradictory. An unreadable Dataverse row is not "outside a solution" (R-24). The plan is refused and says what could not be established |
+
+The classification is made again in the last read before sending. The flow-service route is
+therefore gated on Q12 wherever a database exists, and its write scope on a sign-in at the level
+`write` that a person has consented to (Q1).
+
+**What is refused before a plan.**
+
+- **A Dataverse row that is not an ordinary cloud flow.** The `workflow` table also holds classic
+  workflows, business rules, business process flows, desktop flows and Copilot Studio flows
+  (Docs). A write selects `category`, `type` and `modernflowtype` and goes ahead only on 5, 1 and
+  0. A missing `modernflowtype` is a refusal until Q20 is answered. The same holds on the flow
+  service wherever its record says what kind of flow it is.
+- **A suspended flow.** `flow disable` does not touch it: writing a state over a suspension might
+  clear the reason it was suspended. A flow already off is reported as such and nothing is sent.
+- **An `org:` target on the flow-service route.** It has only Dataverse, so only the Dataverse
+  route exists there; the digest holds the organisation's id.
+
+**What proves each one.** An accepted answer is any 2xx until the live step has recorded the
+exact statuses, which then replace "any".
+
+| Operation | Route | Read back | Applied when | Deadline |
+|---|---|---|---|---|
+| disable | Dataverse | the row | `statecode` is 0 and the ETag moved | one read, then again for 30 s |
+| disable | flow service | the record | its state is the stopped one | the same |
+| delete | Dataverse | the row by key | accepted, **and** the read is 404 | the same |
+| delete | flow service | the record | accepted, **and** the read is 404 | the same |
+
+After a delete, a 404 alone proves nothing: it is also what a hidden flow answers. So a delete
+whose answer was lost, followed by a 404, is `unknown`, reported as "no longer visible to you:
+deleted or hidden", exit 4. An accepted delete still readable at the deadline is `not_applied`.
+The write outcomes of section 7.2 decide the exit code of a write; section 3.3's steps are for
+reads.
+
+- **A delete saves the stored content first**, after approval, to a private file that is never
+  overwritten, under `--backup-dir` or the configuration directory's `backups/`. Its name is a
+  time and a random value, nothing from the service. It holds `paflow.backup/1`: the envelope of
+  section 4.9 beside the raw answer, with the secret warning of section 7.5. Nothing is written
+  to disk between the last read and the send. The file is read back and its hash compared with
+  the plan's before the last read; a mismatch ends the command. The report gives its path.
+- **A delete needs the flow to be positively off** on the route's own surface. On, suspended or
+  unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
+  anything depended on it.
+- **A delete cancels runs that are in progress or waiting** (Docs). Where the flow service can be
+  read, the plan says whether any run is running; where it cannot, the plan says that this was
+  not checked.
 - **A delete says what cannot come back**: the run history; for a flow outside a solution, the
   flow's id and its owner. Microsoft documents a restore within 21 days by an environment
   administrator, which comes back turned off (Docs). Whether that covers a delete through
   Dataverse is not known, and the plan says so until it is.
-- **A managed flow is not deleted** (section 7.2).
+- **A managed flow is not deleted** (section 7.2), and "managed: unknown" is a refusal.
+- **Below the access level `write` no plan is made**, not even with `--dry-run`. A write never
+  starts a sign-in (section 5.2).
 - **One flow at a time.** A clean-up of many is a loop over `flow list --json`, with each plan
   shown or each digest given. A batch form is considered once the single form has been used.
 - **Deleting someone else's flow** needs the administrative routes and arrives with phase 4, as
-  `admin flow disable` and `admin flow delete`, under the same contract.
+  `admin flow disable` and `admin flow delete`, under the same contract. Until then that case is
+  tested against mocks only.
 
 **Later, each when its question is answered.**
 
@@ -1451,16 +1527,23 @@ could not answer stays a gate on that work: it is not built on a guess.
 
 ### Phase W: the clean-up writes
 
-It follows phase 1 directly and needs only what phase 1 built. Session A must have answered Q13
-for the Dataverse forms; the flow-service forms do not wait for it.
+It follows phase 1 directly. What each route waits for is in section 7.3: the Dataverse forms for
+Q13, the flow-service forms for Q12 wherever a database exists, both from session A.
 
-- **W.1 The write path.** `safety.rs`: plans, digests, approval, one send, reconciliation and the
-  outcomes of section 7.2. `WriteRoute`. The access level `write`. `--dry-run`, `--yes`,
-  `--expect-digest`, `--no-write`. The saved copy. `docs/safety.md`. R-29, and one named test for
-  each rule of section 7.2, added to section 9.2 in this step.
-- **W.2** `flow disable`. **W.3** `flow delete`.
-- **W.4 Live**, on flows the maintainer made for it: each form, a declined plan, a stale digest, a
-  flow changed between plan and send, a flow that is not theirs.
+- **W.1 The write path.** `safety.rs`: plans, fingerprints, digests, approval, one transmission,
+  reconciliation and the outcomes of section 7.2. `WriteRoute`. The access level `write`, and
+  `--with-writes` in the registration request. `--dry-run`, `--yes`, `--expect-digest`,
+  `--accept-unconditional`, `--no-write`, `--backup-dir`. `docs/safety.md`. R-29, and one named
+  test for each rule of section 7.2, added to section 9.2 in this step.
+- **W.2** `flow disable`, each route. **Live before it is merged**, on a flow the maintainer made
+  for it: the plan, a declined plan, a stale digest, a flow changed between plan and send, the
+  statuses, which go into section 7.3, and whether the flow service honours `If-Match` after all.
+  If it does, the unconditional form is dropped.
+- **W.3** `flow delete`, each route, live before it is merged in the same way, on flows made to be
+  deleted. It needs step 1.7, and so Q14, for the saved copy.
+
+A sign-in at the level `write` needs a registration with the write permission, consented by a
+person beforehand. That it works is the first thing W.2's live step shows (Q1).
 
 **Release v0.2.0.**
 
@@ -1494,8 +1577,8 @@ for the Dataverse forms; the flow-service forms do not wait for it.
   pages.
 - **4.3** `admin flow get`, `admin flow owners`, `--details`. **4.4** `admin flow uses`.
   **4.5** `admin run list`. **4.6 Live.**
-- **4.7** `admin flow disable`, `admin flow delete`, `admin flow restore`. **4.8 Live**, on flows
-  the maintainer names.
+- **4.7** The access level `admin-write`; `admin flow disable`. **4.8** `admin flow delete`. Each
+  live before it is merged, on flows the maintainer names.
 
 ### Phase 5: app-only
 
@@ -1534,8 +1617,8 @@ A question the account or the tenant cannot answer **stays an Assumption**, and 
 
 | If `doctor` shows | Do next |
 |---|---|
-| Flow service and Dataverse | 1.7, 1.8 if its gate passed, then phase 2 |
-| Flow service only | 1.7 for the flow service, then phase 2. 1.8 and phase 3 wait for a sign-in that has Dataverse |
+| Flow service and Dataverse | 1.7, 1.8 if its gate passed, then phase W for the routes whose gates passed, then phase 2 |
+| Flow service only | 1.7 for the flow service; phase W only in an environment without a database; then phase 2. 1.8 and phase 3 wait for a sign-in that has Dataverse |
 | Supported resources only | 1.7 for Dataverse; then the probes of 2.1 and a session before 2.6; then phase 3 |
 | A Power Platform administrator | Phase 4 after phase 2 |
 | No delegated consent, but an application user | Bring phase 5 forward |
@@ -1576,7 +1659,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | Stop and exit 4 |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | `run content` is not built |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | No combined inventory; no `workflow:` reference on a flow-service command |
-| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | No write |
+| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | No write through Dataverse |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | `flow definition` is not built |
 | Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
@@ -1696,3 +1779,12 @@ likely later, as an explicit setting; and **writes early**. The last goes agains
 advice for a read-only version 1. It is met by bringing forward only the two clean-up writes, by
 the contract of section 7.2, and by saying plainly that a delete on the flow service carries no
 precondition.
+
+Both reviewers then read the two writes, with the decision itself out of scope, and both said
+"not yet". They found the same gaps: nothing chose between the two routes, so a managed solution
+flow could have reached the unconditional delete; a 404 after a delete was taken as proof; the
+general retry rules would have applied to a write; a typed name did not identify a flow. agy
+added that a Dataverse id could name something that is not a cloud flow at all, that a delete
+cancels running runs, and that a variable could have approved a write. Section 7.3 now answers
+each. One point was taken differently from Codex: an accepted delete followed by a 404 counts as
+applied.
