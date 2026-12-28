@@ -18,6 +18,12 @@ test_bash=${TEST_BASH:-bash}
 work=$(mktemp -d "${TMPDIR:-/tmp}/create-paflow-app-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+# A real az on PATH must never answer instead of the fake one.
+if [ "$(PATH="$here/fake-bin:$PATH" command -v az)" != "$here/fake-bin/az" ]; then
+  echo "error: the fake az is missing or not executable; nothing was run" >&2
+  exit 1
+fi
+
 # Synthetic identifiers.
 T=00000000-0000-4000-8000-000000000001
 OTHER_T=00000000-0000-4000-8000-000000000009
@@ -536,8 +542,8 @@ test_update_changes_only_what_differs() {
   expect_out "WARNING: this grant gives more than the plan asks for: it also holds User.Read"
   expect_line "    application (client) id: $APP_ID"
   expect_mutations <<EOF
-PATCH /applications/$APP_OBJ {"requiredResourceAccess":$RRA,"publicClient":{"redirectUris":["http://localhost:8400","http://localhost/callback"]}}
 PATCH /servicePrincipals/$APP_SP {"appRoleAssignmentRequired":true}
+PATCH /applications/$APP_OBJ {"requiredResourceAccess":$RRA,"publicClient":{"redirectUris":["http://localhost:8400","http://localhost/callback"]}}
 PATCH /oauth2PermissionGrants/g1 {"scope":"openid User.Read profile offline_access"}
 EOF
   end_case
@@ -611,12 +617,102 @@ test_timeout_after_create_took_effect_reports_it() {
   write_state
   run "${restricted_vars[@]}" --apply
   expect_status nonzero
-  expect_err "exists with appId $NEW2; run again with CLIENT_ID=$NEW2"
+  expect_err "exist, with appId $NEW2. Check in the Entra admin center which one you created"
   # The suggested re-run finishes the job.
   : >"$FAKE_AZ_LOG"
   run "${restricted_vars[@]}" "CLIENT_ID=$NEW2" --apply
   expect_status 0
   expect_out "Owner: the application has no owner; add the signed-in user"
+  end_case
+}
+
+test_every_app_of_that_name_is_reported_after_an_unclear_create() {
+  new_case every_app_of_that_name_is_reported_after_an_unclear_create
+  # Somebody else's application takes the same name during the run.
+  APPS="{\"id\":\"$APP_OBJ\",\"appId\":\"$APP_ID\",\"displayName\":\"Other\",\"signInAudience\":\"AzureADMyOrg\",\"owners\":[]}"
+  edit '^rest --method POST --url [^ ]*/v1.0/applications ' 1 app "$APP_ID" '{"displayName": "Power Automate CLI (paflow)"}'
+  fault '^rest --method POST --url https://graph.microsoft.com/v1.0/applications --body' timeout true
+  write_state
+  run "${restricted_vars[@]}" --apply
+  expect_status nonzero
+  expect_err "with appId $APP_ID, $NEW2. Check"
+  end_case
+}
+
+test_an_open_app_is_restricted_before_any_other_change() {
+  new_case an_open_app_is_restricted_before_any_other_change
+  done_state
+  EXTRA_SPS="{\"id\":\"$APP_SP\",\"appId\":\"$APP_ID\",\"appRoleAssignmentRequired\":false}"
+  APPS=$(app_json isFallbackPublicClient=false)
+  GRANTS="$DONE_GRANTS,$(grant_json gAll AllPrincipals null "$GRAPH_SP" openid)"
+  fault '^rest --method PATCH --url [^ ]*/applications/' definite false
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --apply
+  expect_status nonzero
+  [ "$(mutations | sed -n 1p)" = "PATCH /servicePrincipals/$APP_SP {\"appRoleAssignmentRequired\":true}" ] ||
+    problem "the app was not restricted first: $(mutations)"
+  end_case
+}
+
+test_a_read_without_an_answer_is_not_taken_as_empty() {
+  local what
+  for what in owners appRoleAssignedTo appRoleAssignments oauth2PermissionGrants; do
+    new_case "no_answer_for_$what"
+    done_state
+    fault "^rest --method GET --url [^ ]*/$what" empty false
+    write_state
+    run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
+    expect_status nonzero
+    expect_err "is not a page of the collection"
+    expect_no_mutation
+    end_case
+  done
+}
+
+test_an_app_with_application_permissions_is_refused() {
+  new_case an_app_with_application_permissions_is_refused
+  done_state
+  ASSIGNMENTS="$DONE_ASSIGNMENT,{\"id\":\"a2\",\"principalId\":\"$APP_SP\",\"resourceId\":\"$GRAPH_SP\",\"appRoleId\":\"$FLOWS_READ\"}"
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --apply
+  expect_status nonzero
+  expect_err "already holds application permissions"
+  expect_no_mutation
+  end_case
+}
+
+test_earlier_assignees_are_listed() {
+  new_case earlier_assignees_are_listed
+  done_state
+  ASSIGNMENTS="$DONE_ASSIGNMENT,{\"id\":\"a2\",\"principalId\":\"$GROUP\",\"resourceId\":\"$APP_SP\",\"appRoleId\":\"$ROLE\"}"
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example CONSENT=tenant
+  expect_status 0
+  expect_out "assigned earlier, kept: user or group $GROUP"
+  expect_out "WARNING: the tenant-wide consent below covers these 1 too."
+  reject_out "kept: user or group $ALEX"
+  end_case
+}
+
+test_a_switched_account_stops_apply() {
+  new_case a_switched_account_stops_apply
+  edit '^account show' 2 tenant "" "{\"tenant\": \"$OTHER_T\"}"
+  write_state
+  run "${restricted_vars[@]}" --apply
+  expect_status nonzero
+  expect_err "az is signed in to tenant '$OTHER_T'"
+  expect_no_mutation
+  end_case
+}
+
+test_a_name_that_reorders_text_is_cleaned() {
+  new_case a_name_that_reorders_text_is_cleaned
+  done_state
+  APPS="{\"id\":\"$APP_OBJ\",\"appId\":\"$APP_ID\",\"displayName\":\"caf\\u00e9\\u202ex\\u2066y\",\"signInAudience\":\"AzureADMyOrg\",\"owners\":[\"$ALEX\"]}"
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example
+  expect_status 0
+  expect_out "('caféxy', object id"
   end_case
 }
 
@@ -944,6 +1040,7 @@ test_paging_finds_matches_on_later_pages() {
   expect_out "Nothing to change."
   expect_no_mutation
   [ "$(count_calls 'appRoleAssignedTo.*skiptoken')" -ge 1 ] || problem "the second page was never read"
+  [ "$(count_calls '/owners.*skiptoken')" -ge 1 ] || problem "the owners' second page was never read"
   end_case
 }
 
@@ -1009,6 +1106,7 @@ test_restricted_plan_names_global_administrators() {
   new_case all_users_plan_needs_no_exception
   write_state
   run "TENANT_ID=$T" ALLOW_ALL_TENANT_USERS=1 CONSENT=tenant
+  expect_status 0
   reject_out "Global Administrators"
   end_case
 }
@@ -1135,7 +1233,7 @@ test_fake_az_rejects_what_real_az_would() {
     local want=$1 reason=$2
     shift 2
     s=0
-    PATH="$here/fake-bin:$PATH" az "$@" >/dev/null 2>"$err" || s=$?
+    "$here/fake-bin/az" "$@" >/dev/null 2>"$err" || s=$?
     [ "$s" -eq "$want" ] || problem "fake az gave exit $s, not $want, for: $*"
     if [ -n "$reason" ] && ! grep -qF -- "$reason" "$err"; then
       problem "fake az refused '$*' for another reason: $(cat "$err")"
@@ -1315,13 +1413,13 @@ test_former_assignee_grants_are_warned() {
   expect_reads_only
   end_case
   # Under tenant consent a per-user grant is narrower than the plan, so it
-  # gets no warning.
+  # gets no warning. The assignment that is kept does.
   new_case per_user_grant_under_tenant_consent_is_not_warned
   done_state
   write_state
   run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example CONSENT=tenant
   expect_status 0
-  reject_out "WARNING"
+  reject_out "WARNING: this grant"
   end_case
 }
 
@@ -1427,6 +1525,10 @@ run_selected() {
       "$name"
     fi
   done
+  if [ "$n" -eq 0 ]; then
+    echo "no test has that name"
+    failures=1
+  fi
 }
 
 if [ -n "${SHARD:-}" ] || [ "${#selected[@]}" -gt 0 ]; then

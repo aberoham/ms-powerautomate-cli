@@ -10,16 +10,19 @@ do it.
 
 Hello,
 
-I would like to use `paflow`, an open-source command-line tool that reads Power Automate cloud flows
+I would like to use `paflow`, an open-source command-line tool for reading Power Automate cloud flows
 (<https://github.com/aberoham/ms-powerautomate-cli>). It has no app registration of its own, so each
 organisation creates one. Could you create it and assign me to it?
+
+The tool is still being built. Today it cannot sign in, so the registration will not be used until a later
+version. The uses below are what is planned, and nobody has tried these permissions with it yet.
 
 My sign-in name is **[your sign-in name]**. I need it for **[one sentence on what you will do]**.
 
 **What it asks for.** Delegated permissions only. The tool acts as me and can reach only what I can
 already reach.
 
-| API | Delegated permission | Why |
+| API | Delegated permission | What it is for |
 |---|---|---|
 | Power Automate, `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | list my flows and see how their runs went |
 | Power Platform API, `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read` | list the environments I can use |
@@ -31,12 +34,13 @@ already reach.
 **Three things to know before you decide.**
 
 1. **Microsoft does not support other programs calling the Power Automate service** (the first row).
-   It says so in its documentation and may change the service without notice. No Microsoft page lists
-   the names of these permissions: they come from other open-source projects. The script below checks
-   them against your tenant and stops if they differ.
+   It says so in its documentation and may change the service without notice. We found no Microsoft
+   page that lists the names of these permissions: they come from other open-source projects. The
+   script below checks them against your tenant and stops if they differ. Whether `Activity.Read.All`
+   is needed is not known yet.
 2. **Dataverse has no read-only permission.** `user_impersonation` lets the tool do whatever my security
    roles allow, changes included. The first release only reads, but that is a promise of the tool, not
-   a limit of the permission. My Dataverse roles are the limit.
+   a limit of the permission. My Dataverse roles are the limit (Microsoft's documentation).
 3. **Each of the first three APIs is optional.** If you would rather not allow one, leave it out. The tool
    works with the others and says what it cannot see.
 
@@ -56,7 +60,8 @@ az login --tenant <tenant-id>
 TENANT_ID=<tenant-id> ASSIGN_USERS="<my sign-in name>" ./contrib/create-paflow-app.sh
 ```
 
-or follow "In the Entra admin center" in `docs/auth.md`. Please send me the **application (client) id**
+or follow "In the Entra admin center" in `docs/auth.md`. The script gives consent for me alone. The
+button in the admin center gives it for everyone, and then only the assignment keeps others out. Please send me the **application (client) id**
 and the **directory (tenant) id** afterwards. Neither is a secret.
 
 Thank you.
@@ -67,5 +72,6 @@ Thank you.
 
 A later release will do this. Ask for `Flows.Manage.All` on the Power Automate API as well, and change
 the request to say so: its subject, and the paragraph on what it does not ask for. The script adds the
-permission with `--with-writes`. Its name also comes from other projects, not from Microsoft. You can
-still change only what you can already change in a browser.
+permission with `--with-writes`. Its name also comes from other projects, not from Microsoft. The
+permission is delegated, so it should not let you change a flow that you cannot already change. That is an
+assumption until someone has tried it.

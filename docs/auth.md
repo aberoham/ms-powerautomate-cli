@@ -29,7 +29,7 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 | `ASSIGN_USERS` | The people who may sign in, separated by spaces |
 | `RESOURCES` | Which of `flow-service`, `power-platform-api` and `dataverse` to ask for. All three by default |
 | `--with-writes` | Also ask for `Flows.Manage.All`, for the later commands that change flows |
-| `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep |
+| `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
 | `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
 
 The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`,
@@ -48,8 +48,8 @@ nothing else from your tenant.
 
 1. **App registrations > New registration.** Choose a name and *this organizational directory only*.
 2. **Authentication > Add a platform > Mobile and desktop applications.** Add the custom redirect
-   `http://localhost/callback`. Under *Advanced settings*, set **Allow public client flows** to **Yes**,
-   which the device code sign-in needs (Docs).
+   `http://localhost/callback`. Under *Advanced settings*, set **Allow public client flows** to **Yes**.
+   Microsoft's pages disagree on whether the device code sign-in needs it (`SPEC.md`, section 5.1).
 3. **API permissions > Add a permission.** Add these delegated permissions. Find an API by its id under
    *APIs my organization uses*.
 
@@ -62,7 +62,10 @@ nothing else from your tenant.
 
 4. **Enterprise applications >** the app **> Properties:** set *Assignment required* to **Yes**, and add the
    people under *Users and groups*. Do this before the next step.
-5. Back under **API permissions: Grant admin consent.**
+5. Back under **API permissions**, check that the list holds only the permissions above. A new
+   registration may start with `User.Read`, which `paflow` does not need. Then **Grant admin consent.**
+   This gives consent for everyone in the organisation, and step 4 is what keeps others out. The script
+   gives consent for each assigned person instead; use it if you want that.
 6. Note the application (client) id and the directory (tenant) id.
 
 ## 2. What each resource gives
@@ -88,5 +91,6 @@ other programs calling it** (Docs). It can change without notice.
    holds. On Dataverse it limits nothing. **It is not containment:** any program running as you can read the
    same credential.
 
-**To give an agent read-only access,** give it a registration without `Flows.Manage.All`, and an account
-whose Dataverse role only reads.
+**To give an agent read-only access,** give it a new registration that never had `Flows.Manage.All`, and an
+account whose Dataverse role only reads. Running the script again without `--with-writes` is not enough,
+because earlier consent stays.

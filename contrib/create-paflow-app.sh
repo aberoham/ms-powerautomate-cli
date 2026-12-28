@@ -35,8 +35,10 @@ set -f
 #     changed since planning.
 #   - It never removes a grant or a scope. The plan lists every existing
 #     grant of the application and warns about any that gives more than
-#     the plan asks for.
-#   - Assignment is required and the users are assigned before any consent is
+#     the plan asks for. An application that already holds application
+#     permissions, which work without a user, is refused.
+#   - An existing app that must be restricted is restricted before any other
+#     change. Assignment is required and the users are assigned before any consent is
 #     granted, so an interrupted run never leaves a consented app that every
 #     user in the tenant may sign in to.
 #
@@ -70,11 +72,13 @@ set -f
 #                        Connectivity.Connectors.Read
 #   dataverse            user_impersonation, which is all Dataverse has: it
 #                        carries whatever the user's security roles allow
-# No Microsoft page lists the names for the flow service; they come from other
+# We found no Microsoft page that lists the names for the flow service; they come from other
 # projects. If the service does not offer one of them, the script stops and
 # prints the names it does offer.
 #
-# Existing words of a grant are kept.
+# Existing words of a grant are kept, so leaving out a resource or --with-writes
+# does not take back consent given before.
+#
 #   CONSENT          principal (default): one grant per assigned user.
 #                    tenant: one grant for all users; assignment still decides
 #                    who may sign in.
@@ -113,6 +117,8 @@ readonly GUID_RE='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[
 # must be given as object ids.
 readonly UPN_RE='^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
 readonly APP_NAME_RE='^[A-Za-z0-9][A-Za-z0-9 ()._-]{0,119}$'
+# A row of RRA_QUERY: an application id, a tab, and "id:type" pairs.
+readonly RRA_ROW_RE=$'^[0-9A-Fa-f-]{36}\t([0-9A-Fa-f-]{36}:(Scope|Role)(,[0-9A-Fa-f-]{36}:(Scope|Role))*)?$'
 readonly SCOPE_WORD_RE='^[A-Za-z0-9._-]+$'
 readonly GRANT_ID_RE='^[A-Za-z0-9_-]+$'
 # Characters allowed in an existing redirect URI that is copied into an
@@ -149,8 +155,15 @@ is_guid() { [[ "$1" =~ $GUID_RE ]]; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 # sanitize removes control characters from a value read from the tenant
-# before it reaches the terminal.
-sanitize() { printf '%s' "$1" | tr -d '\000-\037\177'; }
+# before it reaches the terminal, and the Unicode marks that reorder or hide
+# text: U+200B to U+200F, U+202A to U+202E and U+2060 to U+2069.
+sanitize() {
+  printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C awk '{
+    gsub(/\342\200[\213-\217\252-\256]/, "")
+    gsub(/\342\201[\240-\251]/, "")
+    printf "%s", $0
+  }'
+}
 
 # none_to_empty turns az's "None" for a null value into an empty string.
 none_to_empty() {
@@ -334,13 +347,22 @@ read_az() {
 
 # --- Tenant -----------------------------------------------------------------
 
-current_tenant=$(az account show --query tenantId -o tsv 2>"$err_file" || true)
-current_tenant=$(lower "$(sanitize "$current_tenant")")
-if [ "$current_tenant" != "$TENANT_ID" ]; then
-  echo "error: az is signed in to tenant '${current_tenant:-none}', not '$TENANT_ID'." >&2
-  echo "Run: az login --tenant $TENANT_ID" >&2
-  exit 1
-fi
+# check_tenant runs at the start and again before the first change, because
+# another terminal can switch the account that az uses.
+check_tenant() {
+  local current
+  if ! current=$(az account show --query tenantId -o tsv 2>"$err_file"); then
+    show_az_error
+    current=""
+  fi
+  current=$(lower "$(sanitize "$current")")
+  if [ "$current" != "$TENANT_ID" ]; then
+    echo "error: az is signed in to tenant '${current:-none}', not '$TENANT_ID'. Nothing was changed." >&2
+    echo "Run: az login --tenant $TENANT_ID" >&2
+    exit 1
+  fi
+}
+check_tenant
 
 # --- Reads ------------------------------------------------------------------
 # Long az output goes to awk, sed and grep through here-strings, not pipes.
@@ -355,13 +377,21 @@ scope_id() {
 # get_pages URL FIELDS reads a Graph collection to its last page and prints
 # one tab-separated line of FIELDS per item. Each page's continuation link
 # must stay on the Graph v1.0 endpoint. It returns 1, with the reason in
-# err_file, if a page cannot be read.
+# err_file, if a page cannot be read or is not whole: a page has one "next" line,
+# even when it is the last, and nothing else but "row" lines.
 get_pages() {
   local url=$1 query out next pages=0
   query="[[['next', \"@odata.nextLink\"]], value[].['row', $2]][]"
   while :; do
     out=$(az rest --method GET --url "$url" --query "$query" -o tsv 2>"$err_file") || return 1
-    awk -F '\t' '$1 == "row" { sub(/^row\t/, ""); print }' <<<"$out"
+    if ! awk -F '\t' '
+      $1 == "row" { sub(/^row\t/, ""); print; next }
+      $1 == "next" { pages++; next }
+      { bad = 1 }
+      END { exit (bad || pages != 1) }' <<<"$out"; then
+      echo "az answered with something that is not a page of the collection" >"$err_file"
+      return 1
+    fi
     next=$(awk -F '\t' '$1 == "next" { print $2 }' <<<"$out")
     if [ -z "$next" ] || [ "$next" = None ]; then
       return 0
@@ -556,6 +586,10 @@ normalize_rra() {
 }
 need_rra=false
 if [ "$create_app" = false ]; then
+  while IFS= read -r line; do
+    [ -z "$line" ] || [[ "$line" =~ $RRA_ROW_RE ]] ||
+      fail "the API permissions of application $app_id could not be understood, so they are not replaced."
+  done <<<"$current_rra"
   current_rra_lines=$(normalize_rra "$current_rra")
   [ "$current_rra_lines" = "$intended_rra" ] || need_rra=true
 fi
@@ -618,6 +652,14 @@ existing_assignments=""
 if [ "$create_app_sp" = false ] && [ "$restricted" = true ]; then
   existing_assignments=$(read_pages "the assignments of application $app_id" \
     "$GRAPH/servicePrincipals/$app_sp_id/appRoleAssignedTo?\$top=999" "principalId, appRoleId")
+fi
+# Application permissions already granted to the app work without any user.
+if [ "$create_app_sp" = false ]; then
+  app_permissions=$(read_pages "the application permissions of application $app_id" \
+    "$GRAPH/servicePrincipals/$app_sp_id/appRoleAssignments?\$top=999" "resourceId, appRoleId")
+  if [ -n "$app_permissions" ]; then
+    fail "application $app_id already holds application permissions, which work without a user. paflow needs none. Use another registration, or unset CLIENT_ID to create one."
+  fi
 fi
 is_assigned() {
   awk -F '\t' -v p="$1" -v r="$DEFAULT_APP_ROLE_ID" \
@@ -1045,6 +1087,23 @@ done
 for line in ${unresolved_lines[@]+"${unresolved_lines[@]}"}; do
   echo "    - UNRESOLVED $line"
 done
+# People and groups assigned earlier keep their access. Say who they are.
+earlier=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  id=$(lower "$(field 1 "$line")")
+  known=false
+  for planned in ${a_ids[@]+"${a_ids[@]}"}; do
+    [ "$planned" != "$id" ] || known=true
+  done
+  [ "$known" = false ] || continue
+  echo "    - assigned earlier, kept: user or group $(sanitize "$id")"
+  earlier=$((earlier + 1))
+done <<<"$existing_assignments"
+if [ "$earlier" -gt 0 ] && [ "$CONSENT" = tenant ]; then
+  echo "      WARNING: the tenant-wide consent below covers these $earlier too. Remove their assignment"
+  echo "      in the Entra admin center first if they should not use the app."
+fi
 
 echo "  Effective assignment state:"
 if [ "$create_app_sp" = true ]; then
@@ -1055,7 +1114,7 @@ else
   echo "    appRoleAssignmentRequired: $intended_required (unchanged)"
 fi
 if [ "$restricted" = true ]; then
-  echo "    Who may sign in: only the assignees listed above, any principals assigned earlier, and"
+  echo "    Who may sign in: only the assignees listed above, and"
   echo "    Global Administrators, whom Microsoft does not hold to the assignment requirement."
 else
   echo "    Who may sign in: EVERY USER IN THE TENANT can sign in through this app."
@@ -1235,7 +1294,8 @@ wait_for_sp() {
       return 0
     fi
     if [ "$waited" -ge "$POLL_LIMIT" ]; then
-      echo "error: the $2 service principal was created but is still not visible after ${POLL_LIMIT}s." >&2
+      echo "error: the $2 service principal was created but is still not visible after ${POLL_LIMIT}s. The last answer:" >&2
+      show_az_error
       echo "Running the script again is safe: it finds the service principal and carries on." >&2
       exit 1
     fi
@@ -1243,6 +1303,29 @@ wait_for_sp() {
     waited=$((waited + POLL_INTERVAL))
   done
 }
+
+check_tenant
+
+# set_required sets appRoleAssignmentRequired on an existing service principal.
+set_required() {
+  if ! send "set appRoleAssignmentRequired to $intended_required" PATCH \
+    "$GRAPH/servicePrincipals/$app_sp_id" "{\"appRoleAssignmentRequired\":$intended_required}"; then
+    if ! now=$(az ad sp list --filter "appId eq '$app_id'" --query "$SP_ROW_QUERY" -o tsv 2>"$err_file"); then
+      stop_unverified "appRoleAssignmentRequired"
+    fi
+    if [ "$(lower "$(field 2 "$(first_line "$now")")")" = "$intended_required" ]; then
+      stop_found "appRoleAssignmentRequired is $intended_required"
+    fi
+    stop_absent "appRoleAssignmentRequired set to $intended_required"
+  fi
+}
+
+# A restricted app that already exists is closed before anything else. It may
+# hold a broad grant from earlier, and the update below makes it a public
+# client.
+if [ "$need_required" = true ] && [ "$restricted" = true ]; then
+  set_required
+fi
 
 # 1. The application.
 sent_redirects=""
@@ -1252,9 +1335,15 @@ if [ "$create_app" = true ]; then
     if ! found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv 2>"$err_file"); then
       stop_unverified "whether an application named '$APP_NAME' exists"
     fi
-    found=$(first_line "$found")
-    if is_guid "$found"; then
-      stop_found "an application named '$APP_NAME' exists with appId $(lower "$found"); run again with CLIENT_ID=$(lower "$found")"
+    # Names are not unique: somebody else may have made one just now.
+    candidates=""
+    while IFS= read -r line; do
+      if is_guid "$line"; then
+        candidates="$candidates${candidates:+, }$(lower "$line")"
+      fi
+    done <<<"$found"
+    if [ -n "$candidates" ]; then
+      stop_found "application(s) named '$APP_NAME' exist, with appId $candidates. Check in the Entra admin center which one you created just now, then run again with CLIENT_ID set to its appId"
     fi
     stop_absent "an application named '$APP_NAME'"
   fi
@@ -1341,18 +1430,9 @@ if [ "$create_app_sp" = true ]; then
   echo "    object id $app_sp_id"
 fi
 
-# 4. appRoleAssignmentRequired on an existing service principal.
-if [ "$need_required" = true ]; then
-  if ! send "set appRoleAssignmentRequired to $intended_required" PATCH \
-    "$GRAPH/servicePrincipals/$app_sp_id" "{\"appRoleAssignmentRequired\":$intended_required}"; then
-    if ! now=$(az ad sp list --filter "appId eq '$app_id'" --query "$SP_ROW_QUERY" -o tsv 2>"$err_file"); then
-      stop_unverified "appRoleAssignmentRequired"
-    fi
-    if [ "$(lower "$(field 2 "$(first_line "$now")")")" = "$intended_required" ]; then
-      stop_found "appRoleAssignmentRequired is $intended_required"
-    fi
-    stop_absent "appRoleAssignmentRequired set to $intended_required"
-  fi
+# 4. An app for everyone is opened last of all, after the change above.
+if [ "$need_required" = true ] && [ "$restricted" = false ]; then
+  set_required
 fi
 
 # 5. Assignments.

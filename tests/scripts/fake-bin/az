@@ -18,10 +18,11 @@ State keys: tenant, signed_in, users, groups, sps, apps, assignments,
 grants, next_id, page_size, next_link_base, new_sp_hidden_polls, faults,
 edits.
   A fault {"match": <regex>, "nth": <1-based>, "kind": "timeout" |
-  "throttle" | "server" | "definite", "applied": <bool>} fires on the nth
+  "throttle" | "server" | "definite" | "empty", "applied": <bool>} fires on the nth
   call whose arguments, joined by spaces, match. With "applied" the change
   takes effect before the failure.
-  An edit {"match", "nth", "target": "app" | "grant", "key": <appId or grant
+  An "empty" fault succeeds and prints nothing.
+  An edit {"match", "nth", "target": "app" | "grant" | "tenant", "key": <appId or grant
   id>, "set": {...}} changes that object just before the nth matching call,
   as another administrator would.
   A service principal with "hidden_polls": N is invisible to the next N
@@ -284,6 +285,10 @@ def rest_get(state, path, query):
         sp_id = m.group(1).lower()
         items = [a for a in state["assignments"] if a["resourceId"].lower() == sp_id]
         return page(state, items, path, query)
+    if m := re.fullmatch(r"/servicePrincipals/([^/]+)/appRoleAssignments", path):
+        sp_id = m.group(1).lower()
+        items = [a for a in state["assignments"] if a["principalId"].lower() == sp_id]
+        return page(state, items, path, query)
     if path == "/oauth2PermissionGrants":
         m = re.fullmatch(r"clientId eq '([^']*)'", query.get("$filter", [""])[0])
         if not m:
@@ -529,7 +534,9 @@ def apply_edits(state, line):
     for index, edit in enumerate(state.get("edits", [])):
         if not nth_match(state, "edit", index, edit, line):
             continue
-        if edit["target"] == "app":
+        if edit["target"] == "tenant":
+            items = [state]
+        elif edit["target"] == "app":
             items = [a for a in state["apps"] if a["appId"] == edit["key"]]
         else:
             items = [g for g in state["grants"] if g["id"] == edit["key"]]
@@ -560,6 +567,8 @@ def main():
         fault = fault_for(state, line)
         if fault is not None and fault["kind"] in NO_FINAL_NEWLINE:
             ending = ""
+        if fault is not None and fault["kind"] == "empty":
+            return 0
         if fault is not None and not fault.get("applied", False):
             raise AzError(FAULT_MESSAGES[fault["kind"]])
         result = run(state, words, options)
