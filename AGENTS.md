@@ -7,6 +7,8 @@ design, and `docs/research/` is what it rests on; `docs/research/README.md` says
 ## Rules that hold now
 
 1. **Never touch a live tenant** unless the maintainer has named it, and never try a write on one.
+   Registering an application and granting consent are writes: never run
+   `contrib/create-pauto-app.sh --apply`. A person does that.
 2. **Label each claim about the service** Observed, Docs, Community, Derived or Assumption. Nothing
    is Observed yet. The research uses Docs, Community or Source, Inferred and Search; a
    specification that relies on any of it calls it an Assumption until someone has seen it.

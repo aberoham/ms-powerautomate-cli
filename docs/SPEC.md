@@ -1,6 +1,6 @@
 # `ms-powerautomate-cli` (`pauto`): specification and implementation plan
 
-Status: draft 0.2, 2026-12-28. Revised after two independent reviews of draft 0.1 (section 13).
+Status: draft 0.3, 2026-12-28. Revised after two rounds of independent review (section 13).
 Nothing is built. Nothing here has been seen on a live tenant, so **no claim about the service is
 Observed**.
 
@@ -84,7 +84,7 @@ capabilities one by one (section 6).
 - **Approvals, DLP policy, environment lifecycle, Power Apps.**
 - **A general Dataverse client.** Dataverse is reached for the handful of tables flows need.
 - **A generated command for every API.**
-- **National clouds** in version 1 (section 5.2).
+- **National clouds** in version 1 (section 5.3).
 - **Borrowed sign-ins.** No Microsoft first-party client id, no token taken from `az`, `pac` or a
   browser. Three surveyed tools borrow an id, and one that reuses the Azure CLI's session returned
   a token for the wrong tenant's account (wals PR 2).
@@ -147,16 +147,25 @@ Two findings shape the design:
 ### 3.1 Global flags
 
 With the prefix `PAUTO_` for the matching variable: `--json`, `--results-only`, `--plain`,
-`--select`, `--account`, `--env`, `--limit N`, `--page-size N`, `--verbose`, `--timeout`,
+`--select`, `--account`, `--env`, `--verbose`, `--timeout`,
 `--no-input`, `--trace DIR`, `--wrap-untrusted`, `--ca-bundle FILE`, `--force` (overwrite a local
 file only), `--version`, `--help`.
+
+`--limit N` and `--page-size N` are flags of list commands and have no variable, so that a list
+is never cut short by something set elsewhere. A `--page-size` above a route's known largest value
+is refused before sending.
 
 Version 1 has no `--yes`, `--dry-run`, `--expect-digest` or `--no-write`, because it has nothing to
 approve. They arrive with the first write (section 7).
 
-`PAUTO_CONFIG_DIR` moves the configuration. **No variable or flag changes a fixed endpoint.** One
-flag, `--dataverse-org URL`, names a Dataverse organisation for a sign-in that cannot discover it;
-section 5.3 says what that is allowed to do.
+`PAUTO_CONFIG_DIR` moves the configuration. **No variable or flag changes an endpoint.** A
+Dataverse organisation that cannot be discovered is named as the target itself, `org:<host>`
+(sections 3.4 and 5.3).
+
+**`--no-input`** means that nothing prompts: no browser, no code to type, no question. `auth login`
+and `auth add-resource` refuse under it before any request. **No other command ever starts a
+sign-in**, with or without the flag: a token is got silently, or the command says which `auth`
+command to run (section 5.2, R-39).
 
 **The environment** is a positional argument or `--env`. `env default <env>` stores one for
 reads. Human output opens by naming the environment a command read.
@@ -191,8 +200,8 @@ JSON is one envelope:
     "limited": false,
     "lossy": false,
     "unresolved": 0,
-    "flows_confirmed": 0,
     "reasons": [],
+    "flows_confirmed": 0,
     "sources": {
       "flow-service":       {"status": "read", "pages": 1, "items": 0, "covers": "flows you own or that are shared with you"},
       "dataverse":          {"status": "not-applicable", "reason": "no-database"},
@@ -203,51 +212,81 @@ JSON is one envelope:
 ```
 
 - A source's `status` is `read`, `failed`, `stopped-early`, `not-applicable` (the environment has no
-  database), `not-consented` (this sign-in was never given that resource) or `not-requested`.
+  database), `not-consented` (this sign-in was never given that resource), `sign-in-needed` (a
+  token could not be got silently) or `not-requested`.
 - `covers` says what that source can contain for this caller. **No list claims to be every flow in
   an environment** except `admin flow list`, and that one says what its route omits.
 - Errors are `{"error": {"code", "status", "message", "route", "request_ids"}}`.
-- `--results-only` prints `results` alone on standard output. It cannot hide an outcome: when the
-  exit code is 4 the `outcome` goes to standard error (R-36).
+- `--results-only` prints `results` alone on standard output. It cannot hide scope. Whenever
+  `outcome` is anything but plainly complete (a reason, a limit, or a source that is neither `read`
+  nor `not-requested`), the `outcome` goes to standard error as one line of JSON (R-36).
 - An empty list is `[]`, never silence (m365#5646). Output mode never changes what a command does
   (m365#5583). Columns are a view; JSON is the data, with nothing copied to a second place.
 - Times are UTC, RFC 3339. `--since` is inclusive and `--until` exclusive. An unknown status or
   state is kept as the service sent it, beside `unknown`.
 
-**When the exit code is 4, and when it is not** (R-14, R-15, R-26):
+**How the exit code is decided** (R-14, R-15, R-26). Three steps, in this order, so that no two
+rules can both apply.
 
-| Situation | Exit | `outcome` |
+*Step 1: the scope is fixed before any request.*
+
+| Invocation | Required sources |
+|---|---|
+| `--source X` | X. If X is unavailable (not consented, a sign-in is needed, or Dataverse in an environment without a database) the command exits 1 before reading anything |
+| no `--source` | the default source (section 3.5), required in the same way |
+| `--source all` | the flow service and Dataverse. Dataverse in an environment without a database is `not-applicable` and is not required. A source this sign-in lacks **stays required** and becomes a reason |
+| a command about one flow, one run or one file | the surface the resolver chose (section 3.4). There is no output without it: exit 1 |
+
+*Step 2: reasons accumulate.* Each is independent, and all are reported.
+
+| Reason | Raised when |
+|---|---|
+| `source-unavailable` | a required source of `all` is `not-consented` or `sign-in-needed` |
+| `source-failed` | a required source failed before its first page |
+| `stopped-early` | a source, or one constituent request of a source, failed after at least one page, an empty page included; a link or token repeated or could not be followed; the page ceiling was reached |
+| `unresolved` | a combined inventory holds records whose links contradict each other (section 8) |
+| `inherently-lossy` | a run list came from the Dataverse copy or the Power Platform API |
+| `ingestion-gap` | that copy records a gap inside the window asked for |
+| `beyond-retention` | `--since` is earlier than the source keeps |
+
+`--accept-lossy` removes `inherently-lossy` and nothing else. `--limit` raises no reason: it sets
+`limited: true` and `complete: false`, and is applied after duplicates are removed and after a join.
+`complete` is true only when every required source was read to its end. When the retention of a
+source cannot be read, `beyond-retention` is judged against the documented default and the
+outcome says `retention: assumed-default`; a retention of 0 is reported as ingestion turned off.
+
+*Step 3: the first row that matches decides.*
+
+| | Condition | Exit |
 |---|---|---|
-| Every requested source read to its end | 0 | `complete: true` |
-| The environment has no Dataverse database | 0 | Dataverse `not-applicable`; the header says solution data does not exist there |
-| A resource this sign-in was never given | 0 | `not-consented`, and the header of every list says what is therefore absent |
-| `--limit N` stopped the list | 0 | `limited: true` |
-| One requested source failed, another answered | 4 | the survivor's rows, the failure, `complete: false` |
-| A source stopped after some pages | 4 | the rows read, `stopped-early` |
-| Every requested source failed before any row | 1 | the errors |
-| A combined inventory holds rows it could not match across surfaces | 4 | `unresolved: n` |
-| A run list from the Dataverse copy or the Power Platform API | 4 | `lossy: true`, unless `--accept-lossy` |
-| `--since` is earlier than the source keeps | 4 | reason `beyond-retention` |
-| A name matched while a list was incomplete | 1 | refused: the match cannot be called unique |
+| 1 | interrupted | 130 |
+| 2 | refused before reading: arguments, an unavailable required source, a name matched while a list was incomplete | 1 |
+| 3 | no required source completed a single page | 1, with the errors |
+| 4 | any reason remains | 4, with everything that was read |
+| 5 | otherwise | 0 |
+
+Row 5 includes a `not-applicable` source and a limited list. Both are in `outcome`, in the header
+of human output, and on standard error under `--results-only`.
 
 ### 3.4 Naming a target
 
-- `<env>`: an environment id or an exact display name. An id is an **opaque string**: the default
-  environment's is `Default-<guid>`, not a GUID (Community, m365#7678). Several matches are an
-  error listing ids.
-- `<flow>`: a typed reference, a bare id, an exact display name, or a pasted portal address.
+- `<env>`: an environment id, an exact display name, or `org:<host>`.
+  - An id is an **opaque string**: the default environment's is `Default-<guid>`, not a GUID
+    (Community, m365#7678). Several matches of a name are an error listing ids.
+  - `org:<host>` names a Dataverse organisation directly, for a sign-in that cannot read
+    environments. It reaches Dataverse commands only, is never stored as a default, and nothing
+    read through it is joined to another surface (section 5.3, R-37).
+- `<flow>`: one of these.
 
-  | Form | Looked up as |
-  |---|---|
-  | `service:<id>` | the flow-service name |
-  | `workflow:<id>` | Dataverse `workflowid` |
-  | `unique:<id>`, `resource:<id>` | Dataverse `workflowidunique`, `resourceid` |
-  | a bare id | the flow-service name on the flow service, and `workflowid` on Dataverse, each on its own surface and never crossed |
-  | a portal address | its environment id and flow id, the latter as a bare id |
+  | Form | Native surface | Looked up as |
+  |---|---|---|
+  | `service:<id>` | flow service | the flow-service name |
+  | a portal address | flow service | as `service:`. Only the portal hosts of the cloud table are read. Its environment must be the one the command names, or the command is refused |
+  | `workflow:<id>` | Dataverse | `workflowid` |
+  | `unique:<id>`, `resource:<id>` | Dataverse | `workflowidunique`, `resourceid` |
+  | a bare id | both | each surface's own id, as below |
+  | an exact display name | the command's | a complete list of that surface. Names are not unique (Community), so two matches are an error listing both, never "first wins" |
 
-  A bare id found on both surfaces, in two records that no stated link joins, is an error that
-  shows both (R-18). Names are not unique (Community), so two matches are an error listing both,
-  never "first wins".
 - `<run>`: an opaque string. Run ids are about 33 upper-case letters and digits, not GUIDs
   (Community, rcb#7).
 - An empty value is refused before sign-in.
@@ -255,6 +294,30 @@ JSON is one envelope:
 - **Every identifier is percent-encoded once**, when a request is built, as a path segment or a
   query value. A value containing `/`, `?`, `#` or `..` cannot change the path. Tests assert the
   exact outgoing address.
+
+**Resolving a flow.** Every command declares the surface it needs the flow on. The resolver
+returns a record that holds only identifiers the service itself supplied, each with the surface it
+came from. **No id is ever tried as another kind of id** (R-18).
+
+| The reference is native to | The command needs | What happens |
+|---|---|---|
+| the surface the command needs | | one read there |
+| the flow service | Dataverse | Read the flow-service record. If it states `workflowEntityId`, read that row in the organisation bound to the environment. If it states none, refuse: "no Dataverse row is stated for this flow" |
+| Dataverse | the flow service | Refused, with the advice to give `service:<id>`. No link in that direction is known (Q12) |
+| either | either (`flow get`, `flow definition`, `flow diff`, `flow owners`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
+
+So `run get <env> workflow:<id> <run>` is refused until Q12 finds a link from a row to a
+flow-service name, and the run commands take `service:`, a portal address, a bare id or a name.
+
+A bare id is looked up on every surface this sign-in has, **and every one of them must answer**:
+
+| Result | Outcome |
+|---|---|
+| found on one, 404 on the others | that record |
+| found on both, and the flow-service record's link names that Dataverse row | one flow |
+| found on both, without that link | refused, showing both |
+| a surface failed in any way but 404 | refused: the id cannot be shown to be unambiguous. Give a typed reference |
+| found on none | `NotFoundOrHidden` |
 
 ### 3.5 Commands
 
@@ -267,9 +330,9 @@ the phase in section 11.
 | Command | Class | Surface | From |
 |---|---|---|---|
 | `version` | local | | 0 |
-| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read] [--device-code] [--dataverse-org URL]` | auth | | 1 |
-| `auth add-resource NAME`, `auth refresh`, `auth status`, `auth list`, `auth default <email>`, `auth logout` | auth/local | | 1 |
-| `doctor`, `doctor --env <env>`, `doctor --for "<command>"` | read | F, P, D | 1 |
+| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read] [--device-code] [--dataverse-org URL] [--cloud public]` | auth | | 1 |
+| `auth add-resource NAME [--env <env>]`, `auth refresh`, `auth status`, `auth list`, `auth default <account>`, `auth logout` | auth/local | | 1 |
+| `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env>` | read | F, P, D | 1 |
 
 #### Looking
 
@@ -277,9 +340,9 @@ the phase in section 11.
 |---|---|---|---|
 | `env list`, `env get <env>`, `env default [<env>]` | read, local | P, else F | 1 |
 | `flow list <env> [--source service\|dataverse\|ppapi\|all] [--state on\|off\|suspended]` | read | F, D, P | 1 |
-| `flow get <env> <flow>` (state, ids, owner, trigger kind, why it is off) | read | F, D | 1 |
-| `flow definition <env> <flow> --out FILE [--raw]` | read | D, else F | 1 |
-| `flow diff <env> <flow> FILE` | read | D, else F | 1 |
+| `flow get <env> <flow> [--source service\|dataverse]` (state, ids, owner, trigger kind, why it is off) | read | F or D | 1 |
+| `flow definition <env> <flow> --out FILE [--raw] [--source service\|dataverse]` | read | F or D | 1 |
+| `flow diff <env> <flow> FILE [--show-values]` | read | F or D | 1 |
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
@@ -291,18 +354,31 @@ the phase in section 11.
 | `flow connections <env> <flow>` (references, and whether each is bound and healthy) | read | F, D, P or A | 3 |
 | `flow owners <env> <flow>` | read | F, D | 3 |
 
-**`flow list`.** The default source is `service` when this sign-in has the flow service, and
-`dataverse` otherwise. The header and `outcome.sources` say which kind of flow the chosen source
-cannot contain. `--source all` reads every source the sign-in has and joins them (section 8); it is
-built last in phase 1, after the live session has shown how the join can be made (Q7, Q12). `--state`
-matches a flow whose state on **any** source it was read from is the one asked for.
+**`doctor --for "<command>"`** takes the words of a command as they would be typed, parses them
+with the same parser, and evaluates that command's `Need` for that invocation without running it.
 
-**The flow service list is more than one request** (Community; Assumption, Q7b). A plain list omits
+**`doctor --probe NAME`** runs one named, fixed, read-only request from the route list and prints
+the **shape** of the answer: field names and types, which fields were absent or null, how many
+rows, the distinct values of a status field, and the host of a link with any identifier in it
+replaced by a placeholder. It never prints a name, an id or a value, so its output can go into
+`docs/api-notes.md`. Probes are how section 12.2's questions are asked before the command that
+depends on the answer is built (section 11).
+
+**`flow list`.** The default source is the first this sign-in has of `service`, `dataverse`,
+`ppapi`. The header and `outcome.sources` say which kind of flow the chosen source cannot contain.
+`--source all` reads the flow service and Dataverse and joins them (section 8). It is built last
+in phase 1, and only if the live session shows that the join can be made (Q12). `--state` matches
+a flow whose state on **any** source it was read from is the one asked for.
+
+**The flow service list is two requests** (Community; Assumption, Q7b). A plain list omits
 solution flows unless `include=includeSolutionCloudFlows` is sent (m365#2585), and personal and
-shared flows have been read as two filtered queries whose results were once merged wrongly
-(m365#6171). `flow list --source service` sends the personal and the shared query, each with the
-inclusion flag, tracks each to its end separately, and removes duplicates by flow-service name. If
-the live session shows that one unfiltered request returns the same set, it becomes one request.
+shared flows have been read as two filtered queries, `$filter=search('personal')` and
+`$filter=search('team')`, whose results were once merged wrongly (m365#6171). `flow list --source
+service` sends both, each with the inclusion flag, pages each to its own end, removes duplicates
+by flow-service name, and only then applies `--limit`. One of the two failing is `stopped-early`
+with the other's rows. The probe `flow-list-variants` compares the two with the unfiltered
+request, by count and by set, in an environment known to hold a personal, a shared, a solution and
+a non-solution flow; only then may one request replace two.
 
 **`run list`** reads the flow service by default. Microsoft calls the run history in the portal
 "transactional" and "lossless" (Docs); that the flow-service endpoint is that same view is an
@@ -313,22 +389,29 @@ the window, so that an empty list is not read as "it never ran".
 runs route, which is believed to read the same table (Derived). They exist for a sign-in without
 the flow service. Microsoft says of that copy that it "isn't 100 percent lossless", that it holds
 28 days by default, and that "the lack of signals doesn't mean that the data set is complete"
-(Docs). Rows are not shared with co-owners, so a co-owner may see none for a flow they co-own, and
-a role with wider read rights sees more (Docs for the first half). **Such a list always exits 4**
-with `lossy: true`, with the retention setting and any ingestion gaps recorded in `flowevents`
-when those can be read. `--accept-lossy` is the caller's statement that they know, and turns that
-one reason into exit 0.
+(Docs). Microsoft says that shared run records for shared flows are not supported (Docs). What a
+co-owner, or a role with wider read rights, then sees is not established (Q16). **Such a list
+raises `inherently-lossy` and exits 4**, with the retention setting and any ingestion gaps
+recorded in `flowevents` when those can be read. `--accept-lossy` is the caller's statement that
+they know. It removes that one reason, and no other.
 
-**`run actions`** returns actions in the order they started, with the service's own order kept in
-`--json`. One surveyed tool found failed actions returned alphabetically, and a container reporting
-`ActionFailed` for a failure inside it (Community). When a run list is empty, the message points to
-`trigger history`, where a trigger that never fired shows.
+**`run actions`** returns actions in the order they started, in every output mode, with the
+service's own position kept as a field. One surveyed tool found failed actions returned
+alphabetically, and a container reporting `ActionFailed` for a failure inside it (Community). When
+a run list is empty, the message points to `trigger history`, where a trigger that never fired
+shows.
 
 **`flow definition`** needs `--out`, because a definition can hold what a maker typed into an
-action. It writes a versioned envelope (section 4.9) and **warns**, on a best effort, when a value
-looks like a secret (section 7.5). It removes nothing. `flow diff` compares a saved envelope with
-the flow as it is now and prints what differs, by JSON path, without printing values unless
-`--show-values` is given.
+action. It reads the surface the reference is native to, or the one `--source` names. It writes a
+versioned envelope (section 4.9) and **warns**, on a best effort, when a value looks like a secret
+(section 7.5). It removes nothing. A row whose `modernflowtype` is confirmed as other than 0 is a
+Copilot Studio or agent flow, and the export is refused as a non-goal; a row where the field is
+missing is exported with a note that its kind is unknown.
+
+**`flow diff`** compares a saved envelope with the flow as it is now, read from the same surface
+as the envelope. It refuses an envelope from another tenant, environment or flow, or of a format
+it does not know. It compares `content` alone, reports a change of state separately, and prints
+what differs by JSON path, without values unless `--show-values` is given.
 
 #### Administration
 
@@ -405,10 +488,17 @@ three faults).
 
 ### 4.3 Requests can only come from a list
 
-`routes.rs` holds every method and path as enum variants. A test asserts that the set holds no
-method but `GET` and the listed `ReadPost`s, and another scans the source for HTTP calls made
-outside `http.rs` and for host or api-version literals outside `cloud.rs` and `routes.rs`
-(m365#6297: two ARM addresses written out in a command were missed by a host move for nine months).
+`routes.rs` holds every method and path that reaches tenant data, as enum variants. A test asserts
+that the set holds no method but `GET` and the listed `ReadPost`s (R-29). Another scans the source
+for HTTP calls made outside `http.rs` and `auth.rs`, and for host or api-version literals outside
+`cloud.rs` and `routes.rs` (m365#6297: two ARM addresses written out in a command were missed by a
+host move for nine months).
+
+**Sign-in is a second, smaller list.** The identity protocol needs `POST`s: the device
+authorisation request and the token request. `auth.rs` sends them, and nothing else. They go only
+to the cloud's authority, on paths fixed in `cloud.rs`, carry no tenant data, and have their own
+retry rule: a token request is repeated only while the protocol says `authorization_pending` or
+`slow_down` (R-40). They are not routes, and no command can add one.
 
 **A route is one row of data** (R-05, R-06):
 
@@ -425,7 +515,8 @@ outside `http.rs` and for host or api-version literals outside `cloud.rs` and `r
 | Support | supported, or unsupported |
 | Evidence | Observed, Docs, Community or Assumption, with the date of the last check |
 
-`--verbose` prints the row a request used. An error names the route, so that "Microsoft may have
+`--verbose` prints the static row a request used: the template, never the address with its
+identifiers and query values filled in. An error names the route, so that "Microsoft may have
 withdrawn this" can be said with the facts a maintainer needs.
 
 ### 4.4 Two request kinds
@@ -480,10 +571,19 @@ definition to the service, and nothing read shows what the service does with it.
 ### 4.6 Errors
 
 The classifier is keyed by **route, HTTP status, structured error code and authentication
-challenge**, in that order of precedence. It **never uses message text**: users and tenants are
-localised, and three of the surveyed clients decide on English substrings. The service's message is
-shown, sanitised, as a supplement. What the classifier does not recognise stays `Unknown`, with the
-status, the code and the request ids.
+challenge**. It **never uses message text**: users and tenants are localised, and three of the
+surveyed clients decide on English substrings. The service's message is shown, sanitised, as a
+supplement. What the classifier does not recognise stays `Unknown`, with the status, the code and
+the request ids.
+
+**The most specific evidence wins**, in this order: a claims challenge; a structured code the
+table knows; a status on a route that gives that status a meaning; the status alone. Evidence that
+contradicts itself, such as a known code with a status it never comes with, is `Unknown`.
+**Whether to retry is decided separately**, from the status and `Retry-After` alone (section 4.5);
+the class is the name given to what remains when the retries are spent.
+
+Dataverse writes one code two ways, hexadecimal in a body and signed decimal elsewhere (Docs);
+both are read as the same number.
 
 **Every part of an error body is optional** (R-12). The flow service has sent
 `{"error": "<string>"}` where an object was expected (m365#5715). Dataverse documents that
@@ -493,12 +593,13 @@ Power Platform API documents no body for 401, 403 or 500.
 | Error | Recognised by | Message must say | Evidence |
 |---|---|---|---|
 | `NotFoundOrHidden` | 404 | missing, **or** hidden from this identity, **or** not on this surface | Derived |
-| `NoDataverse` | the environment record shows no database; or a 404 from a Power Platform API flow read **for an environment already resolved** | this environment has no Dataverse database | Docs |
+| `NoDataverse` | the environment record shows no database. A 404 from a Power Platform API flow read, for an environment already resolved, is worded "Microsoft documents this answer for an environment without a database" unless the record confirms it | this environment has no Dataverse database | Docs |
 | `AccessDenied` | 403 | the identity, the host, and the likely causes of section 6.4 | |
-| `PrivilegeDenied` | Dataverse 403 | the service's own message, which names the missing privilege | Docs |
+| `PrivilegeDenied` | Dataverse 403 with code `0x80040220` (`PrivilegeDenied`) or `PrincipalPrivilegeDenied` | the service's own message, which names the missing privilege. Any other Dataverse 403 is `AccessDenied`: administration mode, a disabled user and a missing application user all answer 403 and name no privilege (Docs, Community sc#135) | Docs |
 | `NotAnOwner` | code `ConnectionAuthorizationFailed` on a management call | you are not an owner of this flow or cannot use its connections | Community (m365#2449); Microsoft lists the code for runs, Q6 |
 | `EndpointWithdrawn` | code `ArmEndpointDeprecatedForNewClients`, and codes added as they are observed | Microsoft may have withdrawn this route; the route row | Community |
-| `Throttled` | 429; Dataverse `0x80072322`, `0x80072321`, `0x80072326` | how long was waited | Docs |
+| `Unauthorized` | 401 without a claims challenge | the token was refused: sign in again, or the identity is not a user of this environment | |
+| `Throttled` | 429; Dataverse `0x80072322`, `0x80072321`, `0x80072326`, `0x80072327`, `0x80072329` | how long was waited | Docs |
 | `SolutionBusy` | 503 with `0x80071151` | another solution operation is running in this environment | Docs |
 | `ConsentRequired` | `AADSTS65001` | which resource, and who can consent | Community |
 | `ResourceNotOnRegistration` | `AADSTS650057` | the app registration lacks a permission on that resource | Community (rcb#4) |
@@ -534,9 +635,9 @@ disagree:
 
 | Surface | Strategy | Rules |
 |---|---|---|
-| Dataverse | follow `@odata.nextLink` | The link is sent **unchanged**; Microsoft says not to alter it or add options (Docs). Its host must be the bound organisation's (either of its two host forms, Q4) and its path the same entity set. `Prefer: odata.maxpagesize` is sent on every page. **`$top` is never sent with it**: with both, `$top` is ignored (Docs). `--limit` is applied by the tool. `$orderby` ends in the key |
-| Flow service | follow `nextLink` | **Same origin and same collection, or stop.** The query is sent as received, never re-encoded. A link that names another host ends the list with exit 4 and says so |
-| Power Platform API | per route | `$top` and `$skip` where documented (environments), a continuation token where documented, and `nextLink` if one appears. Microsoft lists "paging is introduced to existing collections" as a non-breaking change (Docs), so a route documented as unpaged is still read by the loop |
+| Dataverse | follow `@odata.nextLink` | The link is sent **unchanged**; Microsoft says not to alter it or add options (Docs). Its origin must be exactly the first request's, and its path the same entity set. If Q4 shows that a link can name the organisation's other host form, an exception is written then, with a token of that host's own. `Prefer: odata.maxpagesize` is sent on every page. **`$top` is never sent with it**: with both, `$top` is ignored (Docs). `--limit` is applied by the tool. `$orderby` ends in the key |
+| Flow service | follow `nextLink` | **Same origin and same collection, or stop.** The query is sent as received, never re-encoded |
+| Power Platform API | per route | A continuation token or a `nextLink`, when the answer has one, is followed and wins over counting. Otherwise, on a route documented with `$top` and `$skip`, the offset moves by the number of rows **received**, not asked for, and the list ends only on a page with no rows. Microsoft lists "paging is introduced to existing collections" as a non-breaking change (Docs), so a route documented as unpaged is still read by the loop |
 
 The flow service has answered with a `nextLink` on a regional host with a port,
 `emea.api.flow.microsoft.com:11777`, for which no token can be had (m365#1114, in 2019).
@@ -544,6 +645,10 @@ cli-microsoft365 rewrote the host, later dropped the rewrite, and now follows an
 tested what the service does today. This tool neither rewrites nor follows: it stops, and Q10
 decides whether one documented exception is needed.
 
+- **Every strategy stops the same way.** A link or token seen before, a page that makes no
+  progress, a link that names another host or collection, or the page ceiling ends the list as
+  `stopped-early`, exit 4 (R-08). The Power Apps route, if it is ever enabled, gets its strategy
+  in the change that enables it.
 - **Page size is per route.** The flow-service flows list is reported to refuse `$top` above 50
   with `InvalidTopInQueryString` (Community, rcb changelog), and an admin list of thousands of
   flows timed out at the gateway with no size and worked at 250 (m365#5697). `--page-size`
@@ -554,7 +659,10 @@ decides whether one documented exception is needed.
   500 on the elastic `flowrun` table (Docs).
 - `--verbose` prints pages and items read for each constituent request, so that "it returned 5 of
   many" can be reported with facts (m365#5981, never explained).
-- A token that expires during a long list is refreshed and the same page asked for again.
+- A token near its expiry is refreshed before a page is asked for. A 401 is answered with **one**
+  silent refresh and one repeat of that request, never more (tf#1246).
+- A request for one row, a probe included, asks for a page of one with `Prefer:
+  odata.maxpagesize=1`, not with `$top` (R-30).
 
 ### 4.9 Definitions
 
@@ -563,19 +671,26 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "pauto.flow/1", "read_at", "tenant", "environment", "source", "ids", "state", "definition", "connection_references", "other"}`, with `clientdata` decoded, keys sorted and indented, for `diff` |
+| **envelope** | `flow definition` | `{"format": "pauto.flow/1", "read_at", "tenant", "environment", "source": {"surface", "route"}, "ids", "state", "content"}` |
 | **backup** | a write, after version 1 | section 7 |
 
-- **The envelope says where it came from**: the surface, the route and the identifiers. The two
-  surfaces may store a flow in different shapes: FlowAgent's issues describe a runtime shape
-  (`host.connectionName`, `authentication`) and a design shape (`host.connectionReferenceName`)
-  (Community, pp#287, #346), while Microsoft's own Dataverse sample carries `authentication` and
-  `host.connectionName` (Docs). Which is stored where is not settled (Q14). The tool records and
-  never converts.
-- **Unknown keys survive.** Keys of `clientdata` beside `definition` and `connectionReferences` go
-  into `other`, untouched.
-- **Duplicate keys, and a number that does not survive a round trip, are an error**, not silently
-  resolved.
+- **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
+  the whole of `clientdata`, which Microsoft's sample shows as `properties` (holding `definition`,
+  `connectionReferences` and possibly more) beside `schemaVersion` (Docs). From the flow service it
+  is the record's `properties`. **Every key stays at the depth it came from**, known or not (R-22).
+  Keys are sorted and the text indented, so that two reads compare.
+- **The envelope says where it came from.** The two surfaces may store a flow in different shapes:
+  FlowAgent's issues describe a runtime shape (`host.connectionName`, `authentication`) and a
+  design shape (`host.connectionReferenceName`) (Community, pp#287, #346), while Microsoft's own
+  Dataverse sample carries `authentication` and `host.connectionName` (Docs). Which is stored
+  where is not settled (Q14). The tool records and never converts, and `flow diff` compares only
+  envelopes of one surface.
+- **`--raw` does not depend on the decoder.** The answer is streamed to a private temporary file
+  first. `--raw` keeps those bytes. The envelope is parsed from that file, with a limit of 64 MiB
+  in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
+  than the definition: `clientdata` arrives escaped inside a string.
+- **Duplicate keys, and a number that does not survive a round trip, are an error** for the
+  envelope, not silently resolved. `--raw` still works.
 - **Never in a list.** A list never selects `clientdata`. `flowforger` selects it for every flow in
   one unpaged request (Community).
 
@@ -586,9 +701,15 @@ A definition is the thing people will keep and compare. Three formats, never mix
 ### 5.1 App registration
 
 The tool ships **no client id**. Each tenant registers its own single-tenant public client, as with
-the siblings. `contrib/create-pauto-app.sh` does this with a dry run by default, and a one-page
-request states the permissions and why, for a user to send to an administrator. Both are written
-in phase 0, because the registration is worth starting before the code is ready.
+the siblings.
+
+**Registration and consent change a tenant**: they create an application, a service principal and
+permission grants. They are therefore not part of any read-only session, and an agent never
+performs them. `contrib/create-pauto-app.sh` prints what would be created and does nothing more
+unless a person runs it with `--apply`. A one-page request states the permissions and why, for a
+user to send to an administrator. Both are written in phase 0, because a registration is worth
+asking for before the code is ready. When a person signs in for the first time, Entra may record
+their consent; that is their act, on the consent page.
 
 | Resource | Application id | Delegated permissions | Label |
 |---|---|---|---|
@@ -602,27 +723,56 @@ version 1.
 
 ### 5.2 Signing in
 
-**One request to the identity platform can name the scopes of one resource only** (Derived from
-the reviewers' knowledge of Entra; `AADSTS28000` otherwise). So sign-in is a sequence, and the
-draft 0.1 of this document, which asked for several at once, could not have worked.
+**A token is for one resource.** A token request that names scopes of two resources fails
+(`AADSTS28000`). An authorisation request may ask for consent to several at once, and a refresh
+token can be redeemed for another resource the user may use. These statements come from the
+reviewers' knowledge of Entra and from Microsoft's pages as they cited them, not from the
+research, and Q2 checks them. The design needs only the first: **tokens are acquired one resource
+at a time.**
+
+**Who is signed in comes from the sign-in, not from a service.** The account is the `tid` and
+`oid` of the ID token validated at the interactive step. Every later token is redeemed from that
+account's refresh token, and an interactive step that returns another `tid` or `oid` fails. No
+service read is asked to prove identity: Dataverse's `WhoAmI` returns a Dataverse user id, a
+business unit and an organisation id, and they are kept as what they are.
 
 1. **Choose.** `--resources` names any of `flow-service`, `power-platform-api`, `dataverse`. The
    default is all three. `--access` is `read` or `admin-read`.
-2. **Sign in once, interactively**, for the first chosen resource, plus `openid`, `profile` and
-   `offline_access`. The browser with PKCE is the default and `--device-code` the alternative (D7).
-3. **Redeem the refresh token silently for each other resource.** A resource that answers
-   `ConsentRequired` gets one more interactive prompt if input is allowed, and is otherwise
-   recorded.
-4. **Verify each token with one read** on its own host. The same tenant and the same account
-   object id must come back every time, or the sign-in fails.
-5. **Record each resource** as `have`, `declined`, `not-on-registration`, `not-in-tenant`,
-   `challenged` or `untried`. The sign-in succeeds when at least one resource is `have`, and says
-   what the others mean for the commands.
+2. **Sign in interactively** for the first chosen resource whose host is known, plus `openid`,
+   `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. The
+   browser with PKCE is the default and `--device-code` the alternative (D7).
+3. **If that resource is refused** with a code that names the resource (`ConsentRequired`,
+   `ResourceNotOnRegistration`, `ResourceNotInTenant`), record it and repeat step 2 with the next.
+   A sign-in that was cancelled, or failed in any other way, ends the command: it is not a refusal
+   of a resource.
+4. **Redeem the refresh token silently for each other chosen resource.** One that needs consent
+   gets one more interactive prompt, and is otherwise recorded.
+5. **Check each token with one named read** on its own host. Three facts are kept apart: a token
+   was issued; the host answered; the read was permitted. A token whose read was refused is still
+   a token, recorded with what was refused.
+6. **Record each resource.**
+
+   | Stored | Meaning | A source in `outcome` then says |
+   |---|---|---|
+   | `have` | a token was issued | whatever its read did |
+   | `declined`, `not-on-registration`, `not-in-tenant` | refused, with the code | `not-consented` |
+   | `untried` | not chosen at sign-in | `not-consented` |
+   | `challenged` | Conditional Access wants a new sign-in | `sign-in-needed` |
+   | `deferred` | Dataverse, before an organisation is known | decided at first use |
+
+The sign-in succeeds when at least one resource is `have`, and says what the others mean for the
+commands.
 
 **Dataverse is different**: its token is for one organisation's host, which is not known until an
-environment is. At sign-in the tool does not ask for one unless `--dataverse-org` was given. The
-first Dataverse command in an environment redeems the refresh token for that organisation, with
-the same rules as step 3. A sign-in for Dataverse alone therefore needs `--dataverse-org`.
+environment is. At sign-in it is asked for only with `--dataverse-org`, and is otherwise
+`deferred`. The first Dataverse command in an environment redeems the refresh token for that
+organisation, silently. If that needs consent or a prompt, the command does not prompt. Where
+Dataverse is required it exits 1 and names `pauto auth add-resource dataverse --env <env>`; in
+`--source all` the source is `sign-in-needed`.
+
+**Only `auth login` and `auth add-resource` ever prompt** (R-39). A token that expires during a
+list is refreshed silently and the same page asked for again. If it cannot be, the list is
+`stopped-early`.
 
 **Scopes depend on the grant** (Docs for Dataverse):
 
@@ -671,20 +821,28 @@ pub enum Resource { FlowService, PowerPlatformApi, PowerApps, Dataverse(OrgBindi
 **An `OrgBinding` ties a Dataverse organisation to an environment.** A suffix check shows that a
 host is Microsoft's. It does not show whose organisation it is, or that it belongs to the
 environment a command named, and one `workflowid` can exist in two environments (it is the id
-"across all imports", Docs).
+"across all imports", Docs). A binding is made again in every run and is never stored.
 
-| How the binding was made | What it holds | What it allows |
+| The target was | The binding holds | It allows |
 |---|---|---|
-| **Discovered** | tenant, environment id, the host from that environment's record, and the organisation id from `WhoAmI` on that host | everything |
-| **Named** by `--dataverse-org`, and found in an environment record the caller can read | the same | everything |
-| **Named**, and no environment record confirms it | tenant, host, organisation id; no environment | Dataverse commands only, with output headed "organisation, not tied to an environment". No join with the flow service (R-37) |
+| an environment whose record this sign-in can read | the token's tenant; the environment id; the host from that record; the organisation id from `WhoAmI` on that host, which must equal the one in the record when the record gives one (Q4) | everything |
+| `org:<host>` | the token's tenant; the host; the organisation id from `WhoAmI`. **No environment** | Dataverse commands only. Output is headed "organisation, not tied to an environment". No join, no default, no flow-service or Power Platform API request (R-37) |
 
+- **An environment and an organisation are never matched by the user's say-so.** For a command
+  that names an environment, the host comes from that environment's record and from nowhere else.
+  `--dataverse-org` at sign-in only says which organisation to get a token for; if an environment
+  record later names another host for the environment in use, that host is used and the stored
+  token is not sent to it.
+- **An environment record that cannot be read is not permission to guess.** The Dataverse source
+  is then `failed` for that command, and the message suggests `org:<host>`.
 - The host comes from the environment record's `linkedEnvironmentMetadata`, read through the Power
   Platform API, else the flow service. That record may give two forms, `instanceUrl` and
-  `instanceApiUrl` (Docs), and both are kept as hosts of the one organisation. Which fields a maker
-  is given is Q4. The Power Platform API's environment list is marked preview (Docs); the BAP
-  route is the documented alternative and would need the PowerApps resource.
-- An environment with no database has no organisation, and every Dataverse command says so.
+  `instanceApiUrl` (Docs). One is used for every request of a run; which, and which fields a
+  maker is given, is Q4. The Power Platform API's environment list is marked preview (Docs); the
+  BAP route is the documented alternative and would need the PowerApps resource.
+- An environment with no database has no organisation, and every Dataverse command says so. A
+  Dataverse for Teams environment has a database and "API access: No" (Docs): it is reported as
+  such, not as a failure, when the environment record lets the tool tell.
 
 **The cloud table** has one row per cloud with separate columns for the sign-in authority, each
 service host and each audience (m365#6093: GCC signs in at the public authority and uses its own
@@ -705,20 +863,34 @@ Three kinds of caller are allowed different things, and a 403 does not say which
 | Service principal, management application | Microsoft says of the administration cmdlets that flow ones work "where a license isn't required" (Docs). One author reports that an app cannot see personal flows (Community) | role assignment, in preview (Docs) | no, unless also an application user |
 | Service principal, application user in the environment | no (Derived) | no (Derived) | by security role |
 
-Phase 5 supports the third kind, because it is scoped to one environment:
-`auth login --certificate PATH --client-id … --tenant-id … --dataverse-org URL`. PEM (PKCS#8) only;
-the key's path is stored, not its contents; a key file others can read is refused; the
-certificate's expiry is shown by `auth status`. **The tool never registers a management
-application**, and `doctor` says what one is before a user makes one.
+Phase 5 supports the third kind, because it is scoped to one environment. **It is a separate
+sign-in path, not a variant of section 5.2**: there is no user, no ID token and no refresh token.
+Its design is finished and reviewed in the first step of phase 5, and must settle:
+
+- the inputs: a certificate and its private key (PEM; the key as PKCS#8), since a key alone has no
+  expiry to show;
+- the prerequisite: the certificate is already on the registration, and the application user
+  already exists in the environment. The tool creates neither;
+- the assertion the tool signs, how long it lives, and when it is made again;
+- the account in the cache: the tenant, the client id and the certificate's thumbprint;
+- the target, which is `org:<host>` unless the application can read environment records;
+- the check: `WhoAmI`, and nothing that needs a user;
+- that there is no fallback to a delegated sign-in.
+
+The key's path is stored, not its contents. A key file others can read is refused. `auth status`
+shows the certificate's expiry. **The tool never registers a management application**, and
+`doctor` says what one is before a user makes one.
 
 ### 5.5 Storage and configuration
 
 - Credentials live only in the operating system's store, one item per account and registration,
-  with the access level and the per-resource record inside that item, not in `config.json`. The
+  with the access level and the per-resource record inside that item, not in `config.json`. An
+  account is named by its sign-in name, or for an application by its client id. The
   keyring service name is `pauto`. **There is no plain-file fallback.** Where no store is available
   (a headless Linux host), sign-in fails and says which package provides one (rcb#2, #5; D8).
 - `config.json` holds no secret: accounts, the default account, a default environment per account,
-  and a schema version. Modes 0600 and 0700, atomic writes. An account key is bound to one `tid`
+  and a schema version. Modes 0600 and 0700, atomic writes. On Windows the files sit in the
+  user's profile and rely on its access list; the tool sets none, and `docs/auth.md` says so. An account key is bound to one `tid`
   and `oid`.
 - Precedence: a flag, then a `PAUTO_` variable, then the configuration.
 - `auth logout` removes the credential and that account's defaults.
@@ -754,7 +926,7 @@ nor which resources its tenant will consent to.
 
 ### 6.2 What each persona can read
 
-D is documented, C is community, I is inferred, ? is not established. The live checks replace all
+D is Docs, C is Community, I is Derived, and ? is an Assumption with no source behind it. The live checks replace all
 but D.
 
 | Operation | Maker | Dataverse System Administrator | Power Platform administrator | Application user |
@@ -792,11 +964,16 @@ bound; a token for that host; `WhoAmI`; whether the caller may read `workflow`, 
 `workflow` enforces ETags; whether the flow service lists flows there; whether `flowrun` retention
 is on, and for how long.
 
+`doctor --env org:<host>` checks the Dataverse lines alone. `doctor` checks only what the build
+it is part of can use: a table's line arrives with the first command that reads the table.
+
 Every command declares its needs as data (`Need`) beside its definition, written with the command
-and not afterwards. A `Need` has **alternatives**, and says for each whether it serves the whole
-request or part of it: `flow list` is whole with the flow service and Dataverse, and part with
-either. A Dataverse need names a table and a privilege, not a scope. `doctor`, `--help`, the 403
-message and `docs/auth.md` are generated from it.
+and not afterwards. A `Need` is **evaluated for an invocation**: the source asked for, the target,
+whether the environment has a database, and the resources this sign-in has. So `flow list` with
+no `--source` needs any one of three resources, `flow list --source all` needs two unless the
+environment has no database, and `flow list --source dataverse org:<host>` needs one. A Dataverse
+need names a table and a privilege, not a scope. `doctor`, `--help`, the 403 message and
+`docs/auth.md` are generated from it.
 
 ### 6.4 Explaining a refusal
 
@@ -835,21 +1012,30 @@ weakest part, and they were right.
 - **The digest binds everything that matters**: a version of the plan format, cloud, tenant, client,
   account object id, access level, environment, organisation id, route and api-version, the
   resolved identifiers of the target, the request bytes, the conditional headers, and a fingerprint
-  of the state the plan was made from. It is computed again after the last preflight read, and a
-  difference stops the write.
+  of the state the plan was made from. It holds nothing that changes between two
+  identical plans: no time, no request id. It is computed again after the last preflight read,
+  which comes after the approval, and a difference stops the write.
 - **The environment is always given explicitly.** A stored default is never used for a write.
-- **Five outcomes**, not three:
+- **One outcome, derived from four facts** that are recorded separately: whether the request was
+  delivered (no, yes, not known); the answer (none, accepted, refused); what a read afterwards
+  shows (as before, as intended, something else, unreadable); and whether a change can be put
+  down to this request. The first row that matches decides.
 
-  | Outcome | Meaning | Exit |
-  |---|---|---|
-  | `not_sent` | refused, declined, or the connection could not be opened | 1 or 3 |
-  | `rejected_unchanged` | the service refused, and a read shows the target as it was | 1 |
-  | `applied` | a read shows the intended state | 0 |
-  | `partially_applied` | the service refused or failed, and a read shows something changed | 4 |
-  | `unknown` | the answer was lost, or the read could not tell | 4 |
+  | Delivered | Answer | The read shows | Outcome | Exit |
+  |---|---|---|---|---|
+  | no | | not read | `not_sent`: refused locally, declined, or no connection | 1, or 3 when declined |
+  | yes or not known | any | unreadable | `unknown` | 4 |
+  | yes or not known | accepted or none | as intended | `applied` | 0 |
+  | yes | refused | as intended | `changed_by_other`: it is as asked, and not by this request | 4 |
+  | yes | refused | as before | `rejected_unchanged` | 1 |
+  | yes | accepted | as before, at the operation's deadline | `not_applied` | 4 |
+  | not known | none | as before | `unknown`: it may still arrive | 4 |
+  | yes or not known | any | something else, attributable to this request | `partially_applied` | 4 |
+  | yes or not known | any | something else, not attributable | `changed_by_other` | 4 |
 
-  **Every answer is followed by a read, a 4xx included.** FlowAgent records a rejected save that
-  still changed the connection references. The original error is kept beside what the read found.
+  **A read follows every request that was or may have been delivered, a 4xx included.** FlowAgent
+  records a rejected save that still changed the connection references. The original error is
+  kept beside what the read found.
 - **A conditional request or none.** A Dataverse `PATCH` or `DELETE` carries `If-Match` with the
   exact ETag from the plan. Without `If-Match` a Dataverse `PATCH` is an upsert and can create a
   row (Docs). Microsoft's sample sends `If-Match: *`, which overwrites other people's edits; this
@@ -869,7 +1055,7 @@ weakest part, and they were right.
   | Consequence | Examples | Approval |
   |---|---|---|
   | Reversible, starts nothing | disable | `y` or `--yes` |
-  | Can start work, grant access to data, or cannot be undone | enable, a co-owner, delete, cancel | type the target; `--yes` only with `--expect-digest` |
+  | Can start work, grant access to data, replaces content, or cannot be undone | enable, a co-owner, a definition, delete, cancel | type the target; `--yes` only with `--expect-digest` |
   | Reaches other flows or apps | rebinding a reference, an environment variable | as above, and refused when the tool cannot list everything it reaches |
 
   `--expect-digest` protects against a plan that drifted. It does not protect against an agent
@@ -880,9 +1066,17 @@ weakest part, and they were right.
 - **Values never arrive as arguments.** A value to be written comes from a file, standard input or
   a prompt that does not echo, so that it is not in the shell's history before the tool can
   protect it.
-- **A backup is called a backup only for what it can restore.** For a flow outside a solution with
-  no version history (Docs), a saved definition is a record, not a way back, until a tested restore
-  exists. It cannot bring back cancelled runs or a connection's credentials.
+- **A copy is saved before anything is replaced or removed**, and the write does not go ahead if
+  the copy could not be written and read back. It is called a backup only for what it can
+  restore. For a flow outside a solution with no version history (Docs), a saved definition is a
+  record, not a way back, until a tested restore exists. It cannot bring back cancelled runs or a
+  connection's credentials.
+- **A connection reference is never removed** from a flow by an update.
+- **State and content are separate writes.** One request changes whether a flow is on or what it
+  contains, never both.
+- **No hidden preparation.** A write does only what its plan shows. The tool never makes the
+  caller an owner, shares a connection or turns a flow off in order to do something else.
+- **The plan names who gains access and which connections are reached.**
 
 ### 7.3 Candidates, in the order they would be considered
 
@@ -930,8 +1124,10 @@ someone else.
   credentials; and literal values of headers named `Authorization`, `x-api-key`, `api-key`,
   `x-functions-key` or `Ocp-Apim-Subscription-Key` (wals#1, m365#6418).
 - **One function writes files** (R-38): a private temporary file beside the destination, created
-  exclusively with mode 0600, streamed with a size limit, checked, then renamed. An existing file
-  is never replaced without `--force`. A symbolic link at the destination is refused. Interruption
+  exclusively with mode 0600, streamed with a size limit, checked, then put in place by an
+  operation that fails if the name exists (a hard link and unlink, or the platform's no-replace
+  rename), so that there is no gap between checking and placing. An existing file is never
+  replaced without `--force`. A symbolic link at the destination is refused. Interruption
   and a full disk leave nothing behind. Trace directories and their files are 0700 and 0600.
 
 ---
@@ -952,17 +1148,28 @@ someone else.
 
   Two clients close to Microsoft map these differently, and both carry a fallback that tries one
   id as another (Community). This tool does not.
-- **The join.** Two records are the same flow only when the service says so: the flow-service
-  record's `properties.workflowEntityId` equals a Dataverse `workflowid` in the bound organisation
-  (Community; Assumption, Q12). Whether the list answer carries that field, or only the answer for
-  one flow, is not known (Q12).
-  - `flow list --source all` merges records joined that way into one row with `seen_on`.
-  - A record on either surface with no stated link stays a row of its own, marked
-    `identity: unresolved`. `outcome.unresolved` counts them, `count` counts rows and
-    `outcome.flows_confirmed` counts joined flows, and the exit code is 4.
+- **The join is between the flow service and Dataverse, and nothing else.** The Power Platform
+  API's records carry a `workflowId` and are shown by `--source ppapi` alone. They join nothing
+  until that field has been seen beside the others.
+
+  Two records are the same flow only when the service says so: the flow-service record's
+  `properties.workflowEntityId` equals a Dataverse `workflowid` in the organisation bound to that
+  environment (Community; Assumption, Q12).
+
+  | The flow-service record | Dataverse | The row |
+  |---|---|---|
+  | states a link, and that row was read | | one row, `seen_on` both, counted in `flows_confirmed` |
+  | states a link, and that row cannot be read | | one row; `dataverse: unreadable` |
+  | states no link | the environment has no database | one row; `dataverse: not-applicable` |
+  | states no link | a database exists | one row; `dataverse: none-stated`. An ordinary flow outside a solution |
+  | none | a row that no flow-service record names | one row, seen on Dataverse alone. An ordinary flow that this caller does not own |
+  | two records name one row, or a link names a row that is not a cloud flow | | every record involved stays apart, marked `identity: unresolved`. This alone raises the reason `unresolved` |
+
   - Within one surface there are no duplicates (R-15).
-  - **`--source all` is released only when Q12 has an answer that makes the join work for an
-    ordinary environment.** Until then the single sources are the product.
+  - **`--source all` is released only when session A shows that every flow-service record with a
+    row states its link**, in the list or in one read per flow, whose cost is announced.
+    Otherwise a flow could appear twice, as a `none-stated` record and as its own unnamed row, and
+    the command is not shipped. Until then the single sources are the product.
 - **State.** `on`, `off`, `suspended`, `deleted`, per source, with the raw value and the reason
   text. The only suspension reason with a code is the data loss prevention one (Docs).
 - **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled`
@@ -1028,37 +1235,39 @@ not be dropped without editing this table.
 | R-05 | The route owns host, audience, api-version and admin form. No such literal elsewhere | m365#2091, #2398, #2923, #6297 | 1.2 |
 | R-06 | `--as-admin` does not exist. Admin forms are separate commands, only where the service has one | m365#3709 | 4.1 |
 | R-07 | No host is built from an identifier | pp#254 and 19 more; rcb#6 | 1.1 |
-| R-08 | A paging link is followed only on the first request's origin and collection, with its query unchanged. Otherwise the list stops and exits 4 | m365#1114; `odata.ts:40` | 1.2 |
+| R-08 | A paging link is followed only on the first request's exact origin and collection, with its query unchanged. A link elsewhere, a link or token seen before, a page without progress, or the page ceiling stops the list with exit 4 | m365#1114; `odata.ts:40` | 1.2 |
 | R-09 | A host from an answer is matched by suffix on a dot boundary, `https` and port 443, before any token | sc#520; `Utils.cs:259` | 1.1 |
 | R-10 | A content link is fetched with no `Authorization`, from an observed allow-list, and is redacted | m365#1051; rcb#12 | 2.5 |
 | R-11 | Errors are classified by route, status and code; tests use a German error body | sc#367 | 1.2 |
 | R-12 | An error body that is a string, empty, HTML or without a code is still an error with request ids | m365#5715; sc#96, #117 | 1.2 |
 | R-13 | HTML or text with status 200 is an error, and is not quoted | tf#474 | 1.2 |
 | R-14 | A list reaches its end, or was limited by the caller and says so, or exits 4. An empty list is `[]` | m365#776, #2458, #5646 | 1.2 |
-| R-15 | No duplicates within a surface. Each constituent request is tracked to its own end. Records join across surfaces only on a link the service states | m365#6171, #2585 | 1.5, 1.8 |
+| R-15 | No duplicates within a surface. Each constituent request is tracked to its own end. Records join across surfaces only on a link the service states | m365#6171, #2585 | 1.5 within a surface; 1.8 across |
 | R-16 | A count from the service never replaces the rows | Docs (5,000 and 500) | 1.2 |
 | R-17 | Retry is bounded, both `Retry-After` forms, interruptible, and holds other requests to that host | m365 `request.ts:202`; tf#1246; sc#511 | 1.2 |
-| R-18 | A `FlowRef` cannot be used as another kind of id. A bare id is tried on each surface as that surface's own id, never crossed | m365#7695; rcb#7 | 1.1 |
+| R-18 | A `FlowRef` cannot be used as another kind of id. A reference crosses surfaces only through a stated link. A bare id is accepted only when every surface answered | m365#7695; rcb#7 | 1.1 the types; 1.5 the resolver |
 | R-19 | An environment or run id that is not a GUID is accepted, and cannot change a path | m365#7678; rcb#7 | 1.1 |
 | R-20 | A quote in a name survives a filter; nothing from the service becomes a file name | m365#4011, #3404 | 1.1 |
 | R-21 | A definition of 10 MiB comes back whole, byte for byte with `--raw` | pp#302; ninihen1#4 | 1.7 |
-| R-22 | Unknown keys of `clientdata` appear in the envelope's `other`, unchanged | `flowforger`; pp#392 | 1.7 |
-| R-23 | A missing status is `unknown`, never a guessed value; an error is never replaced by cached data | `flowforger`; kaael1 | 2.3 |
-| R-24 | 404 is worded "missing, hidden, or not on this surface". An unreadable Dataverse row never means "not in a solution" | pp#301 | 1.6 |
-| R-25 | "No Dataverse" is told apart from "no such flow" and from "no such environment" | Docs | 1.4 |
-| R-26 | A run list from the Dataverse copy or the Power Platform API exits 4 as lossy, gaps found or not | Docs | 2.6 |
-| R-27 | `--verbose` and `--trace` contain no token, link, address, body or value. There is no flag that adds them | wals#1; m365#6418 | 1.2, and again with each new secret |
+| R-22 | Unknown keys of a stored definition stay in the envelope's `content`, at the depth they came from | `flowforger`; pp#392 | 1.7 |
+| R-23 | A missing status is `unknown`, never a guessed value; an error is never replaced by cached data | `flowforger`; kaael1 | 1.5; 2.3 for actions |
+| R-24 | 404 is worded "missing, hidden, or not on this surface". An unreadable Dataverse row never means "not in a solution" | pp#301 | 1.2 the wording; 1.5 the lookup |
+| R-25 | "No Dataverse" is told apart from "no such flow" and from "no such environment" | Docs | 1.4 environments; 1.5 flows |
+| R-26 | A run list from the Dataverse copy or the Power Platform API exits 4 as lossy, gaps found or not. `--accept-lossy` removes that reason and no other | Docs | 2.6 |
+| R-27 | `--verbose` and `--trace` contain no token, link, filled-in address, body or value. `--verbose` shows a route's template. There is no flag that adds more | wals#1; m365#6418 | 1.2, and again with each new secret |
 | R-28 | An exported definition that holds a secret-shaped value produces a warning | wals#1 | 1.7 |
 | R-29 | The route list holds no method that changes a tenant | this design | 1.2 |
-| R-30 | `$top` is never sent with `Prefer: odata.maxpagesize` | Docs | 1.2 |
-| R-31 | Run actions are returned in start order | ninihen1 skills | 2.3 |
+| R-30 | `$top` is never sent with `Prefer: odata.maxpagesize`; one row is asked for as a page of one | Docs | 1.2 |
+| R-31 | Run actions are in start order in every output mode, with the service's position kept as data | ninihen1 skills | 2.3 |
 | R-32 | `flowrun` is read with no `$expand`, and its flow id is compared as the column's own type | Docs | 2.6 |
 | R-33 | Solution membership comes from `solutioncomponents`, type 29, in chunks | `flowforger`; adbertram | 3.1 |
 | R-34 | A variable's value is masked unless asked for, and never traced | Docs | 3.2 |
 | R-35 | Output mode never changes control flow | m365#5583 | 1.2 |
-| R-36 | `--results-only` and `--select` cannot hide an exit-4 outcome | this review | 1.2 |
-| R-37 | A Dataverse organisation that no environment record confirms is never joined to the flow service | this review | 1.4 |
-| R-38 | A file is written through a private temporary file, never over an existing one without `--force`, never through a link | m365#6215; `spo` | 1.7 |
+| R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 1.2 |
+| R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
+| R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
+| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and they refuse under `--no-input` before any request | `spo`; this review | 1.3 |
+| R-40 | Identity-protocol requests go only to the cloud's authority, on fixed paths, and carry no tenant data | this review | 1.3 |
 
 The rules for writes of draft 0.1 are now section 7.2 and get their tests with the first write.
 
@@ -1128,67 +1337,83 @@ pre-releases until the first live session is done.
 ## 11. Implementation plan
 
 Each pull request carries its tests and documentation and ends with the standard checks. A step
-marked **live** needs a machine with access to a tenant, and is read-only.
+marked **live** is a session on a machine with access to a tenant. It is read-only, it is not a
+pull request, and it uses a registration that already exists.
 
-**Thin reads go to the live machine before what depends on them is built.** Draft 0.1 built a
-whole phase and asked its questions afterwards. Here each phase builds the plain reads, takes them
-to a tenant, and only then builds the parts that rest on an Assumption.
+**A question is asked before what depends on its answer is built.** Each question of section 12.2
+has a named probe (`doctor --probe`, section 3.5) or a plain command that can ask it. That probe
+is built in the step before the session, and the dependent work comes after. A question a session
+could not answer stays a gate on that work: it is not built on a guess.
 
 ### Phase 0: scaffold
 
 - **0.1 Skeleton.** Manifest, `version`, `Env`, errors, output, config, redactor, `files.rs`, the
-  public-data lint, CI, `NOTICE`. Re-read each line of section 9.3 in source.
-- **0.2 Registration.** `contrib/create-pauto-app.sh`, the request for an administrator,
-  `docs/auth.md`. A registration can be asked for from this point.
+  public-data lint, CI, `NOTICE`. R-38 for the primitive. Re-read each line of section 9.3 in
+  source.
+- **0.2 The registration request.** `contrib/create-pauto-app.sh`, which prints and does not act
+  unless a person passes `--apply`; the request for an administrator; `docs/auth.md`. A
+  registration can be asked for from this point. Making one is the maintainer's act.
 
 ### Phase 1: identity, environments, flows
 
 - **1.1 Identifiers and origins.** `ids.rs`, `odata.rs`, `cloud.rs`, the suffix match. R-07, R-09,
-  R-18 to R-20.
+  R-18 for the types, R-19, R-20.
 - **1.2 Transport.** Routes as data, the manifest test, retries, `paging.rs`, the classifier, the
-  result envelope, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-27, R-29, R-30, R-35, R-36.
+  result envelope and its exit rule, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for
+  the wording, R-27, R-29, R-30, R-35, R-36.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
-  to R-03.
-- **1.4 Environments.** `env list`, `env get`, `env default`, `OrgBinding`, `doctor` with the
-  `Need` of each command. R-25, R-37.
-- **1.5 Plain flow reads.** `flow list --source service`, `dataverse` and `ppapi`; `flow get`, on
-  one surface at a time. R-15 within a surface.
-- **1.6 Live session A.** Section 11.1. Then: the request matrix for the flow-service list, and
-  R-24.
-- **1.7 Definitions.** `flow definition`, `flow diff`. R-21, R-22, R-28, R-38.
-- **1.8 The combined inventory**, only if Q12 allows a join. R-15 across surfaces.
+  to R-03, R-39, R-40.
+- **1.4 Environments and `doctor`.** `env list`, `env get`, `env default`, `OrgBinding`, the
+  `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
+  R-37.
+- **1.5 Plain flow reads and the probes for session A.** `flow list --source service` (both
+  requests), `dataverse` and `ppapi`; `flow get`; the resolver. Probes: `flow-list-variants`,
+  `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`, `ppapi-flows`,
+  `environment-record`. R-15 within a surface, R-18, R-23, R-24, R-25.
+- **1.6 Live session A** (section 11.1).
+- **1.7 Definitions**, in the shape Q14 found. `flow definition`, `flow diff`. R-21, R-22, R-28,
+  R-38.
+- **1.8 The combined inventory**, only if Q12 passed its gate (section 8). R-15 across surfaces,
+  R-37.
 
 **Release v0.1.0.**
 
 ### Phase 2: run forensics
 
-- **2.1** `run list` from the flow service, `trigger list`, `trigger history`.
-- **2.2 Live session B:** paging and filters of runs (Q10, Q17), the shape of actions, the hosts
-  of content links and what a secure input looks like (Q11), `flowruns` (Q16).
+- **2.1** `run list` from the flow service, `trigger list`, `trigger history`. Probes:
+  `run-shape`, `action-shape`, `content-link-hosts`, `flowrun-shape`, `ppapi-runs`.
+- **2.2 Live session B:** whether runs can be read without `Activity.Read.All` (Q1), paging and
+  filters of runs (Q10, Q17), and the five probes (Q11, Q16).
 - **2.3** `run get`, `run actions`, repetitions (R-23, R-31). **2.4** The content allow-list, from
   what B found. **2.5** `run content` (R-10). **2.6** The Dataverse and Power Platform API run
   sources (R-26, R-32).
-- **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure.
+- **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure
+  (Q16b).
 
 **Release v0.2.0.**
 
 ### Phase 3: what a flow depends on
 
 - **3.1** `solution list`, `solution flows` (R-33). **3.2** `connref list`, `envvar list` (R-34).
-  **3.3 Live session C:** how a maker reads connections, and what
-  `RetrieveSharedPrincipalsAndAccess` returns for a flow shared in the portal.
-  **3.4** `connection list`, `flow connections`. **3.5** `flow owners`.
+  Probes: `connections` and `sharing`.
+- **3.3 Live session C:** the plain reads, how a maker reads connections, and Q19.
+- **3.4** `connection list`, `flow connections`. **3.5** `flow owners`. **3.6 Live:** those three.
 
 **Release v0.3.0.**
 
 ### Phase 4: administration
 
-- **4.1** `admin flow list`, `get`, `owners`, `--deleted` (R-06). **4.2** `admin flow uses`.
-  **4.3** `admin run list`. **4.4 Live**, as a Power Platform administrator.
+- **4.1** `admin flow list`, with `--deleted` (R-06). Probe: `admin-flow-shape`.
+- **4.2 Live session D**, as a Power Platform administrator: what the v2 list returns and how it
+  pages.
+- **4.3** `admin flow get`, `admin flow owners`, `--details`. **4.4** `admin flow uses`.
+  **4.5** `admin run list`. **4.6 Live.**
 
 ### Phase 5: app-only
 
-- **5.1** Certificate sign-in as an application user. **5.2** `doctor` for apps. **5.3 Live.**
+- **5.1** The design of section 5.4, finished and reviewed. **5.2** Certificate sign-in, `auth`
+  commands for an application account, `doctor`. **5.3 Live**, with the Dataverse reads already
+  built. **5.4** Whatever 5.3 showed to differ.
 
 **Release v1.0.0**: the read-only contract, stable.
 
@@ -1198,29 +1423,32 @@ Writes, one at a time, under section 7.
 
 ### 11.1 Live session A
 
-Read-only. It needs the build of 1.5 and a registration.
+Read-only. It needs the build of 1.5 and a registration that the maintainer or an administrator
+has already made and consented to. The session creates nothing and asks for no new consent. If a
+resource was refused when the registration was made, that refusal and its code are a finding.
 
-1. **The registration**, with whichever of the three resources the tenant will consent to. Record
-   which were refused and with what code: that is a finding.
-2. Clone, `cargo test`, `cargo build --release`.
-3. `pauto auth login --client-id … --tenant-id …`, once with the browser and once with
-   `--device-code`.
-4. `pauto doctor`. **This tells us which resources and which persona we have.**
-5. `pauto env list`, then `pauto doctor --env` for the default environment, one with Dataverse,
-   and one the account cannot open.
-6. `flow list` with each single `--source`, and `flow get`, for a flow in a solution and one
-   outside, each with `--json --verbose`.
-7. Record answers to section 12.2 in `docs/api-notes.md`: status codes, field names and types.
-   **Never** copy names, addresses, ids or counts from the tenant, and never commit a trace.
+1. Clone, `cargo test`, `cargo build --release`.
+2. `pauto auth login --client-id … --tenant-id …`, once with the browser and once with
+   `--device-code` (Q2).
+3. `pauto doctor`. **This tells us which resources and which persona we have.**
+4. `pauto env list`, then `pauto doctor --env` for the default environment, one with Dataverse,
+   and one the account cannot open (Q4, Q6).
+5. `flow list` with each single `--source`, and `flow get`, for a flow in a solution and one
+   outside, each with `--json --verbose` (Q6, Q8).
+6. Each probe of 1.5 (Q7, Q7b, Q9, Q12, Q13, Q14, Q20). `flow-list-variants` needs an environment
+   known to hold a personal, a shared, a solution and a non-solution flow; without one, Q7b stays
+   open and both requests stay.
+7. Record answers in `docs/api-notes.md`: status codes, field names and types, and the output of
+   probes, which holds no tenant data by construction. **Never** copy names, addresses, ids or
+   counts from any other output, and never commit a trace.
 
-A question the account or the tenant cannot answer **stays an Assumption**. A session does not
-turn every label into Observed.
+A question the account or the tenant cannot answer **stays an Assumption**, and stays a gate.
 
 | If `doctor` shows | Do next |
 |---|---|
-| Flow service and Dataverse | 1.7, 1.8, then phase 2 |
-| Flow service only | 1.7, then phase 2. The join and phase 3 can be built but not checked |
-| Supported resources only | 1.7, then 2.6 before 2.1, then phase 3 |
+| Flow service and Dataverse | 1.7, 1.8 if its gate passed, then phase 2 |
+| Flow service only | 1.7 for the flow service, then phase 2. 1.8 and phase 3 wait for a sign-in that has Dataverse |
+| Supported resources only | 1.7 for Dataverse; then the probes of 2.1 and a session before 2.6; then phase 3 |
 | A Power Platform administrator | Phase 4 after phase 2 |
 | No delegated consent, but an application user | Bring phase 5 forward |
 
@@ -1246,28 +1474,28 @@ turn every label into Observed.
 Each has the read that answers it and what the tool does until it is answered. The research lists
 more: 29 for the flow service and 20 for Dataverse.
 
-| | Question | Session | Until answered |
-|---|---|---|---|
-| Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | A | Ask for both; expect an administrator |
-| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Docs and one community record disagree | A | The spelling is data |
-| Q4 | Which environment read gives a maker the Dataverse host, under which field names? Does a Dataverse next link use `instanceUrl` or `instanceApiUrl`? | A | `--dataverse-org` |
-| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | A | Expect an administrator |
-| Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse? | A | 404 is "missing, hidden or elsewhere" |
-| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have `type eq 2` rows? | A | Never infer "not in a solution" |
-| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | A | Send both |
-| Q8 | Do the three documented reads include flows outside solutions? Do they page? What does a maker get? | A | `--source ppapi` states it may be solution flows only |
-| Q9 | Does the environment record name a per-environment host for flows? | A | Use `api.flow.microsoft.com` only |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | A, B | Stop and exit 4 |
-| Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | B | `run content` is not built |
-| Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? | A | No combined inventory |
-| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? (a metadata read) | A | No write |
-| Q14 | Which keys sit in `clientdata` beside `definition` and `connectionReferences`, and which shape do stored actions have on each surface? | A | Record, never convert |
-| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and can a co-owner see rows? | B | Always lossy |
-| Q16b | Does the flow-service run list match the portal's history for the same flow? | B | The window is stated; equivalence is not claimed |
-| Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | B | Offer those two |
-| Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | Back off without it |
-| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | C | `flow owners` reads the flow service for roles |
-| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | A | Mark anything not 0 |
+| | Question | Asked by | Session | Until answered |
+|---|---|---|---|---|
+| Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | `auth login`; `run list` | A; B for runs | Ask for both; expect an administrator |
+| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | The spelling is data; sign-in is sequential |
+| Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | `org:<host>` |
+| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | `auth login` | A | Expect an administrator |
+| Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | 404 is "missing, hidden or elsewhere" |
+| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which counts rows by `type` and `modernflowtype` with no `type` filter | A | Never infer "not in a solution" |
+| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants` | A | Send both |
+| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | `--source ppapi` states it may be solution flows only |
+| Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | Use `api.flow.microsoft.com` only |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | Stop and exit 4 |
+| Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | `run content` is not built |
+| Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | No combined inventory; no `workflow:` reference on a flow-service command |
+| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | No write |
+| Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | `flow definition` is not built |
+| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
+| Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
+| Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | Offer those two |
+| Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
+| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | `sharing` | C | `flow owners` reads the flow service for roles |
+| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | `workflow-kinds` | A | Mark anything not 0 |
 
 Questions that need a write (the statuses of start, stop and cancel; whether a `PATCH` of an
 active flow applies; whether the flow service honours `If-Match`; whether restore covers a
@@ -1282,7 +1510,7 @@ Dataverse delete) are not asked until section 7.1 is satisfied.
 | No administrator will consent to an unsupported resource | The supported-only mode of section 5.2, stated honestly as smaller |
 | Dataverse consent cannot be narrowed to reading | No write route exists in version 1; the documentation says what real containment needs |
 | An inventory is trusted but incomplete | `covers` on every source; exit 4 for unresolved or failed; never "these are all your flows" |
-| A run list is read as the full history | State the window and the source on every list; the Dataverse copy always exits 4 |
+| A run list is read as the full history | State the window and the source on every list; the Dataverse copy exits 4 unless the caller accepts the loss |
 | Exported definitions carry secrets into a repository | `--out` is required; the warning of R-28; nothing in traces |
 | An agent is misled by text in a flow's name, a description or a run's output | Section 7.4; and no write exists for it to be talked into |
 | The supported reads turn out to be for administrators only | Q8. Then the supported-only mode serves solution developers through Dataverse and nobody else |
@@ -1336,4 +1564,35 @@ D3).
 - *A policy file outside an agent's control* (agy). Section 5.2 says what containment needs and
   does not pretend to supply it.
 
-Draft 0.2 has not been reviewed.
+**Draft 0.2** was reviewed the same day by the same two reviewers. Codex returned 6 blockers and
+13 majors; agy 3 blockers and 6 majors. Both said: phase 0 can start, phase 1 cannot. They agreed
+that leaving writes out of version 1 had settled the worst of draft 0.1, and that what remained
+was contracts stated as intentions. Again they overlapped almost entirely.
+
+**What draft 0.3 changed because of them:**
+
+| Finding | Change |
+|---|---|
+| Sign-in stopped if the first resource was refused, asked services to prove an identity they do not return, and could open a browser in the middle of a read | Section 5.2: fall through to the next resource; identity from the ID token; only two commands ever prompt. R-39 |
+| The sign-in `POST`s were outside "every request is a route", and the registration script changed a tenant under a read-only heading | Section 4.3, R-40; registration is a prerequisite a person performs (5.1, 11.1) |
+| The exit table was a set of overlapping conditions. An explicitly requested source that was missing could exit 0, and `--results-only` hid it | Section 3.3: scope, then reasons, then one ordered table |
+| The resolver said what a reference means and not what a command does with one | Section 3.4: native surfaces, translation only through a stated link, and the bare-id table |
+| An unconfirmed organisation had no syntax, and a "confirmed" one could belong to another environment | `org:<host>` as a target; for an environment, the host comes from its record alone (5.3) |
+| `--source all` promised three surfaces and joined two; every ordinary flow outside a solution would have been "unresolved" | Section 8: two surfaces, six cases, and one that is a reason |
+| Live sessions asked questions with commands not yet built | `doctor --probe`, section 3.5; each probe is built before its session (11, 12.2) |
+| Classifier precedence put the status before the code; every Dataverse 403 named a privilege | Section 4.6 |
+| A Dataverse link on the other host form contradicted two rules; offset paging had no end; 401 refresh was unbounded | Section 4.8 |
+| The envelope flattened `clientdata`; `flow diff` could compare two surfaces | Section 4.9: `content` keeps its nesting; one surface per comparison |
+| The write contract had dropped the backup rule, the reference rule and the separation of state from content, and its outcomes overlapped | Section 7.2 |
+| Rules were assigned to steps where the behaviour was not yet reachable | Section 9.2, split by primitive and command |
+| Certificate sign-in was a footnote to the delegated one | Section 5.4: a separate design, due at 5.1 |
+
+**A correction.** Draft 0.2 said agy's figure of four concurrent requests per host was not in the
+research. It is, as an inference ("a CLI needs perhaps 4"). Reads stay sequential by default, which
+is stricter, and agy accepted that and the other three points not taken.
+
+**Not taken from this round:** nothing of substance. Two details were left for the pull requests
+that meet them: how duplicate keys are detected in JSON without a new dependency, and access lists
+for key files on Windows.
+
+Draft 0.3 has not been reviewed.

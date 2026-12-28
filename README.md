@@ -3,8 +3,8 @@
 **Power Automate cloud flows from the terminal. Not built yet: this repository holds the research
 and a draft specification.**
 
-> **Design stage.** There is no code here. [The specification](docs/SPEC.md) is a second draft,
-> revised after two independent reviews. Nothing in this repository has been checked against a live
+> **Design stage.** There is no code here. [The specification](docs/SPEC.md) is a third draft,
+> revised after two rounds of independent review. Nothing in this repository has been checked against a live
 > tenant, and every claim about the service is labelled with where it came from.
 
 The aim is one Rust binary for people who look after Power Automate cloud flows, and for the coding
