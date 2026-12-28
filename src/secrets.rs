@@ -93,6 +93,9 @@ impl CredentialLock {
         {
             create_private_dir(parent).map_err(|error| failed("create the folder for", error))?;
         }
+        if std::fs::symlink_metadata(path).is_ok_and(|found| crate::files::is_link_like(&found)) {
+            return Err(failed("open", std::io::Error::other("it is a link")));
+        }
         let deadline = Instant::now() + wait;
         let file = loop {
             let mut options = OpenOptions::new();
@@ -133,24 +136,19 @@ impl CredentialLock {
 /// folder that is a link, or not a folder, is refused. Windows has no modes
 /// and relies on the profile's access control list.
 fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    let dir = &crate::files::normalise(dir);
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)?;
-        if !std::fs::symlink_metadata(dir)?.file_type().is_dir() {
-            return Err(std::io::Error::other(
-                "the lock folder is a link or not a folder; refusing to use it",
-            ));
-        }
-        Ok(())
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir)?;
+    let found = std::fs::symlink_metadata(dir)?;
+    if crate::files::is_link_like(&found) || !found.is_dir() {
+        return Err(std::io::Error::other(
+            "the lock folder is a link or not a folder; refusing to use it",
+        ));
     }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(dir)
-    }
+    Ok(())
 }
 
 /// Windows refuses to open a file that antivirus or an indexer briefly holds
@@ -880,6 +878,17 @@ mod tests {
         .unwrap();
         drop(CredentialLock::acquire(&path, Duration::ZERO).unwrap());
         assert_eq!(mode(&app.join("account-locks")), 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_lock_file_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        let path = dir.path().join("key.lock");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(CredentialLock::acquire(&path, Duration::ZERO).is_err());
+        assert!(!target.exists());
     }
 
     #[cfg(unix)]

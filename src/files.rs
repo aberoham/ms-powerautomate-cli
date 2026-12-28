@@ -51,7 +51,9 @@ impl NewFile {
     /// mode 0600 on Unix. At most `limit` bytes can be written.
     pub fn create(destination: &Path, existing: Existing, limit: u64) -> Result<Self> {
         let text = destination.to_string_lossy();
-        if destination.file_name().is_none() || text.ends_with(std::path::is_separator) {
+        // `Path` reads both `new/` and `new/.` as a file named `new`.
+        let last = text.rsplit(std::path::is_separator).next();
+        if destination.file_name().is_none() || matches!(last, Some("" | ".")) {
             return Err(PaflowError::message(format!(
                 "{} names a folder; give the name of a file",
                 shown(destination)
@@ -163,7 +165,7 @@ fn check_destination(path: &Path, existing: Existing) -> Result<()> {
 /// temporary file in the same folder, synced, then renamed over the old one,
 /// so readers never see a part. A missing folder is created with mode 0700.
 pub fn replace_own_file(path: &Path, data: &[u8]) -> Result<()> {
-    let folder = folder_of(path);
+    let folder = normalise(&folder_of(path));
     if check_dir_kind(&folder)?.is_none() {
         ensure_private_dir(&folder)?;
     }
@@ -279,7 +281,7 @@ mod tests {
     #[test]
     fn a_destination_that_names_no_file_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        for text in ["", "/", "..", "new/"] {
+        for text in ["", "/", "..", "new/", "new/."] {
             let path = PathBuf::from(format!("{}/{text}", dir.path().display()));
             assert!(
                 NewFile::create(&path, Existing::Replace, 10).is_err(),
@@ -294,6 +296,21 @@ mod tests {
     fn a_bare_file_name_is_in_the_current_folder() {
         assert_eq!(folder_of(Path::new("a.json")), PathBuf::from("."));
         assert_eq!(folder_of(Path::new("x/a.json")), PathBuf::from("x"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_own_file_is_not_written_through_a_linked_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("link")).unwrap();
+        for text in ["link/a.json", "link/./a.json", "link//a.json"] {
+            assert!(
+                replace_own_file(&dir.path().join(text), b"x").is_err(),
+                "{text}"
+            );
+        }
+        assert_eq!(fs::read_dir(dir.path().join("real")).unwrap().count(), 0);
     }
 
     #[test]

@@ -1511,8 +1511,8 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
   to R-03, R-39, R-40. The storage code copied in 0.1 has no caller yet. Settle these before it gets
   one: two processes that save `config.json` at once; a delete that macOS refuses without saying so;
-  a failure after the new credential is already stored; a key that looks like another key's chunk;
-  and links at the lock file on Windows.
+  a failure after the new credential is already stored; and a key that looks like another key's
+  chunk.
 - **1.4 Environments and `doctor`.** `env list`, `env get`, `env default`, `OrgBinding`, the
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
   R-37.

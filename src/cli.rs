@@ -280,6 +280,9 @@ impl Printer {
                  number, matches a secret the tool holds",
             )
         };
+        let Some((stdout, bytes)) = printable(env, &document.stdout, true) else {
+            return self.fail(env, true, &unprintable());
+        };
         let scope = match document.scope.map(|scope| printable(env, &scope, false)) {
             None => None,
             Some(None) => return self.fail(env, true, &unprintable()),
@@ -298,9 +301,6 @@ impl Printer {
                 }
                 Some(safe)
             }
-        };
-        let Some((stdout, bytes)) = printable(env, &document.stdout, true) else {
-            return self.fail(env, true, &unprintable());
         };
         match env.stdout.write_all(&bytes) {
             Ok(()) => Outcome::finished(outcome.exit_code, Some(Document { stdout, scope })),
