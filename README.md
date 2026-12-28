@@ -3,15 +3,15 @@
 **Power Automate cloud flows from the terminal. Not built yet: this repository holds the research
 and a draft specification.**
 
-> **Design stage.** There is no code here. [The specification](docs/SPEC.md) is a first draft that
-> has not been reviewed. Nothing in this repository has been checked against a live tenant, and
-> every claim about the service is labelled with where it came from.
+> **Design stage.** There is no code here. [The specification](docs/SPEC.md) is a second draft,
+> revised after two independent reviews. Nothing in this repository has been checked against a live
+> tenant, and every claim about the service is labelled with where it came from.
 
 The aim is one Rust binary for people who look after Power Automate cloud flows, and for the coding
 agents that work for them: a sibling of [`spo`](https://github.com/aberoham/ms-spo-cli) (SharePoint),
 [`entra`](https://github.com/aberoham/ms-entra-cli) and
 [`purview`](https://github.com/aberoham/ms-purview-cli). Like them it would sign in as you, with
-your own organisation's app registration, read first, and change nothing without your yes.
+your own organisation's app registration. Version 1 only reads.
 
 ## Why look at this at all?
 
@@ -52,10 +52,11 @@ the documents name.
 
 ## What comes next
 
-1. Review of [the specification](docs/SPEC.md), which follows the form of
-   [the one for `spo`](https://github.com/aberoham/ms-spo-cli/blob/main/docs/SPEC.md).
-2. Read-only commands first, checked against a live tenant.
-3. A small number of planned, approved writes, last.
+1. [The specification](docs/SPEC.md), which follows the form of
+   [the one for `spo`](https://github.com/aberoham/ms-spo-cli/blob/main/docs/SPEC.md), settled.
+2. Read-only commands, each taken to a live tenant before what depends on it is built.
+3. Version 1 is read-only. Writes come after it, one at a time, under
+   [the contract in section 7](docs/SPEC.md#7-writes-after-version-1).
 
 ## Licence
 
