@@ -1,0 +1,53 @@
+# Design provenance
+
+`paflow` follows the architecture of its sibling `ms-spo-cli`
+(https://github.com/aberoham/ms-spo-cli) and takes code from it, changed to
+suit Power Automate and maintained separately:
+
+- `src/origin.rs` and `src/secrets.rs`: origins and the credential store;
+- `src/cli.rs`, `src/config.rs`, `src/env.rs`, `src/error.rs`,
+  `src/redact.rs`, and the terminal sanitiser in `src/output.rs`;
+- the checks on folders and links in `src/files.rs`, from its `src/config.rs`;
+- `tests/fixture_lint.rs`, `tests/cli.rs` and `tests/support/`;
+- `build.rs`, `rust-toolchain.toml`, `deny.toml` and the workflows in
+  `.github/workflows/`.
+
+`ms-spo-cli` took part of that code from `ms-purview-cli`
+(https://github.com/aberoham/ms-purview-cli), which took its conventions and
+part of its code from `ms-entra-cli` (https://github.com/aberoham/ms-entra-cli).
+All three are distributed under the MIT License with these copyright notices:
+
+    Copyright (c) 2026 The ms-spo-cli authors
+    Copyright (c) 2026 The ms-purview-cli authors
+    Copyright (c) 2026 The ms-entra-cli authors
+
+`ms-entra-cli` in turn took its OAuth flows, account metadata, keyring
+namespace pattern and output conventions from `olk` / `ms-outlook-cli`
+(https://github.com/rlrghb/olkcli), Copyright (c) 2026, and its Graph client
+design and mock-testing approach from `ms-teams-cli`
+(https://github.com/osodevops/ms-teams-cli), Copyright (c) OSO. Both are
+distributed under the MIT License.
+
+No code comes from the projects described in `docs/research/`. Their issue
+trackers and source were read, and the rules in `docs/SPEC.md` section 9 name
+the reports they come from.
+
+The permission notice of these projects is reproduced here:
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.

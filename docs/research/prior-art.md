@@ -557,7 +557,7 @@ unauthenticated local port; fallback chains that repeat a write or substitute ca
 
 ### 3.8 ninihen1/power-automate-mcp-skills (Flow Studio MCP)
 
-Agent skills for a closed, hosted service at `https://mcp.flowstudio.app/mcp`
+Agent skills for a closed, hosted service at `mcp.flowstudio.app`
 (`research/power-automate-mcp-skills/skills/power-automate-mcp/references/MCP-BOOTSTRAP.md:6-8`).
 The skills are MIT; the server is not published. 150 commits.
 

@@ -1,0 +1,369 @@
+//! The JSON documents a command prints (`docs/SPEC.md` section 3.3), and
+//! terminal sanitisation.
+//!
+//! The sanitiser is copied from `ms-spo-cli` (`src/output.rs`).
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::error::{PaflowError, Result};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    Human,
+    Json,
+    Plain,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct OutputOptions {
+    pub format: OutputFormat,
+    pub results_only: bool,
+}
+
+/// What a command prints under `--json`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    pub stdout: Value,
+    /// The scope of the results, for standard error, when `stdout` leaves
+    /// out one that is not plainly complete.
+    pub scope: Option<Value>,
+}
+
+impl OutputOptions {
+    /// `{"results", "count", "outcome"}`, or the results alone with
+    /// `--results-only`. That flag cannot hide scope (R-36): an outcome that
+    /// is not plainly complete then goes to standard error.
+    pub fn document<T: Serialize>(
+        &self,
+        results: &T,
+        count: usize,
+        outcome: &Completeness,
+    ) -> Result<Document> {
+        let results = serde_json::to_value(results)?;
+        let outcome_value = serde_json::to_value(outcome)?;
+        if self.results_only {
+            return Ok(Document {
+                stdout: results,
+                scope: (!outcome.is_plainly_complete())
+                    .then(|| json!({ "outcome": outcome_value })),
+            });
+        }
+        Ok(Document {
+            stdout: json!({ "results": results, "count": count, "outcome": outcome_value }),
+            scope: None,
+        })
+    }
+}
+
+/// The `outcome` of a result: how much of what was asked for it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Completeness {
+    /// Every required source was read to its end.
+    pub complete: bool,
+    /// `--limit` cut the results.
+    pub limited: bool,
+    /// The source does not hold everything that happened.
+    pub lossy: bool,
+    /// Records whose links contradict each other.
+    pub unresolved: u64,
+    pub reasons: Vec<Reason>,
+    pub sources: BTreeMap<String, Source>,
+}
+
+impl Completeness {
+    /// Of a command that reads no service.
+    pub fn local() -> Self {
+        Self {
+            complete: true,
+            limited: false,
+            lossy: false,
+            unresolved: 0,
+            reasons: Vec::new(),
+            sources: BTreeMap::new(),
+        }
+    }
+
+    /// Whether nothing at all has to be said about the scope.
+    pub fn is_plainly_complete(&self) -> bool {
+        self.complete
+            && !self.limited
+            && !self.lossy
+            && self.unresolved == 0
+            && self.reasons.is_empty()
+            && self.sources.values().all(|source| {
+                matches!(
+                    source.status,
+                    SourceStatus::Read | SourceStatus::NotRequested
+                )
+            })
+    }
+}
+
+/// Why a result is not whole. Each is raised on its own and all are
+/// reported; section 3.3 of the specification says when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reason {
+    SourceUnavailable,
+    SourceFailed,
+    StoppedEarly,
+    Unresolved,
+    InherentlyLossy,
+    IngestionGap,
+    BeyondRetention,
+}
+
+/// What was read from one source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Source {
+    pub status: SourceStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub items: Option<u64>,
+    /// What this source can contain for this caller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceStatus {
+    Read,
+    Failed,
+    StoppedEarly,
+    NotApplicable,
+    NotConsented,
+    SignInNeeded,
+    NotRequested,
+}
+
+/// The failure document: `{"error": {"code", "status", "message"}}`.
+pub fn error_value(error: &PaflowError) -> Value {
+    let (code, status) = error.metadata();
+    json!({
+        "error": {
+            "code": code,
+            "status": status,
+            "message": error.to_string(),
+        }
+    })
+}
+
+/// Unicode's Default_Ignorable_Code_Point ranges (DerivedCoreProperties.txt).
+/// Renderers normally draw nothing for these code points: zero-width spaces
+/// and joiners, the soft hyphen, Hangul fillers, variation selectors, tag
+/// characters and the bidirectional controls. In tenant text they can hide
+/// characters or reorder what the terminal shows, so terminal output removes
+/// them.
+const DEFAULT_IGNORABLE: &[(char, char)] = &[
+    ('\u{00AD}', '\u{00AD}'),
+    ('\u{034F}', '\u{034F}'),
+    ('\u{061C}', '\u{061C}'),
+    ('\u{115F}', '\u{1160}'),
+    ('\u{17B4}', '\u{17B5}'),
+    ('\u{180B}', '\u{180F}'),
+    ('\u{200B}', '\u{200F}'),
+    ('\u{202A}', '\u{202E}'),
+    ('\u{2060}', '\u{206F}'),
+    ('\u{3164}', '\u{3164}'),
+    ('\u{FE00}', '\u{FE0F}'),
+    ('\u{FEFF}', '\u{FEFF}'),
+    ('\u{FFA0}', '\u{FFA0}'),
+    ('\u{FFF0}', '\u{FFF8}'),
+    ('\u{1BCA0}', '\u{1BCA3}'),
+    ('\u{1D173}', '\u{1D17A}'),
+    ('\u{E0000}', '\u{E0FFF}'),
+];
+
+pub(crate) fn is_default_ignorable(character: char) -> bool {
+    DEFAULT_IGNORABLE
+        .iter()
+        .any(|&(first, last)| (first..=last).contains(&character))
+}
+
+/// Makes tenant text safe to print on one terminal line. Control and
+/// invisible characters are removed, and line breaks, tabs and Unicode
+/// spaces become one ordinary space. Visible non-ASCII text, such as accented
+/// or non-Latin names, is kept: it is ordinary data.
+pub fn sanitize(value: &str) -> String {
+    value
+        .chars()
+        .filter_map(|character| match character {
+            '\n' | '\t' | '\u{2028}' | '\u{2029}' => Some(' '),
+            value if value.is_control() || is_default_ignorable(value) => None,
+            value if value.is_whitespace() => Some(' '),
+            value => Some(value),
+        })
+        .collect()
+}
+
+/// As `sanitize`, but keeps line breaks and tabs for multi-line fields; the
+/// Unicode line and paragraph separators become line breaks.
+pub fn sanitize_multiline(value: &str) -> String {
+    value
+        .chars()
+        .filter_map(|character| match character {
+            '\n' | '\t' => Some(character),
+            '\u{2028}' | '\u{2029}' => Some('\n'),
+            value if value.is_control() || is_default_ignorable(value) => None,
+            value if value.is_whitespace() => Some(' '),
+            value => Some(value),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(results_only: bool) -> OutputOptions {
+        OutputOptions {
+            format: OutputFormat::Json,
+            results_only,
+        }
+    }
+
+    fn source(status: SourceStatus) -> Source {
+        Source {
+            status,
+            reason: None,
+            pages: None,
+            items: None,
+            covers: None,
+        }
+    }
+
+    #[test]
+    fn the_envelope_has_results_count_and_outcome() {
+        let mut outcome = Completeness::local();
+        outcome.sources.insert(
+            "flow-service".into(),
+            Source {
+                pages: Some(1),
+                items: Some(0),
+                covers: Some("flows you own".into()),
+                ..source(SourceStatus::Read)
+            },
+        );
+        outcome
+            .sources
+            .insert("dataverse".into(), source(SourceStatus::NotRequested));
+        let empty: [&str; 0] = [];
+        let document = options(false).document(&empty, 0, &outcome).unwrap();
+        assert_eq!(
+            document.stdout,
+            json!({
+                "results": [],
+                "count": 0,
+                "outcome": {
+                    "complete": true,
+                    "limited": false,
+                    "lossy": false,
+                    "unresolved": 0,
+                    "reasons": [],
+                    "sources": {
+                        "flow-service": {
+                            "status": "read", "pages": 1, "items": 0, "covers": "flows you own"
+                        },
+                        "dataverse": {"status": "not-requested"},
+                    },
+                },
+            })
+        );
+        assert_eq!(document.scope, None);
+        let bare = options(true).document(&empty, 0, &outcome).unwrap();
+        assert_eq!(bare.stdout, json!([]));
+        assert_eq!(bare.scope, None, "nothing was hidden");
+    }
+
+    #[test]
+    fn the_error_document_has_code_status_and_message() {
+        let value = error_value(&PaflowError::message("bad flag").context("parsing"));
+        assert_eq!(
+            value,
+            json!({"error": {"code": "CommandFailed", "status": 0, "message": "parsing: bad flag"}})
+        );
+    }
+
+    #[test]
+    fn terminal_sanitization_removes_control_characters() {
+        assert_eq!(sanitize("hello\nworld\x1b[31m"), "hello world[31m");
+    }
+
+    #[test]
+    fn terminal_sanitization_removes_invisible_and_reordering_characters() {
+        assert_eq!(sanitize("orders-api\u{200b}"), "orders-api");
+        assert_eq!(sanitize("\u{feff}Ad\u{00ad}min\u{2060}"), "Admin");
+        assert_eq!(sanitize("evil\u{202e}gpj.exe"), "evilgpj.exe");
+        assert_eq!(sanitize("a\u{2066}b\u{2069}c"), "abc");
+        assert_eq!(sanitize("\u{3164}\u{e0041}"), "");
+        assert_eq!(sanitize("line\u{2028}break\u{a0}space"), "line break space");
+    }
+
+    #[test]
+    fn terminal_sanitization_keeps_visible_non_ascii_names() {
+        for name in ["José Müller", "Zoë Łukasz", "王小明", "Ñandú"] {
+            assert_eq!(sanitize(name), name);
+            assert_eq!(sanitize_multiline(name), name);
+        }
+    }
+
+    #[test]
+    fn each_whitespace_and_invisible_character_has_a_fixed_result() {
+        let cases = [
+            ('\r', "", ""),
+            ('\n', " ", "\n"),
+            ('\t', " ", "\t"),
+            ('\u{0085}', "", ""),
+            ('\u{2028}', " ", "\n"),
+            ('\u{2029}', " ", "\n"),
+            ('\u{00a0}', " ", " "),
+            ('\u{3000}', " ", " "),
+            ('\u{200b}', "", ""),
+        ];
+        for (character, single, multi) in cases {
+            let input = format!("a{character}b");
+            assert_eq!(sanitize(&input), format!("a{single}b"), "{character:?}");
+            assert_eq!(
+                sanitize_multiline(&input),
+                format!("a{multi}b"),
+                "{character:?}"
+            );
+        }
+    }
+
+    /// The Default_Ignorable_Code_Point lines of Unicode's
+    /// DerivedCoreProperties.txt, copied as published rather than merged, so
+    /// the production table is checked against an independent statement.
+    const UNICODE_DEFAULT_IGNORABLE: &str = "00AD 034F 061C 115F..1160 17B4..17B5 \
+        180B..180D 180E 180F 200B..200F 202A..202E 2060..2064 2065 2066..206F 3164 \
+        FE00..FE0F FEFF FFA0 FFF0..FFF8 1BCA0..1BCA3 1D173..1D17A E0000 E0001 \
+        E0002..E001F E0020..E007F E0080..E00FF E0100..E01EF E01F0..E0FFF";
+
+    #[test]
+    fn the_ignorable_table_matches_unicode_at_every_code_point() {
+        let mut expected = std::collections::BTreeSet::new();
+        for entry in UNICODE_DEFAULT_IGNORABLE.split_whitespace() {
+            let (first, last) = entry.split_once("..").unwrap_or((entry, entry));
+            let first = u32::from_str_radix(first, 16).unwrap();
+            let last = u32::from_str_radix(last, 16).unwrap();
+            expected.extend(first..=last);
+        }
+        assert_eq!(expected.len(), 4_174);
+        for code_point in 0..=0x10_FFFF_u32 {
+            if let Some(character) = char::from_u32(code_point) {
+                assert_eq!(
+                    is_default_ignorable(character),
+                    expected.contains(&code_point),
+                    "U+{code_point:04X}"
+                );
+            }
+        }
+    }
+}

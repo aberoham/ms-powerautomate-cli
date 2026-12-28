@@ -2,7 +2,7 @@
 
 Status: draft 0.4, 2026-12-28. Revised after two rounds of independent review, and then for the
 maintainer's decisions (sections 12.1 and 13).
-Nothing is built. Nothing here has been seen on a live tenant, so **no claim about the service is
+Step 0.1, the skeleton, is built. Nothing here has been seen on a live tenant, so **no claim about the service is
 Observed**.
 
 Target repository: `github.com/aberoham/ms-powerautomate-cli`, MIT licence. Binary: `paflow`, a working
@@ -1408,7 +1408,7 @@ not be dropped without editing this table.
 | R-33 | Solution membership comes from `solutioncomponents`, type 29, in chunks | `flowforger`; adbertram | 3.1 |
 | R-34 | A variable's value is masked unless asked for, and never traced | Docs | 3.2 |
 | R-35 | Output mode never changes control flow | m365#5583 | 1.2 |
-| R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 1.2 |
+| R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.2 |
 | R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
 | R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
 | R-39 | Only `auth login` and `auth add-resource` start a sign-in, and they refuse under `--no-input` before any request | `spo`; this review | 1.3 |
@@ -1418,22 +1418,23 @@ The rules for writes of draft 0.1 are now section 7.2 and get their tests with t
 
 ### 9.3 Defects that look present in those projects today
 
-Found by the research agents reading source, not by running anything. **None was re-checked by
-hand** for this draft; PR 0.1 re-reads each before this table is kept. Reporting them upstream is
-a decision for the maintainer (D5).
+Found by reading source, not by running anything. Step 0.1 read each line again, at the commits the
+introduction names. All ten are there. Four were worded too broadly and are corrected here: `flow
+export`, `flow set`, the stale response in Terraform, and the .NET host test. Reporting them upstream
+is a decision for the maintainer (D5).
 
 | Project | Defect |
 |---|---|
-| m365 | 429 and 503 are retried forever, writes included (`src/request.ts:202-214`) |
-| m365 | `flow remove` tests `rawRes.statusCode`, which the HTTP library does not set, so a missing flow is never detected (`flow-remove.ts:57`) |
-| m365 | `flow export` does not check the status of `exportPackage` (`flow-export.ts:150-156`) |
-| m365 | `flow set` sends a `PATCH` with no prior read and no `If-Match` (`flow-set.ts:85-100`) |
-| m365 | `nextLink` is followed to any host (`src/utils/odata.ts:40-42`) |
+| m365 | 429 and 503 are retried with no limit on the number of tries, whatever the method, so writes are too (`src/request.ts:202-214`) |
+| m365 | `flow remove` asks for the full response and tests `rawRes.statusCode`. The HTTP library calls it `status`, so the check for a missing flow never runs. Its tests pass because they stub `statusCode` (`flow-remove.ts:57`) |
+| m365 | `flow export` uses `packageLink.value` from the answer of `exportPackage` without looking at a status or an error in the body. An HTTP error does stop it (`flow-export.ts:150-156`) |
+| m365 | `flow set` sends its `PATCH` without reading the flow first and without `If-Match`, so it can overwrite another person's change. It does ask the service to check the new definition for errors and warnings first (`flow-set.ts:85-133`) |
+| m365 | `nextLink` is followed with no check of its host in the paging helper (`src/utils/odata.ts:40-42`). The token's audience is then worked out from that address |
 | m365 | `pa app remove` turns every 403 into "does not exist" (`app-remove.ts:77`) |
-| Terraform | No list call follows a next link anywhere under `internal/` |
-| Terraform | A 404 from a polling address counts as `Succeeded` for every operation (`internal/api/lifecycle.go:125-130`) |
-| Terraform | After `ImportSolutionAsync` a stale response is checked, so a 403 or 404 passes (`internal/services/solution/api_solution.go:221-253`) |
-| .NET Dataverse client | The host allow-list is a substring test (`Utils.cs:259-281`) |
+| Terraform | No list call follows a next link: nothing under `internal/` reads `nextLink`, `skiptoken` or a continuation token |
+| Terraform | A 404 from a polling address counts as `Succeeded` for every operation, creating and changing included (`internal/api/lifecycle.go:125-130`) |
+| Terraform | The answers to `ImportSolutionAsync` and to each poll are thrown away, and the older answer to `StageSolution` is checked in their place. Both calls accept 403 and 404, so neither is reported there: after a refused import the provider polls with an empty job id, and a refused poll repeats until the operation is cancelled (`internal/services/solution/api_solution.go:221-268`) |
+| .NET Dataverse client | The test for "is this an online host" looks for a substring anywhere in the host name (`Utils.cs:259-285`). It decides how an address is treated. It is not a check made before a token is sent, so it is a warning about the technique and not a known leak |
 
 ---
 
@@ -1493,9 +1494,9 @@ could not answer stays a gate on that work: it is not built on a guess.
 
 ### Phase 0: scaffold
 
-- **0.1 Skeleton.** Manifest, `version`, `Env`, errors, output, config, redactor, `files.rs`, the
-  public-data lint, CI, `NOTICE`. R-38 for the primitive. Re-read each line of section 9.3 in
-  source.
+- **0.1 Skeleton.** Built. Manifest, `version`, `Env`, errors, the result envelope, config, redactor,
+  credential store, `files.rs`, the public-data lint, CI, `NOTICE`. R-38 for the primitive, R-36 for
+  `--results-only`. Each line of section 9.3 read again in source.
 - **0.2 The registration request.** `contrib/create-paflow-app.sh`, which prints and does not act
   unless a person passes `--apply`; the request for an administrator; `docs/auth.md`. A
   registration can be asked for from this point. Making one is the maintainer's act.
@@ -1505,7 +1506,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.1 Identifiers and origins.** `ids.rs`, `odata.rs`, `cloud.rs`, the suffix match. R-07, R-09,
   R-18 for the types, R-19, R-20.
 - **1.2 Transport.** Routes as data, the manifest test, retries, `paging.rs`, the classifier, the
-  result envelope and its exit rule, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for
+  exit rule of the result envelope, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for
   the wording, R-27, R-29, R-30, R-35, R-36.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
   to R-03, R-39, R-40.
