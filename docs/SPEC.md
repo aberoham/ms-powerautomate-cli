@@ -1,15 +1,17 @@
-# `ms-powerautomate-cli` (`pauto`): specification and implementation plan
+# `ms-powerautomate-cli` (`paflow`): specification and implementation plan
 
-Status: draft 0.3, 2026-12-28. Revised after two rounds of independent review (section 13).
+Status: draft 0.4, 2026-12-28. Revised after two rounds of independent review, and then for the
+maintainer's decisions (sections 12.1 and 13).
 Nothing is built. Nothing here has been seen on a live tenant, so **no claim about the service is
 Observed**.
 
-Target repository: `github.com/aberoham/ms-powerautomate-cli`, MIT licence. Binary: `pauto`, a working
+Target repository: `github.com/aberoham/ms-powerautomate-cli`, MIT licence. Binary: `paflow`, a working
 name (section 12.1, D1). Sibling of `ms-spo-cli` (`spo`), `ms-entra-cli` (`entra`),
 `ms-purview-cli` (`purview`) and `ms-teams-cli` (`teams`).
 
-**Version 1 is read-only.** It sends no request that changes a tenant. Section 7 is the contract a
-write must meet before one is added, after version 1.
+**Reads come first, and the first writes follow at once.** Release 0.1 sends no request that
+changes a tenant. The next phase adds the two writes a clean-up needs, turning a flow off and
+deleting one, under the contract of section 7. Every other write waits its turn there.
 
 **Evidence labels.** Every claim about the service carries one of these, as in `spo`:
 
@@ -44,7 +46,7 @@ Wals-pro/claude-power-automate. `R-NN` is a rule in section 9.
 
 ### 1.1 Purpose
 
-`pauto` inspects Power Automate cloud flows from a terminal, for people and for agents. It must be
+`paflow` inspects Power Automate cloud flows from a terminal, for people and for agents. It must be
 useful to whoever is signed in, and it must say plainly what that identity can and cannot see.
 
 It answers three kinds of question, in this order of priority:
@@ -54,7 +56,8 @@ It answers three kinds of question, in this order of priority:
 2. **What is there?** Environments, flows of both kinds, their definitions, connections, owners.
 3. **What happened?** Runs, the actions of a run, what each received and returned, trigger history.
 
-A fourth, **change it**, comes after version 1, one planned and approved write at a time.
+A fourth, **change it**, starts as soon as the inventory can be trusted: first the writes that
+clean up (turn off, delete), then the rest, one planned and approved write at a time.
 
 ### 1.2 Personas
 
@@ -72,7 +75,7 @@ capabilities one by one (section 6).
 
 ### 1.3 Non-goals
 
-- **Any write, in version 1.**
+- **Any write that section 7.3 does not list.**
 - **Writing flows**, ever. No designer, no DSL, no action-level editing. FlowAgent and `flowforger`
   do that.
 - **Creating flows, importing solutions, creating connections, starting or resubmitting a flow.**
@@ -117,7 +120,7 @@ Dataverse `workflow` table for solution flows. Flows outside solutions, action i
 trigger history and the co-owner and run-only roles as the portal shows them are reachable only on
 `api.flow.microsoft.com`, of which Microsoft says: "Customers can use the unsupported APIs at
 `api.flow.microsoft.com` at their own risk" (Docs). Microsoft's own plug-in uses that surface for
-nearly everything (Community). `pauto` uses it too, says so in its output, and keeps a supported
+nearly everything (Community). `paflow` uses it too, says so in its output, and keeps a supported
 route wherever one exists.
 
 ### 2.2 Prior art
@@ -138,7 +141,7 @@ Two findings shape the design:
   unreproducible by maintainers for weeks (m365#3207, #5715, #6096). A route here is data with a
   label and a date, and an error names the route.
 - **A host built from an identifier is the largest single cause of failure** in Microsoft's own
-  tool: 20 of its 45 flow issues (pp#254 and others). `pauto` never builds a host from an id.
+  tool: 20 of its 45 flow issues (pp#254 and others). `paflow` never builds a host from an id.
 
 ---
 
@@ -146,7 +149,7 @@ Two findings shape the design:
 
 ### 3.1 Global flags
 
-With the prefix `PAUTO_` for the matching variable: `--json`, `--results-only`, `--plain`,
+With the prefix `PAFLOW_` for the matching variable: `--json`, `--results-only`, `--plain`,
 `--select`, `--account`, `--env`, `--verbose`, `--timeout`,
 `--no-input`, `--trace DIR`, `--wrap-untrusted`, `--ca-bundle FILE`, `--force` (overwrite a local
 file only), `--version`, `--help`.
@@ -155,10 +158,10 @@ file only), `--version`, `--help`.
 is never cut short by something set elsewhere. A `--page-size` above a route's known largest value
 is refused before sending.
 
-Version 1 has no `--yes`, `--dry-run`, `--expect-digest` or `--no-write`, because it has nothing to
-approve. They arrive with the first write (section 7).
+The write flags arrive with the first write, in phase W (section 7): `--dry-run`, `--yes`,
+`--expect-digest HEX`, `--no-write`.
 
-`PAUTO_CONFIG_DIR` moves the configuration. **No variable or flag changes an endpoint.** A
+`PAFLOW_CONFIG_DIR` moves the configuration. **No variable or flag changes an endpoint.** A
 Dataverse organisation that cannot be discovered is named as the target itself, `org:<host>`
 (sections 3.4 and 5.3).
 
@@ -177,6 +180,7 @@ reads. Human output opens by naming the environment a command read.
 | **local** | none | local files only |
 | **auth** | identity platform | local credentials |
 | **read** | `GET`, plus the listed read-only `POST`s of section 4.4 | nothing in the tenant |
+| **write** | one request from the write list, sent once by `safety.rs` | what its plan shows |
 
 ### 3.3 Exit codes and the result envelope
 
@@ -187,7 +191,8 @@ reads. Human output opens by naming the environment a command read.
 | 4 | Finished, but incomplete, lossy or unresolved. The output is printed whole with `outcome` |
 | 130 | Interrupted |
 
-Codes 3 and 5 of the siblings are reserved for writes and waits and are unused in version 1.
+Code 3 is a write that was declined, or refused with `--no-input` and no `--yes`. Code 5 of the
+siblings is reserved for waits and is unused.
 
 JSON is one envelope:
 
@@ -339,7 +344,7 @@ the phase in section 11.
 | Command | Class | Surface | From |
 |---|---|---|---|
 | `version` | local | | 0 |
-| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read] [--device-code] [--dataverse-org URL] [--cloud public]` | auth | | 1 |
+| `auth login --client-id ID --tenant-id ID [--resources LIST] [--access read\|admin-read\|write] [--browser] [--dataverse-org URL] [--cloud public]` | auth | | 1 |
 | `auth add-resource NAME [--env <env>]`, `auth refresh`, `auth status`, `auth list`, `auth default <account>`, `auth logout` | auth/local | | 1 |
 | `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env> [--flow <flow>] [--run <run>]` | read | F, P, D | 1 |
 
@@ -451,7 +456,10 @@ identifying information", without the definition (Docs for the connector; Commun
 `admin flow list` says what it left out. `--details` reads each flow in turn, after printing how
 many requests that is.
 
-**Not in version 1:** any write; the trigger address (`listCallbackUrl` returns a credential); the
+**Writes** are listed in section 7.3, not here: `flow disable` and `flow delete` in phase W, the
+rest later.
+
+**Not planned:** the trigger address (`listCallbackUrl` returns a credential); the
 flow checker, which is a `POST` of a definition; the tenant inventory query.
 
 ---
@@ -492,7 +500,7 @@ src/
     powerapps.rs              connections, only if needed
   model/  wire.rs definition.rs inventory.rs
   commands/                   one file per noun; doctor.rs
-contrib/                      create-pauto-app.sh, install.sh, fetch-research.sh
+contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
 ```
 
@@ -539,12 +547,13 @@ retry rule: a token request is repeated only while the protocol says `authorizat
 identifiers and query values filled in. An error names the route, so that "Microsoft may have
 withdrawn this" can be said with the facts a maintainer needs.
 
-### 4.4 Two request kinds
+### 4.4 Three request kinds
 
 | Kind | Examples | Retry |
 |---|---|---|
 | `ReadRoute` | any `GET` | yes |
-| `ReadPost` | none in version 1 | |
+| `ReadPost` | none yet | |
+| `WriteRoute` | the writes of section 7.3, from phase W | never. Sent once, by `safety.rs` |
 
 A `ReadPost` variant builds its own fixed, typed body. None takes an address, an action name or
 JSON from the caller. A variant is added with the command that needs it and with evidence that the
@@ -691,8 +700,8 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "pauto.flow/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "state", "content"}` |
-| **backup** | a write, after version 1 | section 7 |
+| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "state", "content"}` |
+| **backup** | a write, before it replaces or removes | section 7 |
 
 - **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
   the whole of `clientdata`, which Microsoft's sample shows as `properties` (holding `definition`,
@@ -725,7 +734,7 @@ the siblings.
 
 **Registration and consent change a tenant**: they create an application, a service principal and
 permission grants. They are therefore not part of any read-only session, and an agent never
-performs them. `contrib/create-pauto-app.sh` prints what would be created and does nothing more
+performs them. `contrib/create-paflow-app.sh` prints what would be created and does nothing more
 unless a person runs it with `--apply`. A one-page request states the permissions and why, for a
 user to send to an administrator. Both are written in phase 0, because a registration is worth
 asking for before the code is ready. When a person signs in for the first time, Entra may record
@@ -738,8 +747,10 @@ their consent; that is their act, on the consent page.
 | Dataverse ("Dynamics CRM") | `00000007-0000-0000-c000-000000000000` | `user_impersonation` | Docs for the permission; Community for the id |
 | PowerApps Service | `475226c6-020e-4fb2-8a90-7a972cbfc1d4` | `User`. Deferred: added only if the live session shows `connection list` cannot be served by the Power Platform API | Docs |
 
-The registration script asks for no write permission. `Flows.Manage.All` is not requested in
-version 1.
+**Write permission is asked for separately.** By default the registration request names read
+permissions only. `--with-writes` adds `Flows.Manage.All` on the flow service (Community for the
+name, Q1). Dataverse needs nothing more: `user_impersonation` already carries whatever the user's
+roles allow. A registration without it still runs every read.
 
 ### 5.2 Signing in
 
@@ -757,10 +768,11 @@ service read is asked to prove identity: Dataverse's `WhoAmI` returns a Datavers
 business unit and an organisation id, and they are kept as what they are.
 
 1. **Choose.** `--resources` names any of `flow-service`, `power-platform-api`, `dataverse`. The
-   default is all three. `--access` is `read` or `admin-read`.
+   default is all three. `--access` is `read`, `admin-read` or, from phase W, `write`.
 2. **Sign in interactively** for the first chosen resource whose host is known, plus `openid`,
-   `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. The
-   browser with PKCE is the default and `--device-code` the alternative (D7).
+   `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. Device
+   code is the default, as in `spo`. `--browser` signs in with the system browser and PKCE, is
+   tested as fully, and is what to use where Conditional Access blocks device code (D7).
 3. **If that resource is refused** with a code that names the resource (`ConsentRequired`,
    `ResourceNotOnRegistration`, `ResourceNotInTenant`), record it and repeat step 2 with the next.
    A sign-in that was cancelled, or failed in any other way, ends the command: it is not a refusal
@@ -787,7 +799,7 @@ commands.
 environment is. At sign-in it is asked for only with `--dataverse-org`, and is otherwise
 `deferred`. The first Dataverse command in an environment redeems the refresh token for that
 organisation, silently. If that needs consent or a prompt, the command does not prompt. Where
-Dataverse is required it exits 1 and names `pauto auth add-resource dataverse --env <env>`; in
+Dataverse is required it exits 1 and names `paflow auth add-resource dataverse --env <env>`; in
 `--source all` the source is `sign-in-needed`.
 
 **Only `auth login` and `auth add-resource` ever prompt** (R-39). A token that expires during a
@@ -818,8 +830,8 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
 2. **Dataverse has no read-only permission.** `user_impersonation` gives the tool everything the
    user's security roles allow in that environment (Docs).
 3. **The access level is a setting of this tool, not a limit on the token.** `admin-read` adds no
-   permission: an administrative route answers according to the caller's role. In version 1 the
-   tool can send no write whatever the level. **It is not containment.** Anything running as the
+   permission: an administrative route answers according to the caller's role. Below `write`
+   the tool refuses every write before planning it. **It is not containment.** Anything running as the
    same user can read the same credential. To give an agent read-only access, give it a
    registration without write permissions and an account whose Dataverse role is read-only;
    `docs/auth.md` and `SKILL.md` say so.
@@ -906,13 +918,17 @@ shows the certificate's expiry. **The tool never registers a management applicat
 - Credentials live only in the operating system's store, one item per account and registration,
   with the access level and the per-resource record inside that item, not in `config.json`. An
   account is named by its sign-in name, or for an application by its client id. The
-  keyring service name is `pauto`. **There is no plain-file fallback.** Where no store is available
-  (a headless Linux host), sign-in fails and says which package provides one (rcb#2, #5; D8).
+  keyring service name is `paflow`. **Nothing falls back to a file by itself.** Where no store is available
+  (a headless Linux host), sign-in fails and says which package provides one (rcb#2, #5).
+- **A file store is an explicit choice, built when unattended agents need it** (D8), in the form
+  `ms-teams-cli` already has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
+  configuration directory, directory 0700 and files 0600, unencrypted, and `auth status` and
+  `doctor` say that it is in use.
 - `config.json` holds no secret: accounts, the default account, a default environment per account,
   and a schema version. Modes 0600 and 0700, atomic writes. On Windows the files sit in the
   user's profile and rely on its access list; the tool sets none, and `docs/auth.md` says so. An account key is bound to one `tid`
   and `oid`.
-- Precedence: a flag, then a `PAUTO_` variable, then the configuration.
+- Precedence: a flag, then a `PAFLOW_` variable, then the configuration.
 - `auth logout` removes the credential and that account's defaults.
 
 ---
@@ -1010,20 +1026,26 @@ a command that would make them an owner, and it has none.
 
 ---
 
-## 7. Writes, after version 1
+## 7. Writes
 
-Version 1 sends none. This section is the bar a write must clear, written now so that the read
-design does not have to be bent later. Both reviewers of draft 0.1 found the write design the
-weakest part, and they were right.
+Release 0.1 sends none. Phase W, straight after it, adds `flow disable` and `flow delete`, because
+the first thing an inventory shows is what should be turned off or removed. This section is the
+bar each write must clear. Both reviewers of draft 0.1 found the write design the weakest part,
+and they were right; both advised against any write in version 1, and the maintainer decided
+otherwise (D3). The contract below is what makes that decision safe enough.
 
-### 7.1 Before any write is built
+### 7.1 Before a write is tried
 
-1. **A change to `AGENTS.md`.** It says today: never try a write on a live tenant. A write phase
-   needs the maintainer to name an environment made for the purpose, and to change that rule.
-2. **No probing of writes from a read-only session.** Draft 0.1 asked whether a read-only scope
+1. **The tenant is the maintainer's own** (D4). A write is tried only on a flow the maintainer made
+   for the test, or one they name in that session. `AGENTS.md` says so. An agent never picks a
+   target for a write.
+2. **No write is probed from a read-only session.** Draft 0.1 asked whether a read-only scope
    refuses `start`, `stop` and `resubmit`. To find out is to attempt one, and if the guess is wrong
-   it succeeds. That question is answered only in the named environment.
-3. **Each write is its own pull request**, with its route, its live check and its entry here.
+   it succeeds.
+3. **Each write is its own pull request**, with its route, its tests, its live check and its entry
+   in section 7.3.
+4. **The route list keeps reads and writes apart** (R-29). A `WriteRoute` can be sent only by
+   `safety.rs`, from an approved plan, once.
 
 ### 7.2 The contract
 
@@ -1064,9 +1086,15 @@ weakest part, and they were right.
 - **412 is two things.** `0x80060882` is a changed row; `0x80040237` is a duplicate (Docs).
   FlowAgent also guards against a 412 where the tag turns out unchanged. All three are read again
   and none is retried.
-- **No unconditional replacement.** The flow service documents no `If-Match` on `PATCH`. Reading
-  again just before sending still leaves a race, so a flow-service route that replaces or deletes
-  is not offered until a precondition is shown to work there.
+- **No unconditional replacement.** The flow service documents no `If-Match`. A route there that
+  replaces content is not offered until a precondition is shown to work.
+- **An unconditional delete or stop is offered, and says what it is.** A flow outside a solution
+  exists on the flow service alone, and that is where most clean-up is. For those two operations
+  the tool reads the flow again immediately before sending and stops if its fingerprint differs
+  from the plan's. A gap of milliseconds remains. The plan and the report say: "this request
+  carries no precondition; a change made in that instant is not detected". For a stop the cost of
+  that is nothing. For a delete it is a flow deleted in a state a moment newer than the saved
+  copy, and the saved copy is why it is acceptable.
 - **Each operation defines its own proof**: the statuses that mean accepted, the read that
   reconciles, the predicate for success, the deadline, and what stays ambiguous. A row whose
   `statecode` is 1 is not a trigger that registered; a 404 after a delete may be a hidden row.
@@ -1098,17 +1126,38 @@ weakest part, and they were right.
   caller an owner, shares a connection or turns a flow off in order to do something else.
 - **The plan names who gains access and which connections are reached.**
 
-### 7.3 Candidates, in the order they would be considered
+### 7.3 The writes, in order
+
+**Phase W, the clean-up writes.**
+
+| Write | Flow in a solution | Flow outside a solution | Approval | Known before it ships |
+|---|---|---|---|---|
+| `flow disable <env> <flow>` | Dataverse `PATCH` of the state, with `If-Match` | flow service `stop` | `y` or `--yes` | Q13. Whether `statecode` must be sent with `statuscode` (every client sends both; Microsoft's sample sends one). The answer of `stop` on a flow already off |
+| `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the flow's name; `--yes` only with `--expect-digest` | The answers for a flow that is on, off, missing and someone else's. How a deleted flow reads back on each surface |
+
+- **A delete saves the definition first** (section 7.2), and the report gives the file's path.
+- **A delete of a flow that is on is refused**: turn it off first. Two steps, two approvals, and
+  the first shows whether anything depended on it.
+- **A delete says what cannot come back**: the run history; for a flow outside a solution, the
+  flow's id and its owner. Microsoft documents a restore within 21 days by an environment
+  administrator, which comes back turned off (Docs). Whether that covers a delete through
+  Dataverse is not known, and the plan says so until it is.
+- **A managed flow is not deleted** (section 7.2).
+- **One flow at a time.** A clean-up of many is a loop over `flow list --json`, with each plan
+  shown or each digest given. A batch form is considered once the single form has been used.
+- **Deleting someone else's flow** needs the administrative routes and arrives with phase 4, as
+  `admin flow disable` and `admin flow delete`, under the same contract.
+
+**Later, each when its question is answered.**
 
 | Write | What must be known first |
 |---|---|
-| `flow disable` (Dataverse, solution flows) | Q13: that `workflow` enforces ETags. Whether `statecode` must be sent with `statuscode` (every client sends both; Microsoft's sample sends one) |
 | `flow enable` | The answer and the row's state after a failed activation |
 | `run cancel` | The statuses of cancel on a real and a missing run; how a cancelled run reads back |
+| `admin flow restore` | That phase 4's reads show deleted flows |
 | Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
 | Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
 | Rebinding a reference, setting a variable | A query that lists every flow and app that depends on one. None is known |
-| Delete, restore | Whether the service's 21-day restore covers a flow deleted through Dataverse |
 
 Not candidates: create, run, resubmit, cancelling every run of a flow, changing the owner, solution
 import, connection create or delete, deleting run rows.
@@ -1125,7 +1174,7 @@ someone else.
   into a field that suggests a command to run.
 - **`--wrap-untrusted`** wraps every such value in a tag that carries a random value made for that
   run, so that text inside a flow's description cannot close it. `SKILL.md` tells agents to set
-  `PAUTO_WRAP_UNTRUSTED=1`.
+  `PAFLOW_WRAP_UNTRUSTED=1`.
 
 ### 7.5 Secrets and files
 
@@ -1276,7 +1325,7 @@ not be dropped without editing this table.
 | R-26 | A run list from the Dataverse copy or the Power Platform API exits 4 as lossy, gaps found or not. `--accept-lossy` removes that reason and no other | Docs | 2.6 |
 | R-27 | `--verbose` and `--trace` contain no token, link, filled-in address, body or value. `--verbose` shows a route's template. There is no flag that adds more | wals#1; m365#6418 | 1.2, and again with each new secret |
 | R-28 | An exported definition that holds a secret-shaped value produces a warning | wals#1 | 1.7 |
-| R-29 | The route list holds no method that changes a tenant | this design | 1.2 |
+| R-29 | A read route holds no method that changes a tenant. A write route is sent only by `safety.rs`, from an approved plan, once, and is never retried | this design; m365 `request.ts:202` | 1.2; W.1 |
 | R-30 | `$top` is never sent with `Prefer: odata.maxpagesize`; one row is asked for as a page of one | Docs | 1.2 |
 | R-31 | Run actions are in start order in every output mode, with the service's position kept as data | ninihen1 skills | 2.3 |
 | R-32 | `flowrun` is read with no `$expand`, and its flow id is compared as the column's own type | Docs | 2.6 |
@@ -1342,7 +1391,7 @@ a decision for the maintainer (D5).
   GitHub. It refuses any other `*.dynamics.com` organisation and any `Default-<guid>` that is not
   synthetic.
 
-**Documentation:** `man/pauto.1`, `README.md`, `AGENTS.md`, `SKILL.md`, `docs/auth.md`,
+**Documentation:** `man/paflow.1`, `README.md`, `AGENTS.md`, `SKILL.md`, `docs/auth.md`,
 `docs/command-reference.md`, `docs/troubleshooting.md`, `docs/api-notes.md`, and `docs/routes.md`,
 generated from the route table with each row's support and evidence.
 
@@ -1357,8 +1406,9 @@ pre-releases until the first live session is done.
 ## 11. Implementation plan
 
 Each pull request carries its tests and documentation and ends with the standard checks. A step
-marked **live** is a session on a machine with access to a tenant. It is read-only, it is not a
-pull request, and it uses a registration that already exists.
+marked **live** is a session on a machine with access to the maintainer's tenant (D4). It is not a
+pull request, and it uses a registration that already exists. It is read-only unless it is the
+live step of a write, and then it touches only what section 7.1 allows.
 
 **A question is asked before what depends on its answer is built.** Each question of section 12.2
 has a named probe (`doctor --probe`, section 3.5) or a plain command that can ask it. That probe
@@ -1370,7 +1420,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **0.1 Skeleton.** Manifest, `version`, `Env`, errors, output, config, redactor, `files.rs`, the
   public-data lint, CI, `NOTICE`. R-38 for the primitive. Re-read each line of section 9.3 in
   source.
-- **0.2 The registration request.** `contrib/create-pauto-app.sh`, which prints and does not act
+- **0.2 The registration request.** `contrib/create-paflow-app.sh`, which prints and does not act
   unless a person passes `--apply`; the request for an administrator; `docs/auth.md`. A
   registration can be asked for from this point. Making one is the maintainer's act.
 
@@ -1397,7 +1447,22 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.8 The combined inventory**, only if Q12 passed its gate (section 8). R-15 across surfaces,
   R-37.
 
-**Release v0.1.0.**
+**Release v0.1.0**, read-only.
+
+### Phase W: the clean-up writes
+
+It follows phase 1 directly and needs only what phase 1 built. Session A must have answered Q13
+for the Dataverse forms; the flow-service forms do not wait for it.
+
+- **W.1 The write path.** `safety.rs`: plans, digests, approval, one send, reconciliation and the
+  outcomes of section 7.2. `WriteRoute`. The access level `write`. `--dry-run`, `--yes`,
+  `--expect-digest`, `--no-write`. The saved copy. `docs/safety.md`. R-29, and one named test for
+  each rule of section 7.2, added to section 9.2 in this step.
+- **W.2** `flow disable`. **W.3** `flow delete`.
+- **W.4 Live**, on flows the maintainer made for it: each form, a declined plan, a stale digest, a
+  flow changed between plan and send, a flow that is not theirs.
+
+**Release v0.2.0.**
 
 ### Phase 2: run forensics
 
@@ -1411,7 +1476,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure
   (Q16b).
 
-**Release v0.2.0.**
+**Release v0.3.0.**
 
 ### Phase 3: what a flow depends on
 
@@ -1420,7 +1485,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **3.3 Live session C:** the plain reads, how a maker reads connections, and Q19.
 - **3.4** `connection list`, `flow connections`. **3.5** `flow owners`. **3.6 Live:** those three.
 
-**Release v0.3.0.**
+**Release v0.4.0.**
 
 ### Phase 4: administration
 
@@ -1429,6 +1494,8 @@ could not answer stays a gate on that work: it is not built on a guess.
   pages.
 - **4.3** `admin flow get`, `admin flow owners`, `--details`. **4.4** `admin flow uses`.
   **4.5** `admin run list`. **4.6 Live.**
+- **4.7** `admin flow disable`, `admin flow delete`, `admin flow restore`. **4.8 Live**, on flows
+  the maintainer names.
 
 ### Phase 5: app-only
 
@@ -1436,11 +1503,11 @@ could not answer stays a gate on that work: it is not built on a guess.
   commands for an application account, `doctor`. **5.3 Live**, with the Dataverse reads already
   built. **5.4** Whatever 5.3 showed to differ.
 
-**Release v1.0.0**: the read-only contract, stable.
+**Release v1.0.0**: the reads and the clean-up writes, stable.
 
 ### After version 1
 
-Writes, one at a time, under section 7.
+The later writes of section 7.3, one at a time.
 
 ### 11.1 Live session A
 
@@ -1449,10 +1516,10 @@ has already made and consented to. The session creates nothing and asks for no n
 resource was refused when the registration was made, that refusal and its code are a finding.
 
 1. Clone, `cargo test`, `cargo build --release`.
-2. `pauto auth login --client-id … --tenant-id …`, once with the browser and once with
-   `--device-code` (Q2).
-3. `pauto doctor`. **This tells us which resources and which persona we have.**
-4. `pauto env list`, then `pauto doctor --env` for the default environment, one with Dataverse,
+2. `paflow auth login --client-id … --tenant-id …`, once with device code and once with
+   `--browser` (Q2).
+3. `paflow doctor`. **This tells us which resources and which persona we have.**
+4. `paflow env list`, then `paflow doctor --env` for the default environment, one with Dataverse,
    and one the account cannot open (Q4, Q6).
 5. `flow list` with each single `--source`, and `flow get`, for a flow in a solution and one
    outside, each with `--json --verbose` (Q6, Q8).
@@ -1481,14 +1548,14 @@ A question the account or the tenant cannot answer **stays an Assumption**, and 
 
 | | Question | Proposed |
 |---|---|---|
-| D1 | Name of the binary | `pauto`. `flow` is the binary of a widely installed type checker, `pa` is two letters with other meanings, `pac` is Microsoft's. One reviewer would keep it; the other prefers `automate` or `paflow`, as nearer the siblings' plain product names. Check Homebrew and crates.io before it is fixed |
+| D1 | Name of the binary | **Decided: `paflow`**, as a working name. Check Homebrew and crates.io before a release fixes it |
 | D2 | Use the unsupported flow service at all? | Yes, labelled, with supported routes kept beside it. Without it the tool cannot see flows outside solutions or what a run did |
-| D3 | Writes in version 1? | No. One reviewer advised a read-only version 1. The other would keep disable, enable, cancel and resubmit, and defer the rest. This draft takes the first view, and excludes resubmit altogether, for the reason it excludes run |
-| D4 | Is there a test environment, and which resources will the tenant consent to? | Not known. No write is built without a named environment |
+| D3 | When do writes come? | **Decided: early.** The maintainer will use the tool on their own tenant and expects to find things to turn off and delete. So `flow disable` and `flow delete` follow release 0.1 directly (phase W). Both reviewers advised a read-only version 1; section 7 is what answers their objections |
+| D4 | Which tenant are the live sessions run on? | **Decided: the maintainer's own.** Which of the three resources it will consent to is still to be seen |
 | D5 | Report the defects of section 9.3 upstream? | As `spo` decided: no, the focus is this project |
-| D6 | A default environment for reads (`env default`)? | Yes, for reads only |
-| D7 | Browser or device code by default? | Browser. `spo` defaults to device code, but Conditional Access often blocks it (one reviewer; not found in the research) |
-| D8 | A plain-file credential store where the system has none? | No. Two surveyed tools have one |
+| D6 | A default environment (`env default`)? | Yes, for reads only. A write always names its environment |
+| D7 | Device code or browser by default? | **Decided: device code**, with `--browser` beside it as an equal, tested as fully |
+| D8 | A file credential store? | **Decided in principle: probably, later.** It depends on how far unattended agents are taken. When built it is an explicit setting, as in `ms-teams-cli`, never a silent fallback (section 5.5) |
 
 ### 12.2 Questions only a live tenant can answer
 
@@ -1529,11 +1596,12 @@ Dataverse delete) are not asked until section 7.1 is satisfied.
 | Microsoft withdraws or changes the flow service, tenant by tenant | Routes are data with evidence and a date; errors name the route; a supported alternative beside each where one exists; `docs/routes.md` |
 | Microsoft moves the flow service to the per-environment host only | Q9. Read the host from the environment record. Never derive it |
 | No administrator will consent to an unsupported resource | The supported-only mode of section 5.2, stated honestly as smaller |
-| Dataverse consent cannot be narrowed to reading | No write route exists in version 1; the documentation says what real containment needs |
+| Dataverse consent cannot be narrowed to reading | Below the access level `write` the tool plans no write; the documentation says what real containment needs |
+| A clean-up deletes the wrong flow | One flow at a time; a typed name; a saved copy first; a flow that is on is refused; no agent chooses a target |
 | An inventory is trusted but incomplete | `covers` on every source; exit 4 for unresolved or failed; never "these are all your flows" |
 | A run list is read as the full history | State the window and the source on every list; the Dataverse copy exits 4 unless the caller accepts the loss |
 | Exported definitions carry secrets into a repository | `--out` is required; the warning of R-28; nothing in traces |
-| An agent is misled by text in a flow's name, a description or a run's output | Section 7.4; and no write exists for it to be talked into |
+| An agent is misled by text in a flow's name, a description or a run's output | Section 7.4. A delete needs a typed name or a digest from a plan; give an agent a sign-in below `write` |
 | The supported reads turn out to be for administrators only | Q8. Then the supported-only mode serves solution developers through Dataverse and nobody else |
 | The research itself is wrong | It was written by agents and sampled, not verified. Every dependency has a question |
 
@@ -1621,3 +1689,10 @@ more, and agy's found the same four and no others. All were small: no reference 
 table that still contradicted `--source all`; probes that printed counts while claiming to print
 no tenant data; and a read-only session asked to find out who may consent. agy added that a
 probe would have printed the names makers give their actions. This text has those fixes, and holds translation between surfaces back until Q12 is answered.
+
+**Draft 0.4** records the maintainer's decisions (section 12.1): the name `paflow`; device code by
+default with the browser as an equal; their own tenant for live sessions; a file credential store
+likely later, as an explicit setting; and **writes early**. The last goes against both reviewers'
+advice for a read-only version 1. It is met by bringing forward only the two clean-up writes, by
+the contract of section 7.2, and by saying plainly that a delete on the flow service carries no
+precondition.
