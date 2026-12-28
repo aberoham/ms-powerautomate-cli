@@ -40,7 +40,8 @@ until a live call has confirmed it.
 
 The projects were cloned into `research/`, which this repository ignores, and their issues were
 downloaded beside them. Neither is committed: the clones belong to their authors, and some issue
-bodies contain real tenant ids.
+bodies contain real tenant ids. `contrib/fetch-research.sh` fetches each project at the commit the
+documents name, and with `--issues` downloads the issues again.
 
 | Project | Why |
 |---|---|

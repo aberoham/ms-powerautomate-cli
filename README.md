@@ -1,11 +1,11 @@
 # ms-powerautomate-cli
 
 **Power Automate cloud flows from the terminal. Not built yet: this repository holds the research
-that the design will rest on.**
+and a draft specification.**
 
-> **Research stage.** There is no code here and no specification. Nothing in this repository has
-> been checked against a live tenant. Every claim about the service is labelled with where it came
-> from.
+> **Design stage.** There is no code here. [The specification](docs/SPEC.md) is a first draft that
+> has not been reviewed. Nothing in this repository has been checked against a live tenant, and
+> every claim about the service is labelled with where it came from.
 
 The aim is one Rust binary for people who look after Power Automate cloud flows, and for the coding
 agents that work for them: a sibling of [`spo`](https://github.com/aberoham/ms-spo-cli) (SharePoint),
@@ -47,14 +47,15 @@ can approve.
 | [Terraform provider for Power Platform](docs/research/terraform-provider-power-platform-bugs.md) | 170 defect reports sorted by cause. It has no flow resource, but it knows environments, sign-in, long-running operations and solutions |
 
 [docs/research/README.md](docs/research/README.md) says how the research was done and how far to
-trust it.
+trust it. `contrib/fetch-research.sh` fetches the projects it was written from, each at the commit
+the documents name.
 
 ## What comes next
 
-1. A specification, `docs/SPEC.md`, in the form of
+1. Review of [the specification](docs/SPEC.md), which follows the form of
    [the one for `spo`](https://github.com/aberoham/ms-spo-cli/blob/main/docs/SPEC.md).
-2. Review of that specification before any code.
-3. Read-only commands first, checked against a live tenant.
+2. Read-only commands first, checked against a live tenant.
+3. A small number of planned, approved writes, last.
 
 ## Licence
 
