@@ -2,7 +2,7 @@
 
 Status: draft 0.4, 2026-12-28. Revised after two rounds of independent review, and then for the
 maintainer's decisions (sections 12.1 and 13).
-Step 0.1, the skeleton, is built. Nothing here has been seen on a live tenant, so **no claim about the service is
+Phase 0, the skeleton and the registration request, is built. Nothing here has been seen on a live tenant, so **no claim about the service is
 Observed**.
 
 Target repository: `github.com/aberoham/ms-powerautomate-cli`, MIT licence. Binary: `paflow`, a working
@@ -504,7 +504,7 @@ src/
   model/  wire.rs definition.rs inventory.rs
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
-tests/                        cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
+tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
 ```
 
 **Reuse.** Copy `origin`, `redact`, `trace`, `env`, `secrets`, `config`, `output`, `odata` and the
@@ -752,12 +752,22 @@ their consent; that is their act, on the consent page.
 | Power Automate ("Microsoft Flow Service") | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | Community for the names: no Microsoft page lists them (Q1). Expect to need an administrator's consent |
 | Power Platform API | `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read`, `PowerAutomate.Flows.Read`, `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | Docs |
 | Dataverse ("Dynamics CRM") | `00000007-0000-0000-c000-000000000000` | `user_impersonation` | Docs for the permission; Community for the id |
+| Microsoft Graph | `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access`: section 5.2 asks for them at sign-in, and Graph hosts them. No Graph request is ever sent | Docs |
 | PowerApps Service | `475226c6-020e-4fb2-8a90-7a972cbfc1d4` | `User`. Deferred: added only if the live session shows `connection list` cannot be served by the Power Platform API | Docs |
 
 **Write permission is asked for separately.** By default the registration request names read
 permissions only. `--with-writes` adds `Flows.Manage.All` on the flow service (Community for the
 name, Q1). Dataverse needs nothing more: `user_impersonation` already carries whatever the user's
 roles allow. A registration without it still runs every read.
+
+**The script checks the names.** A dry run looks up each permission in the tenant. If the flow service
+does not offer one, the script stops and prints the names it does offer, which answers that part of
+Q1 before any code depends on it. `RESOURCES` leaves a resource out, because each is optional. A
+service missing from the tenant is reported and never added.
+
+**Public client flows are allowed on the registration.** Microsoft's pages disagree on whether device
+code needs it: the identity platform's says yes, the Power Platform API's says no (Docs, both read
+2026-12-28).
 
 ### 5.2 Signing in
 
@@ -1497,7 +1507,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **0.1 Skeleton.** Built. Manifest, `version`, `Env`, errors, the result envelope, config, redactor,
   credential store, `files.rs`, the public-data lint, CI, `NOTICE`. R-38 for the primitive, R-36 for
   `--results-only`. Each line of section 9.3 read again in source.
-- **0.2 The registration request.** `contrib/create-paflow-app.sh`, which prints and does not act
+- **0.2 The registration request.** Built. `contrib/create-paflow-app.sh`, which prints and does not act
   unless a person passes `--apply`; the request for an administrator; `docs/auth.md`. A
   registration can be asked for from this point. Making one is the maintainer's act.
 

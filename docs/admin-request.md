@@ -1,0 +1,71 @@
+# Request to an administrator
+
+Copy the text below, fill in the two gaps, and send it to whoever manages Microsoft Entra ID in your
+organisation. A Cloud Application Administrator, Application Administrator or Global Administrator can
+do it.
+
+---
+
+**Subject: App registration for a read-only Power Automate command-line tool**
+
+Hello,
+
+I would like to use `paflow`, an open-source command-line tool that reads Power Automate cloud flows
+(<https://github.com/aberoham/ms-powerautomate-cli>). It has no app registration of its own, so each
+organisation creates one. Could you create it and assign me to it?
+
+My sign-in name is **[your sign-in name]**. I need it for **[one sentence on what you will do]**.
+
+**What it asks for.** Delegated permissions only. The tool acts as me and can reach only what I can
+already reach.
+
+| API | Delegated permission | Why |
+|---|---|---|
+| Power Automate, `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | list my flows and see how their runs went |
+| Power Platform API, `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read` | list the environments I can use |
+| | `PowerAutomate.Flows.Read` | list flows that are in a solution |
+| | `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | see which connections a flow uses |
+| Dataverse, `00000007-0000-0000-c000-000000000000` | `user_impersonation` | read solutions, flow definitions and run history |
+| Microsoft Graph, `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access` | know which account signed in, and stay signed in |
+
+**Three things to know before you decide.**
+
+1. **Microsoft does not support other programs calling the Power Automate service** (the first row).
+   It says so in its documentation and may change the service without notice. No Microsoft page lists
+   the names of these permissions: they come from other open-source projects. The script below checks
+   them against your tenant and stops if they differ.
+2. **Dataverse has no read-only permission.** `user_impersonation` lets the tool do whatever my security
+   roles allow, changes included. The first release only reads, but that is a promise of the tool, not
+   a limit of the permission. My Dataverse roles are the limit.
+3. **Each of the first three APIs is optional.** If you would rather not allow one, leave it out. The tool
+   works with the others and says what it cannot see.
+
+**What it does not ask for.** No application permissions, no client secret or certificate, and no
+permission to change flows through the Power Automate service.
+
+**Safeguards you can set.** Single tenant; assignment required, with only me assigned; and your
+Conditional Access policies apply to it as to any other app. The tool signs in with a device code by
+default, so a policy that blocks device codes will stop that; it will also be able to sign in through a
+browser.
+
+**How.** Either run the script in the repository, which prints its plan and changes nothing until it is
+given `--apply`:
+
+```bash
+az login --tenant <tenant-id>
+TENANT_ID=<tenant-id> ASSIGN_USERS="<my sign-in name>" ./contrib/create-paflow-app.sh
+```
+
+or follow "In the Entra admin center" in `docs/auth.md`. Please send me the **application (client) id**
+and the **directory (tenant) id** afterwards. Neither is a secret.
+
+Thank you.
+
+---
+
+## If you want to turn flows off or delete them
+
+A later release will do this. Ask for `Flows.Manage.All` on the Power Automate API as well, and change
+the request to say so: its subject, and the paragraph on what it does not ask for. The script adds the
+permission with `--with-writes`. Its name also comes from other projects, not from Microsoft. You can
+still change only what you can already change in a browser.

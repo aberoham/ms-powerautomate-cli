@@ -52,7 +52,9 @@ jobs:
           "${RUNNER_TEMP}/actionlint" -color
       - name: zizmor
         run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .github/workflows
-      - run: shellcheck contrib/*.sh
+      - run: shellcheck contrib/*.sh tests/scripts/*.sh tests/scripts/fake-bin/sleep
+      # The app registration script, run against a fake az.
+      - run: tests/scripts/create-paflow-app-test.sh
 
   test:
     name: Test (${{ matrix.os }})

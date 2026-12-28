@@ -64,11 +64,17 @@ cargo test --all-targets
 
 [AGENTS.md](AGENTS.md) has the rules of the code and the checks for scripts and workflows.
 
+## Ask for access now
+
+`paflow` will need an app registration in your organisation. Getting one can take longer than writing the
+code, so the request is ready: [docs/admin-request.md](docs/admin-request.md) is a page to send to an
+administrator, and [docs/auth.md](docs/auth.md) explains each permission and the script that plans the
+registration.
+
 ## What comes next
 
-1. The request an administrator needs to approve the tool, and a script that prints it.
-2. Read-only commands, each taken to a live tenant before what depends on it is built.
-3. Straight after the first read-only release, the two writes a clean-up needs: turn a flow off,
+1. Read-only commands, each taken to a live tenant before what depends on it is built.
+2. Straight after the first read-only release, the two writes a clean-up needs: turn a flow off,
    delete one. Every write is planned, approved, sent once and read back, under
    [the contract in section 7](docs/SPEC.md#7-writes).
 
