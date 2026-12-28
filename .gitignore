@@ -1,0 +1,12 @@
+/target
+.DS_Store
+__pycache__/
+# Reference clones of other projects, each with its own .git, and downloaded
+# issue lists, which hold other people's tenant ids. Never commit either.
+/research/
+# Working notes that hold local paths.
+/HANDOFF.md
+/docs/reviews/
+# Traces hold tenant data and never belong in a repository.
+/trace*/
+*.trace/
