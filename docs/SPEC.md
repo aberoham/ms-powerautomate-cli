@@ -397,7 +397,7 @@ shared flows have been read as two filtered queries, `$filter=search('personal')
 service` sends both, each with the inclusion flag, pages each to its own end, removes duplicates
 by flow-service name, and only then applies `--limit`. One of the two failing is `stopped-early`
 with the other's rows. The probe `flow-list-variants` compares the two with the unfiltered
-request, by count and by set, in an environment known to hold a personal, a shared, a solution and
+request, as sets, in an environment known to hold a personal, a shared, a solution and
 a non-solution flow; only then may one request replace two.
 
 **`run list`** reads the flow service by default. Microsoft calls the run history in the portal
