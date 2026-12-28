@@ -891,12 +891,12 @@ fn url_allowed(url: &str) -> bool {
             .first()
             .is_some_and(|segment| segment.eq_ignore_ascii_case(name))
     };
-    if host == "localhost" || host == "127.0.0.1" || host == "example" || host.ends_with(".example")
-    {
+    if host == "example" || host.ends_with(".example") {
         return true;
     }
-    // A signature or a code in a query is a credential, whatever the host.
-    let query = url.split_once('?').map_or("", |(_, query)| query);
+    // A signature or a code in a query or a fragment is a credential. A real
+    // sign-in code arrives on localhost, so that is checked too.
+    let query = url.split_once(['?', '#']).map_or("", |(_, query)| query);
     if query
         .to_ascii_lowercase()
         .split(['&', '#', ';'])
@@ -905,6 +905,7 @@ fn url_allowed(url: &str) -> bool {
         return false;
     }
     match host.as_str() {
+        "localhost" | "127.0.0.1" => true,
         // The first segment names a tenant, by its id or by its domain.
         "login.microsoftonline.com" => segments.first().is_none_or(|tenant| {
             matches!(tenant.as_str(), "common" | "organizations" | "consumers")
@@ -1133,6 +1134,8 @@ fn urls_pass_only_on_allowed_host_and_path_pairs() {
         "europe.api.flow.microsoft.com/providers",
         "login.microsoftonline.com/fabrikam.example/oauth2/v2.0/token",
         "api.flow.microsoft.com/x?a=1&sig=value",
+        "localhost:8400/callback?code=value",
+        "127.0.0.1/callback#state=1&code=value",
         "api.flow.microsoft.com.evil.test/",
         "[::1]/x",
         "contoso.com/",

@@ -313,8 +313,7 @@ impl Printer {
     /// safely falls back to stderr. Every address in the message loses its
     /// query, which can carry a signature that nobody registered.
     fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
-        let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
-        let message = env.redactor.redact_encoded(&message);
+        let message = safe_message(env, error);
         if json_mode && !self.stdout_failed {
             if let Some((stdout, bytes)) = printable(env, &error_value(error, &message), true) {
                 return match env.stdout.write_all(&bytes) {
@@ -340,7 +339,7 @@ impl Printer {
             let _ = writeln!(
                 env.stderr,
                 "Error: could not write to standard output: {}",
-                sanitize(&error.to_string())
+                sanitize(&safe_message(env, error))
             );
         }
         Outcome::finished(1, None)
@@ -431,6 +430,13 @@ impl Printer {
         let json_mode = json_requested(args, json_default);
         self.fail(env, json_mode, &PaflowError::message(message))
     }
+}
+
+/// An error's text with no query of an address and no registered secret,
+/// percent-encoded ones included.
+fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
+    let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
+    env.redactor.redact_encoded(&message)
 }
 
 /// A JSON document as it will be printed: strings redacted as values, then
@@ -600,6 +606,30 @@ mod tests {
             assert!(printed.contains("contoso.example/run"), "{printed}");
             assert!(!printed.contains("canary"), "{printed}");
         }
+    }
+
+    /// The same when standard output is what failed.
+    #[tokio::test]
+    async fn an_error_after_a_failed_stdout_shows_no_query() {
+        let captured = Captured::default();
+        let env = Env::with_writers(
+            Box::new(Refusing { accepts: false }),
+            Box::new(captured.stderr.clone()),
+        );
+        let outcome = driven(env, &[], async |env, _, _| {
+            let _ = env.stdout.write_all(b"x");
+            Err(PaflowError::message(
+                "https://contoso.example/run?sig=canary-sig-0001",
+            ))
+        })
+        .await;
+        assert_eq!(outcome.exit_code, 1);
+        let printed = captured.stderr.text();
+        assert!(
+            printed.contains("could not write to standard output"),
+            "{printed}"
+        );
+        assert!(!printed.contains("canary"), "{printed}");
     }
 
     /// A pending interrupt wins, so nothing starts after it.
