@@ -910,6 +910,8 @@ fn url_allowed(url: &str) -> bool {
             matches!(tenant.as_str(), "common" | "organizations" | "consumers")
                 || is_synthetic(tenant)
         }),
+        // The last line of a pull request that an agent wrote.
+        "claude.com" => segments == ["claude-code"],
         "graph.microsoft.com" => {
             segments.is_empty()
                 || segments[0] == "v1.0"
