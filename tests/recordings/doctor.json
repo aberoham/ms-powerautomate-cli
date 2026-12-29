@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 18,
+    "count": 22,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -343,6 +343,30 @@
      {
       "check": "trigger history",
       "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "solution list",
+      "evidence": "would use power-platform-api and dataverse",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "solution flows",
+      "evidence": "would use power-platform-api and dataverse",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "connref list",
+      "evidence": "would use power-platform-api and dataverse",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "envvar list",
+      "evidence": "would use power-platform-api and dataverse",
       "section": "Commands",
       "status": "have"
      }

@@ -154,7 +154,8 @@ impl Course {
         };
         let seconds = all / 1000;
         match seconds {
-            0..=59 => format!("{seconds}.{}s", all % 1000 / 100),
+            0 => format!("{all}ms"),
+            1..=59 => format!("{seconds}.{}s", all % 1000 / 100),
             60..=3599 => format!("{}m{:02}s", seconds / 60, seconds % 60),
             _ => format!("{}h{:02}m", seconds / 3600, seconds % 3600 / 60),
         }

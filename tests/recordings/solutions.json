@@ -1,0 +1,1042 @@
+{
+ "recorded": "2026-12-29",
+ "steps": [
+  {
+   "args": [
+    "solution",
+    "list",
+    "{env}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#solutions(solutionid,uniquename,friendlyname,version,ismanaged,installedon)",
+      "value": [
+       {
+        "@odata.etag": "W/\"1\"",
+        "friendlyname": "Made-up name 4",
+        "installedon": "2026-01-01T00:00:03Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004c",
+        "uniquename": "Made-up name 3",
+        "version": "9.2.0.0"
+       },
+       {
+        "@odata.etag": "W/\"2\"",
+        "friendlyname": "Contoso Solution",
+        "installedon": "2026-01-01T00:00:05Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004d",
+        "uniquename": "Made-up name 5",
+        "version": "9.2.0.0"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/solutions?$select=solutionid%2Cuniquename%2Cfriendlyname%2Cversion%2Cismanaged%2Cinstalledon&$filter=isvisible%20eq%20true&$orderby=uniquename"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 2,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "dataverse": {
+       "covers": "the solutions that a person can see in the portal and that your security roles let you read",
+       "items": 2,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "id": "00000000-0000-4000-8000-00000000004c",
+      "installed_at": "2026-01-01T00:00:03Z",
+      "managed": false,
+      "name": "Made-up name 3",
+      "title": "Made-up name 4",
+      "version": "9.2.0.0"
+     },
+     {
+      "id": "00000000-0000-4000-8000-00000000004d",
+      "installed_at": "2026-01-01T00:00:05Z",
+      "managed": false,
+      "name": "Made-up name 5",
+      "title": "Contoso Solution",
+      "version": "9.2.0.0"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "solution",
+    "flows",
+    "{env}",
+    "{solution}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#solutions(solutionid,uniquename,friendlyname,version,ismanaged,installedon)",
+      "value": [
+       {
+        "@odata.etag": "W/\"1\"",
+        "friendlyname": "Made-up name 4",
+        "installedon": "2026-01-01T00:00:03Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004c",
+        "uniquename": "Made-up name 3",
+        "version": "9.2.0.0"
+       },
+       {
+        "@odata.etag": "W/\"2\"",
+        "friendlyname": "Contoso Solution",
+        "installedon": "2026-01-01T00:00:05Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004d",
+        "uniquename": "Made-up name 5",
+        "version": "9.2.0.0"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/solutions?$select=solutionid%2Cuniquename%2Cfriendlyname%2Cversion%2Cismanaged%2Cinstalledon&$filter=isvisible%20eq%20true&$orderby=uniquename"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#solutioncomponents(objectid)",
+      "value": [
+       {
+        "@odata.etag": "W/\"3\"",
+        "objectid": "00000000-0000-4000-8000-00000000004e",
+        "solutioncomponentid": "00000000-0000-4000-8000-00000000004f"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/solutioncomponents?$select=objectid&$filter=componenttype%20eq%2029%20and%20_solutionid_value%20eq%2000000000-0000-4000-8000-00000000004d"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)",
+      "value": [
+       {
+        "@odata.etag": "W/\"4\"",
+        "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+        "category": 5,
+        "createdon": "2026-01-01T00:00:06Z",
+        "ismanaged": false,
+        "modernflowtype": 0,
+        "modifiedon": "2026-01-01T00:00:07Z",
+        "name": "Made-up name 6",
+        "resourceid": "00000000-0000-4000-8000-00000000005a",
+        "statecode": 1,
+        "statuscode": 2,
+        "type": 1,
+        "workflowid": "00000000-0000-4000-8000-00000000004e",
+        "workflowidunique": "00000000-0000-4000-8000-00000000005b"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value&$filter=workflowid%20eq%2000000000-0000-4000-8000-00000000004e&$orderby=name%2Cworkflowid"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "dataverse": {
+       "covers": "the flows that this solution has as its parts and that your security roles let you read",
+       "items": 1,
+       "pages": 2,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "created_at": "2026-01-01T00:00:06Z",
+      "creator_in_entra": null,
+      "ids": {
+       "resource": "00000000-0000-4000-8000-00000000005a",
+       "service": null,
+       "unique": "00000000-0000-4000-8000-00000000005b",
+       "workflow": "00000000-0000-4000-8000-00000000004e"
+      },
+      "join": null,
+      "managed": false,
+      "modern_flow_type": "0",
+      "modified_at": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 6",
+      "owner": "00000000-0000-4000-8000-00000000004b",
+      "owner_in_entra": null,
+      "raw_state": "1",
+      "reference": "workflow:00000000-0000-4000-8000-00000000004e",
+      "seen_on": [
+       "dataverse"
+      ],
+      "state": "on",
+      "states": {
+       "dataverse": {
+        "raw": "1",
+        "state": "on"
+       }
+      },
+      "suspension_reason": null,
+      "triggers": null
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "solution",
+    "flows",
+    "{env}",
+    "{unknown}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#solutions(solutionid,uniquename,friendlyname,version,ismanaged,installedon)",
+      "value": [
+       {
+        "@odata.etag": "W/\"1\"",
+        "friendlyname": "Made-up name 4",
+        "installedon": "2026-01-01T00:00:03Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004c",
+        "uniquename": "Made-up name 3",
+        "version": "9.2.0.0"
+       },
+       {
+        "@odata.etag": "W/\"2\"",
+        "friendlyname": "Contoso Solution",
+        "installedon": "2026-01-01T00:00:05Z",
+        "ismanaged": false,
+        "solutionid": "00000000-0000-4000-8000-00000000004d",
+        "uniquename": "Made-up name 5",
+        "version": "9.2.0.0"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/solutions?$select=solutionid%2Cuniquename%2Cfriendlyname%2Cversion%2Cismanaged%2Cinstalledon&$filter=isvisible%20eq%20true&$orderby=uniquename"
+    }
+   ],
+   "exit": 1,
+   "stderr": "",
+   "stdout": {
+    "error": {
+     "code": "CommandFailed",
+     "message": "there is no such solution here, or it is hidden from this account; 'paflow solution list' shows those that are not",
+     "status": 0
+    }
+   }
+  },
+  {
+   "args": [
+    "connref",
+    "list",
+    "{env}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#connectionreferences(connectionreferenceid,connectionreferencelogicalname,connectionreferencedisplayname,connectorid,connectionid,statecode,ismanaged,_ownerid_value)",
+      "value": [
+       {
+        "@odata.etag": "W/\"5\"",
+        "_ownerid_value": "00000000-0000-4000-8000-00000000005d",
+        "connectionid": null,
+        "connectionreferencedisplayname": "Made-up name 7",
+        "connectionreferenceid": "00000000-0000-4000-8000-00000000005c",
+        "connectionreferencelogicalname": "Made-up name 8",
+        "connectorid": "/providers/Microsoft.PowerApps/apis/shared_conversionservice",
+        "ismanaged": true,
+        "statecode": 0
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/connectionreferences?$select=connectionreferenceid%2Cconnectionreferencelogicalname%2Cconnectionreferencedisplayname%2Cconnectorid%2Cconnectionid%2Cstatecode%2Cismanaged%2C_ownerid_value&$orderby=connectionreferencelogicalname"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "dataverse": {
+       "covers": "the connection references that your security roles let you read",
+       "items": 1,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "active": true,
+      "bound": false,
+      "connection": null,
+      "connector": "/providers/Microsoft.PowerApps/apis/shared_conversionservice",
+      "id": "00000000-0000-4000-8000-00000000005c",
+      "managed": true,
+      "name": "Made-up name 8",
+      "owner": "00000000-0000-4000-8000-00000000005d",
+      "title": "Made-up name 7"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "envvar",
+    "list",
+    "{env}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#environmentvariabledefinitions(environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged)",
+      "value": [
+       {
+        "@odata.etag": "W/\"6\"",
+        "defaultvalue": "value 1",
+        "displayname": "Made-up name 9",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000005e",
+        "ismanaged": true,
+        "schemaname": "Made-up name 10",
+        "type": 100000002
+       },
+       {
+        "@odata.etag": "W/\"7\"",
+        "defaultvalue": "Made-up name 11",
+        "displayname": "Made-up name 12",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000005f",
+        "ismanaged": true,
+        "schemaname": "Made-up name 13",
+        "type": 100000000
+       },
+       {
+        "@odata.etag": "W/\"8\"",
+        "defaultvalue": "value 2",
+        "displayname": "Made-up name 14",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000006a",
+        "ismanaged": true,
+        "schemaname": "Made-up name 15",
+        "type": 100000001
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/environmentvariabledefinitions?$select=environmentvariabledefinitionid%2Cschemaname%2Cdisplayname%2Ctype%2Cdefaultvalue%2Cismanaged&$orderby=schemaname"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#environmentvariablevalues(value,_environmentvariabledefinitionid_value)",
+      "value": [
+       {
+        "@odata.etag": "W/\"9\"",
+        "_environmentvariabledefinitionid_value": "00000000-0000-4000-8000-00000000006a",
+        "environmentvariablevalueid": "00000000-0000-4000-8000-00000000006b",
+        "value": "value 2"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/environmentvariablevalues?$select=value%2C_environmentvariabledefinitionid_value"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 3,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "dataverse": {
+       "covers": "the environment variables that your security roles let you read",
+       "items": 3,
+       "pages": 2,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "id": "00000000-0000-4000-8000-00000000005e",
+      "managed": true,
+      "name": "Made-up name 10",
+      "set_by": "default",
+      "title": "Made-up name 9",
+      "type": "boolean"
+     },
+     {
+      "id": "00000000-0000-4000-8000-00000000005f",
+      "managed": true,
+      "name": "Made-up name 13",
+      "set_by": "default",
+      "title": "Made-up name 12",
+      "type": "string"
+     },
+     {
+      "id": "00000000-0000-4000-8000-00000000006a",
+      "managed": true,
+      "name": "Made-up name 15",
+      "set_by": "environment",
+      "title": "Made-up name 14",
+      "type": "number"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "envvar",
+    "list",
+    "{env}",
+    "--show-values",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#environmentvariabledefinitions(environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged)",
+      "value": [
+       {
+        "@odata.etag": "W/\"6\"",
+        "defaultvalue": "value 1",
+        "displayname": "Made-up name 9",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000005e",
+        "ismanaged": true,
+        "schemaname": "Made-up name 10",
+        "type": 100000002
+       },
+       {
+        "@odata.etag": "W/\"7\"",
+        "defaultvalue": "Made-up name 11",
+        "displayname": "Made-up name 12",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000005f",
+        "ismanaged": true,
+        "schemaname": "Made-up name 13",
+        "type": 100000000
+       },
+       {
+        "@odata.etag": "W/\"8\"",
+        "defaultvalue": "value 2",
+        "displayname": "Made-up name 14",
+        "environmentvariabledefinitionid": "00000000-0000-4000-8000-00000000006a",
+        "ismanaged": true,
+        "schemaname": "Made-up name 15",
+        "type": 100000001
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/environmentvariabledefinitions?$select=environmentvariabledefinitionid%2Cschemaname%2Cdisplayname%2Ctype%2Cdefaultvalue%2Cismanaged&$orderby=schemaname"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0",
+      "prefer": "odata.maxpagesize=500"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#environmentvariablevalues(value,_environmentvariabledefinitionid_value)",
+      "value": [
+       {
+        "@odata.etag": "W/\"9\"",
+        "_environmentvariabledefinitionid_value": "00000000-0000-4000-8000-00000000006a",
+        "environmentvariablevalueid": "00000000-0000-4000-8000-00000000006b",
+        "value": "value 2"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/environmentvariablevalues?$select=value%2C_environmentvariabledefinitionid_value"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 3,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "dataverse": {
+       "covers": "the environment variables that your security roles let you read",
+       "items": 3,
+       "pages": 2,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "default": "value 1",
+      "id": "00000000-0000-4000-8000-00000000005e",
+      "managed": true,
+      "name": "Made-up name 10",
+      "set_by": "default",
+      "title": "Made-up name 9",
+      "type": "boolean",
+      "value": null
+     },
+     {
+      "default": "Made-up name 11",
+      "id": "00000000-0000-4000-8000-00000000005f",
+      "managed": true,
+      "name": "Made-up name 13",
+      "set_by": "default",
+      "title": "Made-up name 12",
+      "type": "string",
+      "value": null
+     },
+     {
+      "default": "value 2",
+      "id": "00000000-0000-4000-8000-00000000006a",
+      "managed": true,
+      "name": "Made-up name 15",
+      "set_by": "environment",
+      "title": "Made-up name 14",
+      "type": "number",
+      "value": "value 2"
+     }
+    ]
+   }
+  }
+ ],
+ "synthetic": false
+}

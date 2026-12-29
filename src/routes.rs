@@ -542,6 +542,106 @@ pub static WORKFLOW_TABLE: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// Solutions, the platform's own among them.
+pub static SOLUTIONS: Route = Route {
+    name: "dataverse.solutions",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/solutions",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Which part is in which solution.
+pub static SOLUTION_COMPONENTS: Route = Route {
+    name: "dataverse.solution-components",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/solutioncomponents",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// What a flow in a solution names instead of a connection.
+pub static CONNECTION_REFERENCES: Route = Route {
+    name: "dataverse.connection-references",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/connectionreferences",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Environment variables, with their defaults.
+pub static VARIABLES: Route = Route {
+    name: "dataverse.variables",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/environmentvariabledefinitions",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// What this environment set for them.
+pub static VARIABLE_VALUES: Route = Route {
+    name: "dataverse.variable-values",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/environmentvariablevalues",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// Every read that the tool can send.
 pub static ALL: &[&Route] = &[
     &FLOW_ENVIRONMENTS,
@@ -569,6 +669,11 @@ pub static ALL: &[&Route] = &[
     &WORKFLOWS,
     &WORKFLOW,
     &WORKFLOW_TABLE,
+    &SOLUTIONS,
+    &SOLUTION_COMPONENTS,
+    &CONNECTION_REFERENCES,
+    &VARIABLES,
+    &VARIABLE_VALUES,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

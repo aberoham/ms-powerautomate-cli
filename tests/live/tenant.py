@@ -25,6 +25,8 @@ class Tenant:
     env_name: str
     flow_id: str
     flow_name: str
+    # Has a flow whose name starts with `paflow-`.
+    solution_name: str
     # In the default environment, which has no database.
     bare_flow_id: str
     # Has the definition in `run-flow.json`, and this run of it ended.
@@ -40,7 +42,7 @@ class Tenant:
         `admin`, so `clean.py` looks at it on its own."""
         domain = self.account.split("@")[1]
         return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
-                self.env_id, self.env_name, self.flow_id, self.flow_name,
+                self.env_id, self.env_name, self.flow_id, self.flow_name, self.solution_name,
                 self.bare_flow_id, self.run_flow_id, self.run_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
 
 
@@ -60,6 +62,7 @@ def read(variables=os.environ):
         # A short name could be a part of an ordinary word, and nobody could tell whether it is left.
         env_name=one("ENV_NAME", re.compile(r".{6,}")),
         flow_id=one("FLOW_ID", GUID).lower(), flow_name=one("FLOW_NAME", re.compile(r"paflow-.+")),
+        solution_name=one("SOLUTION_NAME", re.compile(r"paflow-.+")),
         bare_flow_id=one("BARE_FLOW_ID", GUID).lower(),
         run_flow_id=one("RUN_FLOW_ID", GUID).lower(), run_id=one("RUN_ID", RUN),
         org_id=one("ORG_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),

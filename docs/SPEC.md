@@ -525,6 +525,7 @@ src/
   model/  wire.rs definition.rs inventory.rs
   run.rs                      runs, actions and triggers of the flow service
   run_copy.rs                 the runs that Dataverse has a copy of
+  solution.rs                 solutions, connection references and environment variables
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -1401,7 +1402,7 @@ someone else.
   text. The only suspension reason with a code is the data loss prevention one (Docs).
 - **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled` and, of an action,
   `Skipped` (Observed 2026-12-29), and others (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
-  string (Docs). It had `Failed` and `Cancelled`, the words of the flow service (Observed 2026-12-29), so one table reads both, and takes `Success` for `Succeeded`. Another word is `unknown`, beside the word itself.
+  string (Docs). It had `Succeeded`, `Failed` and `Cancelled`, the words of the flow service (Observed 2026-12-29), so one table reads both, and takes `Success` for `Succeeded`. Another word is `unknown`, beside the word itself.
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
@@ -1420,7 +1421,9 @@ themselves are Assumptions until run):
 | Solutions a flow is in | `solutioncomponents` with `componenttype eq 29`, never `workflow.solutionid`. A flow can be in several. Ids are asked for in chunks, not one long filter |
 | A flow moved into a solution | may still use direct connections and not references (Docs) |
 | Runs of a flow | `flowrun` is an elastic table. Its `workflowid` is a **string**, and the lookup is `_workflow_value`. Both hold the row of the flow (Observed 2026-12-29), and the lookup is the one asked by. No `$expand`: there is no property for the flow. A single row needs its `partitionid` |
-| Connection references | an empty `connectionid` is an unbound reference |
+| Environment variables | `set_by` says whether this environment has a value, the default counts, or neither. It is `unknown` when not every value could be read |
+| Connection references | an empty `connectionid` is an unbound reference (Observed 2026-12-29: `null`) |
+| The solution `Default` | has every flow of the environment as its parts, so being in it says nothing (Observed 2026-12-29). A part whose row cannot be read may be a flow, or a classic workflow: it counts as `unresolved` |
 
 ---
 
@@ -1681,7 +1684,7 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
   what B found. **2.5** `run content` (R-10). **2.6** The Dataverse and Power Platform API run
   sources (R-26, R-32), done 2026-12-29.
 - **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure
-  (Q16b).
+  (Q16b). Done 2026-12-29.
 
 **Release v0.3.0.**
 
@@ -1786,7 +1789,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
 | Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner and the largest page. Always lossy |
-| Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
+| Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | **Answered** in `api-notes.md`: yes, for four flows with few runs |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
 | Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | `sharing` | C | `flow owners` reads the flow service for roles |

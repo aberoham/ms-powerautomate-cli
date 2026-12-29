@@ -32,7 +32,7 @@ class Run:
         self.writes = writes
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
-                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name,
+                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{out}": str(raw / SAVED_CONTENT)}
         self.steps, self.good = [], True

@@ -17,6 +17,9 @@
   without the flow service. That copy can lack runs, so such a list exits with code 4. `--accept-lossy` turns that off, and
   still not for a gap that the copy itself records.
 - `paflow trigger list` and `trigger history` show what starts a flow, and each time that it looked.
+- `paflow solution list` and `solution flows` show the solutions of an environment and the flows in one. `paflow connref list`
+  shows the connection references, and which are not bound to a connection. `paflow envvar list` shows the environment
+  variables and where each value comes from. It prints the values only with `--show-values`.
 - The plan of `flow delete` says whether a run is still going.
 - `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`, and `flowrun-shape` and `ppapi-runs`.
 - `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.
