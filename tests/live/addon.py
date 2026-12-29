@@ -173,8 +173,13 @@ class Recorder:
     def known_change(self, flow):
         """A route of CHANGES on the host, in the environment and for the flow that the variables name."""
         def named(name):
-            # A variable that is not set fits no path.
-            return os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() or "?"
+            return os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower()
+
+        # The header `Host` is only what the request says of itself.
+        if flow.request.host.lower() != flow.request.pretty_host.lower():
+            return False
+        if not all(map(named, ("ORG_HOST", "FLOW_ID", "TENANT_ID", "BARE_FLOW_ID"))):
+            return False
 
         # The flow without a row is in the default environment, which is named after the tenant.
         places = {"dataverse": (named("ORG_HOST"), [named("FLOW_ID")]),

@@ -56,9 +56,10 @@ itself.**
 - **A flow that somebody else owns,** whatever your role allows. An administrator's own commands come later.
 - An id or a name that `paflow flow get` would refuse, such as an id that means one flow on the flow service and
   another in Dataverse. When it is not clear, give `workflow:<id>` or `service:<id>`.
-- A flow that a service suspended, one that is not an ordinary cloud flow, and one of which something is not
-  known: its owner, whether it is managed, its definition, its
-  version or, on the flow service, when it was last changed.
+- A flow that a service suspended, as far as that service was asked. With `workflow:<id>` only the row in Dataverse
+  is read, so what the flow service alone knows is not seen.
+- A flow that is not an ordinary cloud flow, and one of which something is not known: its owner, whether it is
+  managed, its definition, its version or, on the flow service, when it was last changed.
 
 **An access level and `--no-write` are safety catches inside `paflow`.** Another program that reads the saved sign-in is not
 held by them. [auth.md](auth.md) says what is.

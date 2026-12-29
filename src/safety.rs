@@ -164,7 +164,7 @@ impl WritePlan {
 
     /// The plan for a person.
     fn write_text(&self, out: &mut dyn Write, redactor: &Redactor) -> Result<()> {
-        let clean = |text: &str| sanitize(&redactor.redact_encoded(text));
+        let clean = |text: &str| clean(redactor, text);
         writeln!(out, "Plan: paflow {}", self.command)?;
         for effect in &self.effects {
             writeln!(out, "  {}", clean(effect))?;
@@ -420,6 +420,12 @@ impl Verdict {
     }
 }
 
+/// A line for a person. What `sanitize` takes out can stand in the middle of a
+/// secret, so it is looked for on both sides of that.
+fn clean(redactor: &Redactor, text: &str) -> String {
+    redactor.redact_encoded(&sanitize(&redactor.redact_encoded(text)))
+}
+
 /// What the reads before a change led to.
 pub enum Planned<T> {
     /// The plan, and what `look` needs to find the thing again.
@@ -595,8 +601,8 @@ fn not_needed(env: &mut Env, options: &Options, why: &str) -> Result<Outcome> {
         let results = json!({"write": verdict, "why": why});
         return document(options.output, 0, results, None);
     }
-    let why = env.redactor.redact_encoded(why);
-    writeln!(env.stdout, "{}: {}", verdict.as_str(), sanitize(&why))?;
+    let why = clean(&env.redactor, why);
+    writeln!(env.stdout, "{}: {}", verdict.as_str(), why)?;
     Ok(Outcome::finished(0, None))
 }
 
@@ -635,8 +641,8 @@ fn refused(
         let error = error_value(error, &message)["error"].take();
         return document(options.output, verdict.exit_code(), results, Some(error));
     }
-    let message = env.redactor.redact_encoded(&message);
-    writeln!(env.stderr, "{}: {}", error.metadata().0, sanitize(&message))?;
+    let message = clean(&env.redactor, &message);
+    writeln!(env.stderr, "{}: {}", error.metadata().0, message)?;
     Ok(Outcome::finished(verdict.exit_code(), None))
 }
 
@@ -680,7 +686,7 @@ fn report(
         return document(options.output, code, results, error);
     }
     let redactor = env.redactor.clone();
-    let clean = |text: &str| sanitize(&redactor.redact_encoded(text));
+    let clean = |text: &str| clean(&redactor, text);
     if code != 0 {
         let answered = match answer {
             Answer::Accepted(status) => format!("accepted, with HTTP {status}"),
