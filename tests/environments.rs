@@ -425,6 +425,11 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
             "missing",
         ),
         ("flow list Dev --source service", "missing"),
+        ("flow list Dev --source all", "missing"),
+        (
+            "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service",
+            "missing",
+        ),
     ] {
         let run = platform.run(&["doctor", "--for", command, "--json"]).await;
         let status = document(&run, 0)["results"][0]["status"].clone();
@@ -441,7 +446,8 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
         "env get one --env two",
         "env default --env two",
         "auth add-resource dataverse --env one --dataverse-org contoso.crm.dynamics.com",
-        "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service",
+        "flow get org:contoso.crm.dynamics.com workflow:00000000-0000-4000-8000-000000000001 --source service",
+        "flow list org:contoso.crm.dynamics.com --source all",
         "flow list org:contoso.crm.dynamics.com --source ppapi",
         "auth add-resource dataverse",
         "env list --account sam@contoso.example",

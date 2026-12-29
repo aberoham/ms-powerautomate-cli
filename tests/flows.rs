@@ -296,9 +296,6 @@ async fn r18_a_reference_is_looked_up_as_what_it_is_and_nothing_else() {
     for typed in [format!("workflow:{ONE}"), format!("unique:{UNIQUE}")] {
         let got = run(&world, &["flow", "get", ENVIRONMENT, &typed], 0).await;
         assert_eq!(got["results"]["ids"]["resource"], RESOURCE);
-        // Nor is one service's id looked up in the other.
-        let args = ["flow", "get", ENVIRONMENT, &typed, "--source", "service"];
-        run(&world, &args, 1).await;
     }
     let got = run(
         &world,
@@ -600,5 +597,275 @@ async fn r37_an_organisation_is_not_called_an_environment() {
         let shown = world.run(&args).await.captured.stdout.text();
         assert!(shown.contains("not tied to an environment"), "{shown}");
         assert!(!shown.contains("environment  "), "{shown}");
+    }
+}
+
+const ALL: [&str; 5] = ["flow", "list", ENVIRONMENT, "--source", "all"];
+
+/// Both services, with these records.
+async fn both(records: Vec<Value>, rows: Vec<Value>) -> World {
+    let world = world().await;
+    answer(
+        &world.flow,
+        &flows(),
+        &PERSONAL,
+        200,
+        json!({ "value": records }),
+    )
+    .await;
+    answer(&world.flow, &flows(), &SHARED, 200, json!({ "value": [] })).await;
+    let list = [("$filter", "category eq 5 and type eq 1")];
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/workflows",
+        &list,
+        200,
+        json!({ "value": rows }),
+    )
+    .await;
+    world
+}
+
+/// What Dataverse says of the rows that its list did not have.
+async fn asked_for(world: &World, ids: &str, rows: Vec<Value>) {
+    let query = [("$filter", ids)];
+    let found = json!({ "value": rows });
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/workflows",
+        &query,
+        200,
+        found,
+    )
+    .await;
+}
+
+fn joins(listed: &Value) -> Vec<(&str, &str)> {
+    let rows = listed["results"].as_array().unwrap();
+    rows.iter()
+        .map(|row| (row["name"].as_str().unwrap(), row["join"].as_str().unwrap()))
+        .collect()
+}
+
+#[tokio::test]
+async fn r15_two_services_join_only_on_the_link_that_is_stated() {
+    let mut unlinked = on_service(ABSENT, "Loose", "Started");
+    unlinked["properties"]["workflowEntityId"] = Value::Null;
+    let records = vec![
+        on_service(ONE, "Alpha", "Started"),
+        unlinked,
+        on_service(RESOURCE, "Hidden", "Started"),
+    ];
+    // One has the name of the flow without a link, which proves nothing.
+    let rows = vec![row(ONE, "Alpha", 0), row(TWO, "Loose", 1)];
+    let world = both(records, rows).await;
+    asked_for(&world, &format!("workflowid eq {RESOURCE}"), vec![]).await;
+    let listed = run(&world, &ALL, 0).await;
+    let expected = [
+        ("Alpha", "confirmed"),
+        ("Loose", "none-stated"),
+        ("Hidden", "unreadable"),
+        ("Loose", "row-alone"),
+    ];
+    assert_eq!(joins(&listed), expected);
+    let first = &listed["results"][0];
+    assert_eq!(first["seen_on"], json!(["flow-service", "dataverse"]));
+    // They disagree, and both are shown.
+    assert_eq!(first["state"], "unknown");
+    let states = json!({
+        "flow-service": {"state": "on", "raw": "Started"},
+        "dataverse": {"state": "off", "raw": "0"},
+    });
+    assert_eq!(first["states"], states);
+    assert_eq!(listed["outcome"]["complete"], true);
+
+    // A state counts when either has it.
+    let off = run(&world, &[&ALL[..], &["--state", "off"]].concat(), 0).await;
+    assert_eq!(joins(&off), [("Alpha", "confirmed")]);
+    let one = run(&world, &[&ALL[..], &["--limit", "1"]].concat(), 0).await;
+    assert_eq!(one["outcome"]["limited"], true);
+    assert_eq!(joins(&one), [("Alpha", "confirmed")]);
+}
+
+#[tokio::test]
+async fn r15_links_that_contradict_each_other_join_nothing() {
+    let named = |name: &str, link: &str, title: &str| {
+        let mut record = on_service(link, title, "Started");
+        record["name"] = json!(name);
+        record
+    };
+    // Two flows state one row, one name has two links, and one link is to
+    // something that is no cloud flow.
+    let world = both(
+        vec![named(ONE, ONE, "Alpha"), named(ABSENT, ONE, "Beta")],
+        vec![row(ONE, "Row", 1)],
+    )
+    .await;
+    let listed = run(&world, &ALL, 4).await;
+    let apart = ["Alpha", "Beta", "Row"].map(|name| (name, "unresolved"));
+    assert_eq!(joins(&listed), apart);
+    assert_eq!(listed["outcome"]["reasons"], json!(["unresolved"]));
+    assert_eq!(listed["outcome"]["unresolved"], 3);
+    assert_eq!(
+        listed["results"][1]["reference"],
+        format!("service:{ABSENT}")
+    );
+
+    let world = both(
+        vec![named(ABSENT, ONE, "Alpha"), named(ABSENT, TWO, "Beta")],
+        vec![row(ONE, "Row", 1), row(TWO, "Other", 1)],
+    )
+    .await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(listed["outcome"]["unresolved"], 4);
+
+    let world = both(vec![named(ONE, ONE, "Alpha")], vec![]).await;
+    let mut classic = row(ONE, "Alpha", 1);
+    classic["category"] = json!(0);
+    asked_for(&world, &format!("workflowid eq {ONE}"), vec![classic]).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(joins(&listed), [("Alpha", "unresolved")]);
+
+    // The several names that the service has for one flow are no contradiction.
+    let world = both(
+        vec![named(ONE, ONE, "Alpha"), named(RESOURCE, ONE, "Alpha")],
+        vec![row(ONE, "Alpha", 1)],
+    )
+    .await;
+    let listed = run(&world, &ALL, 0).await;
+    assert_eq!(joins(&listed), [("Alpha", "confirmed")]);
+}
+
+#[tokio::test]
+async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
+    // This sign-in lacks Dataverse.
+    let world = World::with(&["power-platform-api", "flow-service"]).await;
+    knows_environment(&world, true).await;
+    let mine = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+    answer(&world.flow, &flows(), &[], 200, mine).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(joins(&listed), [("Alpha", "not-read")]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["source-unavailable"]));
+
+    // This one has both, and the flow service fails.
+    let world = both(vec![], vec![row(ONE, "Alpha", 1)]).await;
+    world.flow.reset().await;
+    let refused = json!({"error": {"code": "Forbidden", "message": "no"}});
+    answer(&world.flow, &flows(), &[], 403, refused).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(joins(&listed), [("Alpha", "not-read")]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["source-failed"]));
+
+    // Neither gives anything, so there is nothing to print.
+    world.dataverse.reset().await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let refused = json!({"error": {"code": "0x80040220", "message": "no"}});
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/workflows",
+        &[],
+        403,
+        refused,
+    )
+    .await;
+    run(&world, &ALL, 1).await;
+}
+
+#[tokio::test]
+async fn without_a_database_the_flow_service_is_the_whole() {
+    let world = World::new().await;
+    knows_environment(&world, false).await;
+    let mut alone = on_service(ONE, "Alpha", "Started");
+    alone["properties"]["workflowEntityId"] = Value::Null;
+    let mine = json!({ "value": [alone] });
+    answer(&world.flow, &flows(), &[], 200, mine).await;
+    let listed = run(&world, &ALL, 0).await;
+    assert_eq!(joins(&listed), [("Alpha", "not-applicable")]);
+    assert_eq!(listed["outcome"]["complete"], true);
+    let status = &listed["outcome"]["sources"]["dataverse"]["status"];
+    assert_eq!(status, "not-applicable");
+}
+
+#[tokio::test]
+async fn r37_an_organisation_alone_is_never_joined() {
+    let world = World::new().await;
+    let place = format!("org:{HOST}");
+    let run = world
+        .run(&["flow", "list", &place, "--source", "all"])
+        .await;
+    assert_eq!(run.outcome.exit_code, 1);
+    assert!(run
+        .captured
+        .stderr
+        .text()
+        .contains("org:<host> has Dataverse alone"));
+}
+
+#[tokio::test]
+async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
+    let world = world().await;
+    let one = |id: &str| format!("{}/{id}", flows());
+    let on_row = |id: &str| format!("/api/data/v9.2/workflows({id})");
+    let mut linked = on_service(RESOURCE, "Alpha", "Started");
+    linked["properties"]["workflowEntityId"] = json!(ONE);
+    answer(&world.flow, &one(RESOURCE), &[], 200, linked).await;
+    let alpha = on_service(ONE, "Alpha", "Started");
+    answer(&world.flow, &one(ONE), &[], 200, alpha).await;
+    answer(
+        &world.dataverse,
+        &on_row(ONE),
+        &[],
+        200,
+        row(ONE, "Alpha", 1),
+    )
+    .await;
+    for (typed, source, seen, reference) in [
+        (
+            format!("service:{RESOURCE}"),
+            "dataverse",
+            "dataverse",
+            format!("workflow:{ONE}"),
+        ),
+        (
+            format!("workflow:{ONE}"),
+            "service",
+            "flow-service",
+            format!("service:{ONE}"),
+        ),
+    ] {
+        let args = ["flow", "get", ENVIRONMENT, &typed, "--source", source];
+        let found = run(&world, &args, 0).await;
+        assert_eq!(found["results"]["seen_on"], json!([seen]));
+        assert_eq!(found["results"]["reference"], reference);
+    }
+
+    // No link, and a link to another row.
+    let mut unlinked = on_service(TWO, "Beta", "Started");
+    unlinked["properties"]["workflowEntityId"] = Value::Null;
+    answer(&world.flow, &one(TWO), &[], 200, unlinked).await;
+    answer(
+        &world.dataverse,
+        &on_row(TWO),
+        &[],
+        200,
+        row(TWO, "Beta", 1),
+    )
+    .await;
+    for (typed, source, why) in [
+        (
+            format!("service:{TWO}"),
+            "dataverse",
+            "no Dataverse row is stated",
+        ),
+        (
+            format!("workflow:{TWO}"),
+            "service",
+            "does not say that its flow is that row",
+        ),
+    ] {
+        let args = ["flow", "get", ENVIRONMENT, &typed, "--source", source];
+        let told = run(&world, &args, 1).await.to_string();
+        assert!(told.contains(why), "{told}");
     }
 }

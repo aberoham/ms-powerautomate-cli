@@ -33,6 +33,7 @@ def flow_list(paflow):
     paflow("flow", "list", "{env}")
     paflow("flow", "list", "{env}", "--source", "dataverse")
     paflow("flow", "list", "{env}", "--source", "ppapi")
+    paflow("flow", "list", "{env}", "--source", "all")
 
 
 @scenario(writes=False)
@@ -41,6 +42,8 @@ def flow_get(paflow):
     paflow("flow", "get", "{env}", "service:{flow}")
     paflow("flow", "get", "{env}", "workflow:{flow}")
     paflow("flow", "get", "{env}", "{flow_name}")
+    paflow("flow", "get", "{env}", "service:{flow}", "--source", "dataverse")
+    paflow("flow", "get", "{env}", "workflow:{flow}", "--source", "service")
     paflow("flow", "get", "{env}", "{unknown}", expect=1)
     paflow("flow", "get", "{env}", "workflow:{unknown}", expect=1)
 

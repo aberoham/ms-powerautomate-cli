@@ -17,6 +17,7 @@ pub mod files;
 pub mod flow;
 pub mod http;
 pub mod ids;
+pub mod inventory;
 pub mod odata;
 pub mod origin;
 pub mod output;

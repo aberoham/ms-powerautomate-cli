@@ -118,6 +118,15 @@ impl Completeness {
         }
     }
 
+    /// With so many records whose links contradict each other.
+    pub fn unresolved(mut self, count: u64) -> Self {
+        self.unresolved = count;
+        if count > 0 {
+            self.reasons.push(Reason::Unresolved);
+        }
+        self
+    }
+
     /// 4 when a reason remains, else 0. A command that read no page of any
     /// required source fails instead, with exit 1. `--limit` is no reason.
     pub fn exit_code(&self) -> i32 {

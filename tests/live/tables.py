@@ -194,8 +194,12 @@ ENVIRONMENT = {
 CHECK = {"section": "told", "check": "told", "status": {"have", "missing", "unknown"}, "evidence": "told"}
 KINDS_OF_ID = {"service": "id", "workflow": "id", "unique": "id", "resource": "id"}
 STATES = {"on", "off", "suspended", "deleted", "unknown"}
+RAW_STATES = {"Started", "Stopped", "Published", "Draft", "0", "1"}
+STATE = {"state": STATES, "raw": RAW_STATES}
+JOINS = {"confirmed", "unreadable", "not-read", "not-applicable", "none-stated", "row-alone", "unresolved"}
 ONE_FLOW = {
-    "name": "name", "reference": "reference", "state": STATES, "raw_state": {"Started", "Stopped", "Published", "Draft", "0", "1"},
+    "states": {"flow-service": STATE, "dataverse": STATE, "power-platform-api": STATE}, "join": JOINS,
+    "name": "name", "reference": "reference", "state": STATES, "raw_state": RAW_STATES,
     "suspension_reason": "name", "seen_on": [{"flow-service", "dataverse", "power-platform-api"}], "ids": KINDS_OF_ID,
     "owner": "id", "owner_in_entra": "id", "creator_in_entra": "id", "created_at": "time", "modified_at": "time",
     "managed": "flag", "triggers": [{"Request/Button", "Recurrence"}], "modern_flow_type": {"0", "PowerAutomateFlow"},

@@ -15,14 +15,15 @@ use crate::definition::{self, Change, Saved};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
-use crate::flow::{self, Flow, Flows, Place, State, Surface};
+use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef};
-use crate::output::{sanitize, Completeness};
+use crate::inventory;
+use crate::output::{sanitize, Completeness, Source};
 use crate::routes::MAX_DEFINITION_BYTES;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
-    #[command(about = "List the flows of an environment, as one service shows them")]
+    #[command(about = "List the flows of an environment, as one service or two show them")]
     List(ListArgs),
     #[command(about = "Show one flow: its state, its ids, its owner and what starts it")]
     Get(OneFlow),
@@ -42,9 +43,10 @@ pub struct ListArgs {
     #[arg(
         long,
         value_enum,
-        help = "Who is asked; by default the first of these that the sign-in has"
+        help = "Who is asked; by default the first of the three that the sign-in has. all is the \
+                flow service and Dataverse, joined"
     )]
-    source: Option<Surface>,
+    source: Option<ListSource>,
     #[arg(
         long,
         value_enum,
@@ -106,6 +108,31 @@ pub struct DiffArgs {
     show_values: bool,
 }
 
+/// The services that list flows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ListSource {
+    /// The flow service, which the portal uses.
+    Service,
+    /// The rows in Dataverse.
+    Dataverse,
+    /// The Power Platform API.
+    Ppapi,
+    /// The flow service and Dataverse, joined where the flow service states it.
+    All,
+}
+
+impl ListSource {
+    /// `None` for all.
+    fn one(self) -> Option<Surface> {
+        match self {
+            Self::Service => Some(Surface::Service),
+            Self::Dataverse => Some(Surface::Dataverse),
+            Self::Ppapi => Some(Surface::Ppapi),
+            Self::All => None,
+        }
+    }
+}
+
 /// The services that show one flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum OneSource {
@@ -149,9 +176,41 @@ fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
     }))
 }
 
+/// What it takes to ask both the flow service and Dataverse.
+fn need_both(place: &EnvironmentRef) -> Result<Need> {
+    need(place, Some(Surface::Service))?;
+    Ok(Need::All(&[
+        ENVIRONMENTS,
+        &[ResourceName::FlowService],
+        &[ResourceName::Dataverse],
+    ]))
+}
+
+/// What it takes to find a flow whose kind of reference is known, on `source`.
+fn need_of_one(
+    place: &EnvironmentRef,
+    flow: &FlowRef,
+    source: Option<Surface>,
+) -> Result<Option<Need>> {
+    match (flow::native(flow), source) {
+        (None, None) => Ok(None),
+        (Some(native), Some(source)) if native != source => need_both(place).map(Some),
+        (native, source) => need(place, native.or(source)).map(Some),
+    }
+}
+
 /// The largest saved definition that is read. Indented, it is larger than the
 /// answer it came from.
 const MAX_SAVED_BYTES: u64 = 256 * 1024 * 1024;
+
+impl ListArgs {
+    fn need(&self, place: &EnvironmentRef) -> Result<Need> {
+        match self.source {
+            Some(ListSource::All) => need_both(place),
+            source => need(place, source.and_then(ListSource::one)),
+        }
+    }
+}
 
 impl DiffArgs {
     /// The flow, and the file that it is compared with. The services are
@@ -199,16 +258,18 @@ impl OneFlow {
     /// `list_is_enough` where nothing is wanted that a list does not show.
     fn need(&self, target: Target, source: Option<Surface>, list_is_enough: bool) -> Result<Need> {
         let (place, flow) = self.read(target)?;
-        let native = flow::native(&flow, source)?;
+        if let Some(need) = need_of_one(&place, &flow, source)? {
+            return Ok(need);
+        }
         let by_list = list_is_enough && matches!(flow, FlowRef::Name(_));
-        match (native, &place) {
+        match &place {
             // The Power Platform API lists flows, by name too, and shows none
             // alone.
-            (None, EnvironmentRef::IdOrName(_)) if !by_list => Ok(Need::All(&[
+            EnvironmentRef::IdOrName(_) if !by_list => Ok(Need::All(&[
                 ENVIRONMENTS,
                 &[ResourceName::FlowService, ResourceName::Dataverse],
             ])),
-            _ => need(&place, native),
+            _ => need(&place, None),
         }
     }
 
@@ -223,9 +284,7 @@ impl OneFlow {
         let default = default_environment(env, &session.credential)?;
         let (target, reference) = self.read(options.target(default.as_deref()))?;
         // What cannot be asked is refused before anything is sent.
-        if let Some(surface) = flow::native(&reference, source)? {
-            need(&target, Some(surface))?;
-        }
+        need_of_one(&target, &reference, source)?;
         Ok((Place::find(session, &target).await?, reference))
     }
 }
@@ -233,7 +292,7 @@ impl OneFlow {
 impl FlowCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         match self {
-            Self::List(args) => need(&target.place(args.environment.as_deref())?, args.source),
+            Self::List(args) => args.need(&target.place(args.environment.as_deref())?),
             Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => {
                 flow.need(target, flow.source(), matches!(self, Self::Get(_)))
             }
@@ -258,38 +317,52 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
 }
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
-    let mut table = Table::new(
-        options,
-        &["NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "FLOW"],
-    )?;
+    let all = args.source == Some(ListSource::All);
+    let headers: &[&str] = match all {
+        true => &[
+            "NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "JOIN", "FLOW",
+        ],
+        false => &["NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "FLOW"],
+    };
+    let mut table = Table::new(options, headers)?;
     let session = Session::open(env, options)?;
     let default = default_environment(env, &session.credential)?;
     let target = options
         .target(default.as_deref())
         .place(args.environment.as_deref())?;
     // What cannot be asked is refused before anything is sent.
-    need(&target, args.source)?;
+    args.need(&target)?;
     let place = Place::find(&session, &target).await?;
-    let surface = match args.source {
-        Some(surface) => surface,
-        None => Surface::choose(&session.credential, &place)?,
-    };
     let limit = args.limit.map(|limit| limit as usize);
-    let Flows { rows, outcome } = flow::list(&session, &place, surface, args.state, limit).await?;
+    let Flows { rows, outcome } = if all {
+        inventory::list(&session, &place, args.state, limit).await?
+    } else {
+        let surface = match args.source.and_then(ListSource::one) {
+            Some(surface) => surface,
+            None => Surface::choose(&session.credential, &place)?,
+        };
+        flow::list(&session, &place, surface, args.state, limit).await?
+    };
     for row in &rows {
-        table.push(vec![
+        let mut cells = vec![
             row.name.clone().unwrap_or_default(),
             row.state.as_str().to_owned(),
             row.other_kind().unwrap_or_default().to_owned(),
             row.triggers.clone().unwrap_or_default().join(", "),
             row.modified.clone().unwrap_or_default(),
-            row.reference(),
-        ]);
+        ];
+        if all {
+            cells.push(row.join.map_or("", Join::as_str).to_owned());
+        }
+        cells.push(row.reference());
+        table.push(cells);
     }
     let results: Vec<Value> = rows.iter().map(Flow::document).collect();
-    let name = surface.name().as_str();
-    let covers = outcome.sources[name].covers.clone().unwrap_or_default();
-    let title = format!("Flows in {}, from {name}: {covers}", place.title());
+    let from = |(name, source): (&String, &Source)| {
+        format!("{name}: {}", source.covers.clone().unwrap_or_default())
+    };
+    let from: Vec<String> = outcome.sources.iter().map(from).collect();
+    let title = format!("Flows in {}, from {}", place.title(), from.join("; "));
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 
@@ -342,6 +415,7 @@ async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome>
         ("managed", found.managed.map(|managed| managed.to_string())),
         ("modern flow type", found.modern_flow_type.clone()),
         ("seen on", Some(seen.join(", "))),
+        ("join", found.join.map(|join| join.as_str().to_owned())),
     ]
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), value?)))

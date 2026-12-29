@@ -10,7 +10,8 @@
 - `paflow doctor` says what a sign-in can do and how that is known. `--env` looks at one environment, and
   `--for` at one command without running it.
 - `paflow flow list` and `flow get` show cloud flows, from the flow service, Dataverse or the Power Platform
-  API. A flow is named by its exact name, a typed id, a bare id or its address in the portal.
+  API. A flow is named by its exact name, a typed id, a bare id or its address in the portal. `flow list
+  --source all` joins the flow service and Dataverse, and says of each flow how the two records relate.
 - `paflow flow definition` saves the definition of a flow to a file, and points out what looks like a secret in
   it. `flow diff` compares a saved one with the flow as it is now.
 - `paflow doctor --probe` prints the shape of what the services answer, with nothing of the tenant in it, so

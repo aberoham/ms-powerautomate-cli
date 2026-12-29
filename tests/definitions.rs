@@ -396,11 +396,6 @@ async fn a_saved_definition_of_something_else_is_refused() {
         ("ids", json!({}), "another flow"),
         ("format", json!("paflow.definition/2"), "another version"),
         ("source", json!({"surface": "elsewhere"}), "another version"),
-        (
-            "source",
-            json!({"surface": "flow-service"}),
-            "the file is from flow-service",
-        ),
         ("content", json!(null), "another version"),
     ] {
         let mut other = good.clone();
@@ -540,4 +535,18 @@ async fn a_name_is_not_looked_for_where_no_definition_can_be_read() {
     let told = save(&world, "Alpha", &files.at("a.json"), &[], 1).await;
     assert_eq!(told["error"]["code"], "SignInNeeded", "{told}");
     assert_eq!(sent(&world.platform).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_comparison_asks_the_service_that_the_file_is_from() {
+    let (world, files) = (world().await, Files::new());
+    let file = files.at("a.json");
+    answer(&world.flow, &on_service(), &[], 200, record(json!({}))).await;
+    save(&world, &format!("service:{ONE}"), &file, &[], 0).await;
+    let mine = row(&stored().to_string());
+    answer(&world.dataverse, &on_dataverse(), &[], 200, mine).await;
+    // The reference is of the other service, and the stated link leads back.
+    let told = diff(&world, &format!("workflow:{ONE}"), &file, &[], 0).await;
+    assert_eq!(told["results"]["same"], true);
+    assert_eq!(told["results"]["source"], "flow-service");
 }
