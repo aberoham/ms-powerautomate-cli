@@ -322,10 +322,19 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
                         Status::Unknown,
                         "it answered, and broke off before the first flow".to_owned(),
                     ),
+                    // Shared flows are in another list of the flow service.
                     Ok(Some(false)) => (
                         Status::Have,
-                        "a list was answered, with no flow in it that this account can see"
-                            .to_owned(),
+                        match surface {
+                            Surface::Service => {
+                                "a list was answered, with no flow in it; 'paflow flow list' also \
+                                 asks for shared ones"
+                            }
+                            _ => {
+                                "a list was answered, with no flow in it that this account can see"
+                            }
+                        }
+                        .to_owned(),
                     ),
                     Err(error) => verdict(&error),
                 }

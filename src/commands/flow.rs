@@ -20,7 +20,7 @@ use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::http::random;
 use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::inventory;
-use crate::output::{sanitize, Completeness, Source, SourceStatus};
+use crate::output::{sanitize, Completeness, OutputFormat, Source, SourceStatus};
 use crate::routes::{
     WriteRequest, CHANGE_WORKFLOW, DELETE_FLOW, DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
 };
@@ -426,7 +426,9 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         cells.push(row.reference());
         table.push(cells);
     }
-    if rows.is_empty() && args.state.is_none() {
+    // The other forms can have an outcome on stderr, alone on its line (R-36).
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.is_empty() && args.state.is_none() {
         writeln!(
             env.stderr,
             "note: no flow was found. This is what your account may see from there, and does not \
