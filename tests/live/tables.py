@@ -219,7 +219,7 @@ REFERENCE_COLUMNS = ("connectionreferenceid,connectionreferencelogicalname,conne
 VARIABLE_COLUMNS = "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged"
 VALUE_COLUMNS = "value,_environmentvariabledefinitionid_value"
 # Microsoft's own names that are as long as an encoded secret, one after an encoded comma.
-LONG_NAMES = ("_environmentvariabledefinitionid_value", "RetrieveSharedPrincipalsAndAccess",
+LONG_NAMES = ("_environmentvariabledefinitionid_value", "RetrieveSharedPrincipalsAndAccessResponse", "RetrieveSharedPrincipalsAndAccess",
               "isProcessSimpleApiReferenceConversionAlreadyDone", "Microsoft.ProcessSimple/environments/flows/permissions",
               *(f"Microsoft.PowerApps/apis/{name}/connections/" for name in sorted(APIS)))
 SOLUTION = {"@odata.etag": "etag", "solutionid": "id", "uniquename": "name", "friendlyname": "name", "version": "version",

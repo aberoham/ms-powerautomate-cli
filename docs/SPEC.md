@@ -314,7 +314,8 @@ came from. **No id is ever tried as another kind of id** (R-18).
 | the flow service | Dataverse | Read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
 | Dataverse | the flow service | Read the row, then ask the flow service with its `workflowid`, and require that the record states that same row (Q12, Observed 2026-12-29) |
 | either | either (`flow get`, `flow definition`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
-| either | each surface in turn (`flow owners`, `flow connections`) | The reference's own surface is read. The other is added only through the rows above, and is otherwise reported as not read |
+| either | `flow owners` asks both surfaces | The reference's own surface is read. The other is added only through the rows above, and is otherwise reported as not read |
+| either | `flow connections` reads one definition | From the surface that `flow definition` would read. The Power Platform API adds the health |
 | either | the surface a saved envelope names (`flow diff`) | That surface, by the rows above. `flow diff` has no `--source` |
 
 **The Power Platform API is addressed by `workflowid`.** Microsoft's reference calls its parameter
@@ -1409,8 +1410,8 @@ someone else.
   whether that user is disabled. For a flow outside a solution the tool has no directory to ask,
   so whether a principal still exists is unknown, and `disabled` is null.
   A share in Dataverse has rights (`access`) and no role, and the flow service does not show it (Observed 2026-12-29). So
-  `flow owners` needs both services, and is not complete with one. One principal is one row where both state the same Entra id.
-- **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says anything else,
+  `flow owners` needs both services, and is not complete with one. With `org:<host>`, or without a database, there is only one to ask. One principal is one row where both state the same Entra id.
+- **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and
   a missing trigger status as `Succeeded` (Community).

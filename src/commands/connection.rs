@@ -1,6 +1,6 @@
 //! `paflow connection …`, `paflow flow connections` and `paflow flow owners`.
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 
 use crate::capability::Need;
@@ -20,7 +20,15 @@ pub enum ConnectionCommand {
     #[command(
         about = "List the connections that are yours or shared with you, and whether each works"
     )]
-    List(In),
+    List(Of),
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct Of {
+    #[arg(
+        help = "The environment, by id or exact display name; --env and the default stand in for it"
+    )]
+    environment: Option<String>,
 }
 
 impl ConnectionCommand {
@@ -33,7 +41,8 @@ impl ConnectionCommand {
 }
 
 pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -> Result<Outcome> {
-    let ConnectionCommand::List(place) = command;
+    let ConnectionCommand::List(Of { environment }) = command;
+    let place = In { environment };
     let mut table = Table::new(
         options,
         &[

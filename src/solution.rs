@@ -398,14 +398,28 @@ impl<'a> Organisation<'a> {
         let query = [("@flow", &*target)];
         let resource = Resource::Dataverse(self.host.clone());
         let request = Request::new(transport.cloud(), &FLOW_SHARES, resource, &[], &query)?;
-        let told = transport.get(&request).await?;
-        let shares = told["PrincipalAccesses"].as_array().ok_or_else(|| {
-            PaflowError::message("Dataverse did not say with whom the flow is shared")
-        })?;
-        let mut parts = Listing {
-            pages: 1,
-            ..Listing::default()
-        };
+        let told = transport.get(&request).await.and_then(|told| {
+            let shares = told["PrincipalAccesses"].as_array().cloned();
+            let rows = shares.ok_or_else(|| {
+                PaflowError::message("Dataverse did not say with whom the flow is shared")
+            })?;
+            Ok(Listing {
+                rows,
+                pages: 1,
+                ..Listing::default()
+            })
+        });
+        // The owner is known already, and stays known.
+        if owner.is_none() {
+            if let Err(error) = told {
+                return Err(error);
+            }
+        }
+        let mut parts = Listing::default();
+        let shares = Self::or_stopped(&mut parts, told)?.rows;
+        if owner.is_none() {
+            parts.stopped = Some("Dataverse did not say who owns the flow".to_owned());
+        }
         let mut all: Vec<Principal> = Vec::new();
         let one = |id: Guid, owner: bool, access: Vec<String>| Principal {
             id,
@@ -417,7 +431,7 @@ impl<'a> Organisation<'a> {
             access,
         };
         all.extend(owner.map(|id| one(id, true, Vec::new())));
-        for share in shares {
+        for share in &shares {
             let principal = &share["Principal"];
             let id = ["ownerid", "systemuserid", "teamid"]
                 .iter()
@@ -426,14 +440,23 @@ impl<'a> Organisation<'a> {
                 parts.stopped = Some("Dataverse sent a share without its principal".to_owned());
                 continue;
             };
-            let access = share["AccessMask"].as_str().unwrap_or_default();
+            let access = share["AccessMask"].as_str().unwrap_or_else(|| {
+                parts.stopped = Some("Dataverse sent a share without its rights".to_owned());
+                ""
+            });
             let access = access.split(',').map(str::trim);
             let access: Vec<String> = access
                 .filter(|one| !one.is_empty())
                 .map(str::to_owned)
                 .collect();
             match all.iter_mut().find(|known| known.id == id) {
-                Some(known) => known.access = access,
+                Some(known) => {
+                    for right in access {
+                        if !known.access.contains(&right) {
+                            known.access.push(right);
+                        }
+                    }
+                }
                 None => all.push(one(id, false, access)),
             }
         }
@@ -458,8 +481,12 @@ impl<'a> Organisation<'a> {
                 let filter = each.join(" or ");
                 let query = [("$select", select), ("$filter", &*filter)];
                 let listing = self.all(route, &query).await;
-                for record in &Self::or_stopped(&mut parts, listing)?.rows {
-                    let id = id(record, column)?;
+                let named = Self::or_stopped(&mut parts, listing)?;
+                for record in &named.rows {
+                    let Ok(id) = id(record, column) else {
+                        parts.stopped = Some("Dataverse sent a name without its id".to_owned());
+                        continue;
+                    };
                     let Some(known) = all.iter_mut().find(|one| one.id == id) else {
                         continue;
                     };

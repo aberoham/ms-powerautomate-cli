@@ -674,7 +674,7 @@ def strings(value, at="recording"):
 SCHEMA = re.compile(r"(?<![\w+/=-])(?:" + "|".join(map(re.escape, tables.DEFINITION["$schema"])) + r")(?![\w+/=-])")
 
 
-LONG_NAMES = re.compile("|".join(map(re.escape, tables.LONG_NAMES)))
+LONG_NAMES = re.compile(r"(?:(?<![A-Za-z0-9])|(?<=%%2C))(?:%s)(?![A-Za-z0-9])" % "|".join(map(re.escape, tables.LONG_NAMES)))
 
 
 def left(document, settings, replaced=()):

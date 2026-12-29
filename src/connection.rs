@@ -44,7 +44,7 @@ pub struct Connection {
     pub title: Option<String>,
     pub connector: Option<String>,
     /// The service's words. Several parts of one connection can each have one.
-    pub statuses: Vec<String>,
+    pub statuses: Vec<Option<String>>,
     /// Why it does not work, as the service told.
     pub why: Option<String>,
     /// In Entra: who made it.
@@ -68,23 +68,23 @@ impl Connection {
             })?,
             title: text(record, "/properties/displayName"),
             connector: text(record, "/properties/apiId").map(last),
-            // One without a word is not one that works.
-            statuses: parts
-                .iter()
-                .map(|part| text(part, "/status").unwrap_or_else(|| "(none)".to_owned()))
-                .collect(),
+            statuses: parts.iter().map(|part| text(part, "/status")).collect(),
             why: parts.iter().find_map(told),
             owner: text(record, "/properties/createdBy/id"),
             created: text(record, "/properties/createdTime"),
         })
     }
 
-    /// `connected` when every part says so.
+    /// `connected` when every part says so, and `not-connected` when one says
+    /// something else.
     pub fn health(&self) -> &'static str {
-        match &self.statuses[..] {
+        let works = |part: &Option<String>| part.as_deref().map(|word| word == "Connected");
+        let parts: Vec<Option<bool>> = self.statuses.iter().map(works).collect();
+        match &parts[..] {
+            parts if parts.contains(&Some(false)) => "not-connected",
             [] => "unknown",
-            parts if parts.iter().all(|part| part == "Connected") => "connected",
-            _ => "not-connected",
+            parts if parts.contains(&None) => "unknown",
+            _ => "connected",
         }
     }
 
@@ -216,10 +216,19 @@ pub async fn of_flow(
         Surface::Service => &content["connectionReferences"],
         _ => &content["properties"]["connectionReferences"],
     };
+    let none = serde_json::Map::new();
+    let named = match named {
+        Value::Null => &none,
+        Value::Object(named) => named,
+        _ => {
+            return Err(PaflowError::message(
+                "the definition names its connections in a form that is not known",
+            ))
+        }
+    };
     let mut uses: Vec<Use> = named
-        .as_object()
-        .into_iter()
-        .flatten()
+        .iter()
+        .filter(|(_, record)| record.is_object())
         .map(|(key, record)| Use::read(key, record, found.surface))
         .collect();
     let own = found.surface.name().as_str();
@@ -230,12 +239,19 @@ pub async fn of_flow(
         items: Some(uses.len() as u64),
         covers: Some("the connections that the flow's definition names".to_owned()),
     };
+    if uses.len() < named.len() {
+        source.status = SourceStatus::StoppedEarly;
+        source.reason = Some("the definition names a connection that cannot be read".to_owned());
+    }
     // The definition in Dataverse names a reference, and the reference has the
     // connection. The flow service has looked that up already.
     let by_reference = uses.iter().any(|one| one.reference.is_some());
     if found.surface == Surface::Dataverse && by_reference {
-        let organisation = Organisation::of(session, place).await?;
-        let bindings = match organisation.references().await {
+        let read = match Organisation::of(session, place).await {
+            Ok(organisation) => organisation.references().await,
+            Err(error) => Err(error),
+        };
+        let bindings = match read {
             Ok(Rows { rows, outcome }) => {
                 let read = outcome.sources.into_values().next();
                 if let Some(read) = read.filter(|read| read.status != SourceStatus::Read) {
@@ -260,6 +276,11 @@ pub async fn of_flow(
             // One that is not there may be hidden, and not unbound.
             one.bound = binding.and_then(|binding| binding.bound);
             one.connection = binding.and_then(|binding| binding.connection.clone());
+            let connector = binding.map(|binding| binding.connector_name());
+            one.connector = one
+                .connector
+                .take()
+                .or(connector.filter(|name| !name.is_empty()).map(str::to_owned));
         }
     }
     for one in uses.iter_mut().filter(|one| one.bound == Some(false)) {
@@ -327,7 +348,7 @@ pub struct Owner {
 
 impl Owner {
     fn on_service(record: &Value) -> Result<Self> {
-        let entra = text(record, "/properties/principal/id").or_else(|| text(record, "/name"));
+        let entra = text(record, "/properties/principal/id");
         Ok(Self {
             name: text(record, "/properties/principal/displayName"),
             kind: text(record, "/properties/principal/type"),
@@ -428,15 +449,17 @@ pub async fn owners(
             ids.is_some_and(|(one, other)| one.eq_ignore_ascii_case(other))
         };
         match rows.iter_mut().find(same) {
-            Some(one) => {
+            // Two rows of Dataverse for one identity stay two.
+            Some(one) if one.dataverse.is_none() => {
                 one.seen_on.push(Surface::Dataverse);
-                one.role = one.role.take().or(other.role);
+                // Only an owner has a role there, and the owner is the owner.
+                one.role = other.role.or(one.role.take());
                 one.name = one.name.take().or(other.name);
                 one.access = other.access;
                 one.dataverse = other.dataverse;
                 one.disabled = other.disabled;
             }
-            None => rows.push(other),
+            _ => rows.push(other),
         }
     }
     let mut required = Vec::new();
@@ -475,7 +498,9 @@ async fn on_service(
     let resource = Resource::FlowService;
     let request = Request::new(transport.cloud(), &FLOW_PERMISSIONS, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
-    let rows = listing.read(Owner::on_service)?;
+    let mut rows = listing.read(Owner::on_service)?;
+    let mut seen = std::collections::HashSet::new();
+    rows.retain(|row| seen.insert((row.entra.clone(), row.role.clone())));
     let source = listing.source("who the flow service gives the flow to, and in which role");
     Ok((rows, source))
 }

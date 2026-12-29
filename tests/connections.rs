@@ -22,6 +22,10 @@ fn at(rest: &str) -> String {
     format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows/{FLOW}{rest}")
 }
 
+async fn at_dataverse(world: &World, name: &str, status: u16, body: Value) {
+    answer(&world.dataverse, &table(name), &[], status, body).await;
+}
+
 /// A flow that names each connection of `used`, as both services show it.
 async fn world(services: &[&str], used: &[(&str, Option<&str>, Option<&str>)]) -> World {
     let world = World::with(services).await;
@@ -103,7 +107,7 @@ async fn a_connection_works_only_if_every_part_says_so_and_what_it_was_given_is_
     answer(&world.platform, &connections(), &[], 200, body).await;
     let listed = run(&world, &["connection", "list", ENVIRONMENT], 0).await;
     assert_eq!(column(&listed, "id"), ["one", "two", "three", "four"]);
-    let health = ["connected", "not-connected", "unknown", "not-connected"];
+    let health = ["connected", "not-connected", "unknown", "unknown"];
     assert_eq!(column(&listed, "health"), health);
     let why = listed["results"][1]["why"].as_str().unwrap();
     assert!(why.contains("https://contoso.example/a"), "{why}");
@@ -248,6 +252,78 @@ async fn owners_from_one_service_alone_are_not_the_whole() {
     assert_eq!(column(&listed, "role"), ["Owner", "CanEdit"]);
     let status = &listed["outcome"]["sources"]["dataverse"]["status"];
     assert_eq!(status, "not-consented");
+}
+
+#[tokio::test]
+async fn a_known_owner_stays_when_the_shares_cannot_be_read() {
+    let world = world(ALL, &[]).await;
+    let shares = "RetrieveSharedPrincipalsAndAccess(Target=@flow)";
+    at_dataverse(
+        &world,
+        shares,
+        403,
+        json!({"error": {"code": "0x80040220"}}),
+    )
+    .await;
+    let users = json!({"value": [{"systemuserid": OWNER, "fullname": "Alex Example"}]});
+    at_dataverse(&world, "systemusers", 200, users).await;
+    let place = format!("org:{HOST}");
+    let listed = run(&world, &["flow", "owners", &place, ROW], 4).await;
+    assert_eq!(column(&listed, "name"), ["Alex Example"]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+}
+
+#[tokio::test]
+async fn a_permission_told_twice_is_one_and_rights_add_up() {
+    let world = world(ALL, &[]).await;
+    let one = json!({"name": PERSON, "properties": {
+        "roleName": "CanEdit", "principal": {"id": PERSON, "type": "User"},
+    }});
+    let twice = json!({"value": [one, one]});
+    answer(&world.flow, &at("/permissions"), &[], 200, twice).await;
+    let share = |rights: &str| json!({"AccessMask": rights, "Principal": {"ownerid": OWNER}});
+    let told = json!({"PrincipalAccesses": [share("ReadAccess"), share("WriteAccess"), {
+        "Principal": {"ownerid": TEAM},
+    }]});
+    let shares = "RetrieveSharedPrincipalsAndAccess(Target=@flow)";
+    at_dataverse(&world, shares, 200, told).await;
+    let users = json!({"value": [{
+        "systemuserid": OWNER, "fullname": "Alex Example", "azureactivedirectoryobjectid": PERSON,
+    }]});
+    at_dataverse(&world, "systemusers", 200, users).await;
+    at_dataverse(&world, "teams", 200, json!({"value": []})).await;
+    // A share without its rights is not a whole answer.
+    let listed = run(&world, &["flow", "owners", ENVIRONMENT, SERVICE], 4).await;
+    assert_eq!(listed["results"].as_array().unwrap().len(), 2);
+    assert_eq!(listed["results"][0]["role"], "Owner");
+    let rights = json!(["ReadAccess", "WriteAccess"]);
+    assert_eq!(listed["results"][0]["access"], rights);
+}
+
+#[tokio::test]
+async fn a_definition_whose_connections_cannot_be_read_does_not_say_that_there_are_none() {
+    for (named, code) in [(json!([]), 1), (json!({"a": "text"}), 4), (Value::Null, 0)] {
+        let world = world(ALL, &[]).await;
+        let stored = json!({"properties": {
+            "definition": {"triggers": {}, "actions": {}}, "connectionReferences": named,
+        }});
+        let row = json!({
+            "workflowid": FLOW, "name": "Contoso Flow", "category": 5, "type": 1, "statecode": 1,
+            "clientdata": stored.to_string(),
+        });
+        world.dataverse.reset().await;
+        at_dataverse(&world, &format!("workflows({FLOW})"), 200, row).await;
+        let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+        at_dataverse(&world, "WhoAmI", 200, caller).await;
+        let args = ["flow", "connections", ENVIRONMENT, ROW];
+        if code == 1 {
+            let ran = world.run(&[&args[..], &["--json"]].concat()).await;
+            failure_code(&ran);
+        } else {
+            let listed = run(&world, &args, code).await;
+            assert_eq!(listed["results"], json!([]), "{named}");
+        }
+    }
 }
 
 #[tokio::test]

@@ -326,6 +326,9 @@ class Searching(unittest.TestCase):
         for text in [STRANGER, uuid.UUID(STRANGER).hex, base64.b64encode(STRANGER.encode()).decode(), "eyJ" + "hbGciOiJub25lIn0",
                      "someone" + "@" + "northwind.test", OTHER_HOST, "Zm9v" * 12]:
             self.assertTrue(list(clean.left([text], SETTINGS)), text[:3])
+        for name in clean.tables.LONG_NAMES:
+            self.assertEqual([], list(clean.left([name], SETTINGS)))
+            self.assertTrue(list(clean.left(["abc" + name.strip("/_") + "x" * 40], SETTINGS)), name)
         self.assertTrue(list(clean.left(["Payroll"], SETTINGS, ["payroll"])))
         self.assertTrue(list(clean.left(["for Dana."], SETTINGS)))
         self.assertEqual([], list(clean.left(["Danaide", "Contoso Dev", "alex@contoso.example", "Default"], SETTINGS, ["default"])))
