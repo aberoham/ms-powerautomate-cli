@@ -425,6 +425,13 @@ raises `inherently-lossy` and exits 4**, with the retention setting and any inge
 recorded in `flowevents` when those can be read. `--accept-lossy` is the caller's statement that
 they know. It removes that one reason, and no other.
 
+The copy lags: a run was in it some 10 to 25 minutes after its end (Observed 2026-12-29). With
+`--source ppapi` a flow is given by its name or its row, and nothing but the Power Platform API is
+asked, so that a sign-in with that alone can use it. That API ignores filters without a word, and
+answers a flow id in capital letters with an empty list (both Observed 2026-12-29). So the id is sent
+in small letters, the flow is looked up first, and `--status`, `--since` and `--until` are applied
+here. It says nothing of the retention or of gaps, so the outcome has `assumed-default` and no `gaps`.
+
 **`run actions --repetitions`** takes an action in a loop or a loop. The service has two lists, `repetitions` for the one and
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
 action itself is read first (Observed 2026-12-29).
@@ -513,6 +520,7 @@ src/
     powerapps.rs              connections, only if needed
   model/  wire.rs definition.rs inventory.rs
   run.rs                      runs, actions and triggers of the flow service
+  run_copy.rs                 the runs that Dataverse has a copy of
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -1389,7 +1397,7 @@ someone else.
   text. The only suspension reason with a code is the data loss prevention one (Docs).
 - **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled` and, of an action,
   `Skipped` (Observed 2026-12-29), and others (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
-  string (Docs). They are not unified until seen (Q16).
+  string (Docs). It had `Failed` and `Cancelled`, the words of the flow service (Observed 2026-12-29), so one table reads both. Another word is `unknown`, beside the word itself.
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
@@ -1407,7 +1415,7 @@ themselves are Assumptions until run):
 | Kind of flow | `modernflowtype` is selected and shown. A row that is not 0 is listed and marked, and `flow definition` says what it is |
 | Solutions a flow is in | `solutioncomponents` with `componenttype eq 29`, never `workflow.solutionid`. A flow can be in several. Ids are asked for in chunks, not one long filter |
 | A flow moved into a solution | may still use direct connections and not references (Docs) |
-| Runs of a flow | `flowrun` is an elastic table. Its `workflowid` is a **string**, and the lookup is `_workflow_value`; which is filled is Q16. No `$expand`. A single row needs its `partitionid` |
+| Runs of a flow | `flowrun` is an elastic table. Its `workflowid` is a **string**, and the lookup is `_workflow_value`. Both hold the row of the flow (Observed 2026-12-29), and the lookup is the one asked by. No `$expand`: there is no property for the flow. A single row needs its `partitionid` |
 | Connection references | an empty `connectionid` is an unbound reference |
 
 ---
@@ -1662,12 +1670,12 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 ### Phase 2: run forensics
 
 - **2.1** `run list` from the flow service, `trigger list`, `trigger history`. Probes: `run-shape`, `action-shape`,
-  `content-link-hosts`. (`flowrun-shape` and `ppapi-runs` come with 2.6, whose routes they need.)
+  `content-link-hosts`. (`flowrun-shape` and `ppapi-runs` came with 2.6, whose routes they need.)
 - **2.2 Live session B:** whether runs can be read without `Activity.Read.All` (Q1), paging and
   filters of runs (Q10, Q17), and the five probes (Q11, Q16).
 - **2.3** `run get`, `run actions`, repetitions (R-23, R-31). **2.4** The content allow-list, from
   what B found. **2.5** `run content` (R-10). **2.6** The Dataverse and Power Platform API run
-  sources (R-26, R-32).
+  sources (R-26, R-32), done 2026-12-29.
 - **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure
   (Q16b).
 
@@ -1766,14 +1774,14 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | **Answered** in `api-notes.md`, except for an environment without access and a 401 |
 | Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | **Answered** in `api-notes.md` for a new environment. Never infer "not in a solution" |
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
-| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** for flows in `api-notes.md`, for an administrator |
+| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
 | Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of runs |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
-| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
+| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner. Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |

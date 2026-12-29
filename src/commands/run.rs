@@ -8,19 +8,21 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::flow::{need_on_service, open_on_service};
+use crate::commands::flow::{need_on_copy, need_on_service, open_on_copy, open_on_service};
 use crate::commands::{finish, finish_as, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
+use crate::flow::Surface;
 use crate::ids::{ActionName, RepetitionName, RunId};
 use crate::output::{Completeness, OutputFormat, Reason};
 use crate::routes::MAX_CONTENT_BYTES;
 use crate::run::{moment, Action, Rows, Run, Runs, Side, Status, Wanted};
+use crate::run_copy;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum RunCommand {
-    #[command(about = "List the runs of a flow, newest first, as the flow service keeps them")]
+    #[command(about = "List the runs of a flow, newest first")]
     List(ListArgs),
     #[command(about = "Show one run: how it ended, when, and why")]
     Get(OneRun),
@@ -52,6 +54,41 @@ pub struct ListArgs {
     #[arg(long, value_name = "N", help = "Stop after this many",
           value_parser = clap::value_parser!(u32).range(1..))]
     limit: Option<u32>,
+    #[arg(
+        long,
+        value_enum,
+        default_value = "service",
+        help = "Who is asked. dataverse and ppapi have a copy that can lack runs, so a list from \
+                there exits 4"
+    )]
+    source: ListSource,
+    #[arg(
+        long,
+        help = "With a copy: do not exit 4 merely because it can lack runs"
+    )]
+    accept_lossy: bool,
+}
+
+/// Where the runs of a flow are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ListSource {
+    Service,
+    Dataverse,
+    Ppapi,
+}
+
+impl ListArgs {
+    /// Which copy is asked, if it is one.
+    fn copy(&self) -> Result<Option<Surface>> {
+        match self.source {
+            ListSource::Service if self.accept_lossy => Err(PaflowError::message(
+                "--accept-lossy is for --source dataverse and --source ppapi",
+            )),
+            ListSource::Service => Ok(None),
+            ListSource::Dataverse => Ok(Some(Surface::Dataverse)),
+            ListSource::Ppapi => Ok(Some(Surface::Ppapi)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Args)]
@@ -153,7 +190,10 @@ impl ActionsArgs {
 impl RunCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         let flow = match self {
-            Self::List(args) => &args.target[..],
+            Self::List(args) => match args.copy()? {
+                Some(source) => return need_on_copy(&args.target, target, source),
+                None => &args.target[..],
+            },
             Self::Get(run) => run.read()?.0,
             Self::Actions(args) => {
                 args.action()?;
@@ -175,6 +215,7 @@ pub async fn run(env: &mut Env, options: &Options, command: RunCommand) -> Resul
 }
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
+    let copy = args.copy()?;
     let mut table = Table::new(
         options,
         &["STARTED", "STATUS", "TOOK", "TRIGGER", "RUN", "WHY"],
@@ -197,15 +238,29 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         ));
     }
     let session = Session::open(env, options)?;
-    let (place, flow) = open_on_service(env, options, &session, &args.target).await?;
-    let runs = Runs::of(&session, &place, &flow)?;
-    let Rows { rows, outcome } = runs.list(&wanted, now).await?;
+    let (place, flow) = match copy {
+        None => open_on_service(env, options, &session, &args.target).await?,
+        Some(source) => open_on_copy(env, options, &session, &args.target, source).await?,
+    };
+    let Rows { rows, outcome } = match copy {
+        None => {
+            let runs = Runs::of(&session, &place, &flow)?;
+            runs.list(&wanted, now).await?
+        }
+        Some(source) => {
+            let accepted = args.accept_lossy;
+            run_copy::list(&session, &place, &flow, source, &wanted, accepted, now).await?
+        }
+    };
     for row in &rows {
         table.push(vec![
             row.course.started.clone().unwrap_or_default(),
             row.course.status.as_str().to_owned(),
             row.course.took(),
-            row.trigger.clone().unwrap_or_default(),
+            row.trigger
+                .clone()
+                .or_else(|| row.trigger_type.clone())
+                .unwrap_or_default(),
             row.id.as_str().to_owned(),
             row.course.why(),
         ]);
@@ -213,11 +268,17 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     // The other forms can have an outcome on stderr, alone on its line (R-36).
     let human = options.output.format == OutputFormat::Human;
     if human && rows.is_empty() {
-        writeln!(
-            env.stderr,
-            "note: no run was found. The flow service keeps runs for 30 days, and 'paflow trigger \
-             history' shows whether a trigger looked and did not fire"
-        )?;
+        let note = match copy {
+            None => {
+                "The flow service keeps runs for 30 days, and 'paflow trigger history' shows \
+                 whether a trigger looked and did not fire"
+            }
+            Some(_) => {
+                "That proves nothing: the copy can lack runs, and gets one some minutes after it \
+                 ended"
+            }
+        };
+        writeln!(env.stderr, "note: no run was found. {note}")?;
     }
     let results: Vec<Value> = rows.iter().map(Run::document).collect();
     let first = match outcome.limited {
@@ -226,8 +287,12 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     };
     let name = flow.name.clone().unwrap_or_else(|| flow.reference());
     let title = format!(
-        "{first} of {name} in {}, newest first. The flow service keeps runs for 30 days",
-        place.title()
+        "{first} of {name} in {}, newest first. {}",
+        place.title(),
+        match copy {
+            None => "The flow service keeps runs for 30 days",
+            Some(_) => "This is Dataverse's copy, which can lack runs",
+        }
     );
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }

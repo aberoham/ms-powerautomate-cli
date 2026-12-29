@@ -13,9 +13,12 @@
   order they started. `--repetitions` shows each time that an action in a loop ran. `run list` takes `--status`, `--since`
   and `--until`. The flow service keeps runs for 30 days, and the output says so.
 - `paflow run content` saves what went into one action, or what came out of it. It prints nothing of it.
+- `paflow run list --source dataverse` and `--source ppapi` read the copy of the runs that Dataverse keeps, for a sign-in
+  without the flow service. That copy can lack runs, so such a list exits with code 4. `--accept-lossy` turns that off, and
+  still not for a gap that the copy itself records.
 - `paflow trigger list` and `trigger history` show what starts a flow, and each time that it looked.
 - The plan of `flow delete` says whether a run is still going.
-- `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`.
+- `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`, and `flowrun-shape` and `ppapi-runs`.
 - `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.
 - An empty `flow list` says that it proves nothing. `doctor --env` says when a service answered with no flow. `auth status` says how
   to add Dataverse. The column `KIND` says `not stated` where the flow service was the only source.

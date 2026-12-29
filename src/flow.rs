@@ -729,6 +729,34 @@ pub async fn find(
     }
 }
 
+/// The one flow as the Power Platform API shows it, for a sign-in that may have
+/// nothing else. It knows a flow by its row in Dataverse alone.
+pub async fn on_platform(session: &Session, place: &Place, reference: &FlowRef) -> Result<Flow> {
+    let id = match reference {
+        FlowRef::Name(name) => return by_name(session, place, Surface::Ppapi, name).await,
+        FlowRef::Workflow(id) => id.as_str(),
+        FlowRef::Bare(id) => id.as_str(),
+        _ => {
+            return Err(PaflowError::message(
+                "the Power Platform API knows a flow by its name or as workflow:<id> alone",
+            ))
+        }
+    };
+    let transport = &session.transport;
+    let environment = place.environment(Surface::Ppapi)?.id.as_str();
+    let resource = Resource::PowerPlatformApi;
+    let query = [("workflowId", id)];
+    let ids = [environment];
+    let request = Request::new(transport.cloud(), &PLATFORM_FLOWS, resource, &ids, &query)?;
+    let mut listing = transport.list(&request, None, None).await?;
+    let mut rows = listing.read(|record| Flow::read(Surface::Ppapi, record))?;
+    if listing.stopped.is_some() {
+        return Err(cut_short());
+    }
+    rows.retain(|row| row.workflow.as_ref().map(WorkflowId::as_str) == Some(id));
+    only(rows)?.ok_or(PaflowError::FlowNotFound)
+}
+
 async fn find_there(
     session: &Session,
     place: &Place,

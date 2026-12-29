@@ -355,6 +355,45 @@ pub fn need_on_service(words: &[String], target: Target) -> Result<Need> {
     }
 }
 
+/// What it takes to read the runs of a flow that `source` has a copy of.
+pub fn need_on_copy(words: &[String], target: Target, source: Surface) -> Result<Need> {
+    let (place, flow) = read_flow(words, target, Target::place)?;
+    if source == Surface::Ppapi {
+        return match flow {
+            FlowRef::Workflow(_) | FlowRef::Bare(_) | FlowRef::Name(_) => {
+                need(&place, Some(source))
+            }
+            _ => Err(PaflowError::message(
+                "with --source ppapi, give the flow by its name or as workflow:<id>",
+            )),
+        };
+    }
+    match need_of_one(&place, &flow, Some(source))? {
+        Some(need) => Ok(need),
+        None => need(&place, Some(source)),
+    }
+}
+
+/// The place and the flow, as `source` shows it, which has a copy of its runs.
+pub async fn open_on_copy(
+    env: &mut Env,
+    options: &Options,
+    session: &Session,
+    words: &[String],
+    source: Surface,
+) -> Result<(Place, Flow)> {
+    let default = default_environment(env, &session.credential)?;
+    let target = || options.target(default.as_deref());
+    need_on_copy(words, target(), source)?;
+    let (place, reference) = read_flow(words, target(), Target::place)?;
+    let place = Place::find(session, &place).await?;
+    let flow = match source {
+        Surface::Ppapi => flow::on_platform(session, &place, &reference).await?,
+        _ => flow::find(session, &place, &reference, Some(source)).await?,
+    };
+    Ok((place, flow))
+}
+
 /// The place and the flow, as the flow service shows it.
 pub async fn open_on_service(
     env: &mut Env,

@@ -138,3 +138,12 @@ one without it can read runs was not tried (Q1).
   the maker hid an input or an output, there is a link without an address, with `secureData`.
 - `contentSize` was the size of a short content, and three bytes more than a long one (229 kB), whose
   `contentVersion` is a quoted ETag (`"0x…"`) and not a hash. An action in a loop has no link of its own. Each of its repetitions has.
+- **Q16. The copy in Dataverse.** `flowruns` has the row of the flow in `_workflow_value` and, as a string, in `workflowid`. A
+  filter on either finds the same runs. Filters on `status` and `starttime`, `$orderby`, `$top` and `Prefer: odata.maxpagesize`
+  with its next link all work. `status eq 'failed'`, in small letters, finds nothing. `$expand=workflow` is 400.
+  `errormessage` is JSON in a string. The times have whole seconds.
+  A run was there some 10 to 25 minutes after its end. A cancelled one was there too.
+- `organizations.flowruntimetoliveinseconds` was 2419200, 28 days. `flowevents` was empty.
+- **Q8, runs.** The Power Platform API's `flowRuns` gave the same runs as the table, without the error. `$top` works and gives a
+  next link. **`$filter`, `$orderby`, `status` and `startTime` are ignored, and nothing says so. With the flow's id in capital
+  letters the answer is 204, as for a flow without runs,** while `cloudFlows?workflowId=` takes both forms.

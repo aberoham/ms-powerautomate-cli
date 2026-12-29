@@ -16,8 +16,8 @@ use crate::flow::{self, Place};
 use crate::http::Listing;
 use crate::ids::{FlowRef, RunId};
 use crate::routes::{
-    Request, Route, FLOWS, FLOW_ENVIRONMENT, PLATFORM_ENVIRONMENT, PLATFORM_FLOWS, RUNS,
-    RUN_ACTIONS, WORKFLOW, WORKFLOWS, WORKFLOW_TABLE,
+    Request, Route, FLOWS, FLOW_ENVIRONMENT, FLOW_RUNS, PLATFORM_ENVIRONMENT, PLATFORM_FLOWS,
+    PLATFORM_RUNS, RUNS, RUN_ACTIONS, WORKFLOW, WORKFLOWS, WORKFLOW_TABLE,
 };
 use crate::token::Resource;
 
@@ -43,13 +43,19 @@ pub enum Probe {
     ActionShape,
     /// On which hosts the content of --run is.
     ContentLinkHosts,
+    /// What Dataverse's copy of the runs of --flow has.
+    FlowrunShape,
+    /// What the Power Platform API gives of that copy.
+    PpapiRuns,
 }
 
 impl Probe {
     /// Whether it looks at one flow, and at one run of it.
     pub fn wants(self) -> (bool, bool) {
         match self {
-            Self::ClientdataShape | Self::RunShape => (true, false),
+            Self::ClientdataShape | Self::RunShape | Self::FlowrunShape | Self::PpapiRuns => {
+                (true, false)
+            }
             Self::ActionShape | Self::ContentLinkHosts => (true, true),
             _ => (false, false),
         }
@@ -64,11 +70,12 @@ impl Probe {
             | Self::ActionShape
             | Self::ContentLinkHosts => &[ENVIRONMENTS, &[FlowService]],
             Self::FlowLinkFields => &[ENVIRONMENTS, &[FlowService], &[Dataverse]],
-            Self::WorkflowKinds | Self::WorkflowEtag | Self::ClientdataShape => {
-                &[ENVIRONMENTS, &[Dataverse]]
-            }
+            Self::WorkflowKinds
+            | Self::WorkflowEtag
+            | Self::ClientdataShape
+            | Self::FlowrunShape => &[ENVIRONMENTS, &[Dataverse]],
             // The comparison with Dataverse can be left out.
-            Self::PpapiFlows => &[ENVIRONMENTS, &[PowerPlatformApi]],
+            Self::PpapiFlows | Self::PpapiRuns => &[ENVIRONMENTS, &[PowerPlatformApi]],
             Self::EnvironmentRecord => &[ENVIRONMENTS, &[FlowService], &[PowerPlatformApi]],
         })
     }
@@ -147,6 +154,8 @@ const VOCABULARY: &[&str] = &[
     "environmentSku",
     "status",
     "actionType",
+    "triggertype",
+    "triggerType",
 ];
 
 /// The keys of a stored definition that this tool knows (Docs). Any other could
@@ -641,6 +650,48 @@ impl Reader<'_> {
         Ok(lines)
     }
 
+    /// Every column, those included that `run list` does not ask for.
+    async fn copy_shape(&self, reference: Option<&FlowRef>) -> Result<Vec<String>> {
+        let reference = reference
+            .ok_or_else(|| PaflowError::message("this probe looks at one flow; add --flow"))?;
+        let source = Some(flow::Surface::Dataverse);
+        let found = flow::find(self.session, self.place, reference, source).await?;
+        let id = found.workflow.ok_or(PaflowError::FlowNotFound)?;
+        let resource = || async {
+            let host = self.organisation().await?.host;
+            Ok::<_, PaflowError>(Resource::Dataverse(host))
+        };
+        let lookup = format!("_workflow_value eq {}", id.as_str());
+        let query = [("$filter", &*lookup)];
+        let runs = self
+            .list(&FLOW_RUNS, resource().await?, &[], &query)
+            .await?;
+        let mut lines = Shape::of(&runs.rows).lines();
+        lines.push(format!("pages: {}", quantity(runs.pages as usize)));
+        let text = format!("workflowid eq '{}'", id.as_str());
+        let query = [("$filter", &*text)];
+        let compared = match self.list(&FLOW_RUNS, resource().await?, &[], &query).await {
+            Ok(other) => compare(&ids(&runs.rows, "/name"), &ids(&other.rows, "/name")),
+            Err(_) => "the other list could not be read",
+        };
+        lines.push(format!("by the lookup against by workflowid: {compared}"));
+        Ok(lines)
+    }
+
+    async fn platform_runs(&self, reference: Option<&FlowRef>) -> Result<Vec<String>> {
+        let reference = reference
+            .ok_or_else(|| PaflowError::message("this probe looks at one flow; add --flow"))?;
+        let found = flow::on_platform(self.session, self.place, reference).await?;
+        let id = found.workflow.ok_or(PaflowError::FlowNotFound)?;
+        let query = [("workflowId", id.as_str())];
+        let resource = Resource::PowerPlatformApi;
+        let ids = [self.environment()?];
+        let runs = self.list(&PLATFORM_RUNS, resource, &ids, &query).await?;
+        let mut lines = Shape::of(&runs.rows).lines();
+        lines.push(format!("pages: {}", quantity(runs.pages as usize)));
+        Ok(lines)
+    }
+
     async fn actions(&self, reference: Option<&FlowRef>, run: Option<&RunId>) -> Result<Listing> {
         let run =
             run.ok_or_else(|| PaflowError::message("this probe looks at one run; add --run"))?;
@@ -777,6 +828,13 @@ pub async fn run(
             )]
         }
         Probe::RunShape => vec![found("runs", read.run_shape(reference).await)],
+        Probe::FlowrunShape => {
+            vec![found("runs in Dataverse", read.copy_shape(reference).await)]
+        }
+        Probe::PpapiRuns => vec![found(
+            "runs of the Power Platform API",
+            read.platform_runs(reference).await,
+        )],
         Probe::ActionShape => {
             vec![found(
                 "actions of a run",

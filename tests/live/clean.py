@@ -392,7 +392,7 @@ class Cleaner:
         return new and f"{kind}:{new}"
 
     def kind_etag(self, text, at):
-        if not re.fullmatch(r'W/"\d+"', text):
+        if not re.fullmatch(r'W/"[0-9a-f-]+"', text):
             return self.stop(at, "an ETag in a form that is not known")
         return f'W/"{self.number("etag", text)}"'
 
@@ -456,6 +456,11 @@ class Cleaner:
         """One of the filters of `src/`, or rows asked for by their id."""
         if text in tables.FILTERS:
             return text
+        # The runs of one flow.
+        found = re.fullmatch(r"_workflow_value eq (\S+)", text)
+        if found:
+            made = self.kind_id(found[1], at)
+            return made and f"_workflow_value eq {made}"
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")

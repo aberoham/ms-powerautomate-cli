@@ -254,6 +254,13 @@ class Cleaning(Folder):
         cleaner.value("step", "123456", "x")
         self.assertIn("not in run-flow.json", str(cleaner.problems[0]))
 
+    def test_only_a_known_content_is_kept(self):
+        host = f"{SETTINGS.env_id.replace('-', '')[:-2]}.{SETTINGS.env_id[-2:]}.environment.api.powerplatform" + "usercontent.com"
+        for content, kept in ((1, True), (True, False), (1.0, False), (NAME, False)):
+            document, problems = self.cleaned([step(["run", "list", "{env}", "x"], [exchange("/a?sig=x", content, host=host)], {"results": []})])
+            told = "\n".join(map(str, problems))
+            self.assertEqual(kept, "not in CONTENTS" not in told, told)
+
     def test_only_the_size_of_a_known_content_is_kept(self):
         cleaner = clean.Cleaner(SETTINGS)
         self.assertEqual([9, 1, 1, 1], [cleaner.value("size", size, "x") for size in (9, 1, 47, 228898)])

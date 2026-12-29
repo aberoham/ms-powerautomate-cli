@@ -362,6 +362,83 @@ pub static RUN_CONTENT: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// The copy of the runs in Dataverse, an elastic table.
+pub static FLOW_RUNS: Route = Route {
+    name: "dataverse.flow-runs",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/flowruns",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Where Dataverse notes that it did not copy some runs.
+pub static FLOW_EVENTS: Route = Route {
+    name: "dataverse.flow-events",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/flowevents",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// One row, with the settings of the organisation.
+pub static ORGANIZATIONS: Route = Route {
+    name: "dataverse.organizations",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/organizations",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// The same copy. It answers 204 for a flow without runs and for one that is not
+/// there.
+pub static PLATFORM_RUNS: Route = Route {
+    name: "power-platform-api.flow-runs",
+    service: Service::PowerPlatformApi,
+    path: "/powerautomate/environments/{env}/flowRuns",
+    api_version: Some("2024-10-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: true,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// None while the flow is off.
 pub static TRIGGERS: Route = Route {
     name: "flow-service.triggers",
@@ -482,6 +559,10 @@ pub static ALL: &[&Route] = &[
     &SCOPE_REPETITIONS,
     &REPETITION,
     &RUN_CONTENT,
+    &FLOW_RUNS,
+    &FLOW_EVENTS,
+    &ORGANIZATIONS,
+    &PLATFORM_RUNS,
     &TRIGGERS,
     &TRIGGER_HISTORY,
     &PLATFORM_FLOWS,

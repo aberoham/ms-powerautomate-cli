@@ -131,7 +131,7 @@ impl Course {
         }
     }
 
-    fn start(&self) -> Option<Timestamp> {
+    pub(crate) fn start(&self) -> Option<Timestamp> {
         self.started.as_deref()?.parse().ok()
     }
 
@@ -182,6 +182,8 @@ pub struct Run {
     pub course: Course,
     pub trigger: Option<String>,
     pub tracking: Option<String>,
+    /// `Instant` and the like, which only a copy tells.
+    pub trigger_type: Option<String>,
 }
 
 fn tracking(properties: &Value) -> Option<String> {
@@ -189,6 +191,45 @@ fn tracking(properties: &Value) -> Option<String> {
 }
 
 impl Run {
+    /// Of a copy: a row of the table in Dataverse, or a record of the Power
+    /// Platform API, whose names are others.
+    pub fn from_copy(record: &Value, flow: &WorkflowId) -> Result<Self> {
+        let either = |row: &str, api: &str| text(record, row).or_else(|| text(record, api));
+        let of = either("/_workflow_value", "/workflowId").unwrap_or_default();
+        if !of.eq_ignore_ascii_case(flow.as_str()) {
+            return Err(PaflowError::message(
+                "the copy answered with a run of another flow than the one asked for",
+            ));
+        }
+        // JSON in a string, with the code and the words.
+        let error = text(record, "/errormessage").map(|told| {
+            let read: Value = serde_json::from_str(&told).unwrap_or_default();
+            match read.is_object() {
+                true => read,
+                false => json!({ "message": told }),
+            }
+        });
+        let mut error = error.unwrap_or_else(|| json!({}));
+        if let Some(code) = text(record, "/errorcode") {
+            error["code"] = json!(code);
+        }
+        let properties = json!({
+            "status": either("/status", "/status"),
+            "startTime": either("/starttime", "/startTime"),
+            "endTime": either("/endtime", "/endTime"),
+            "error": error,
+        });
+        Ok(Self {
+            id: text(record, "/name")
+                .and_then(|name| RunId::parse(&name).ok())
+                .ok_or_else(|| PaflowError::message("the copy has a run without a usable id"))?,
+            course: Course::read(&properties),
+            trigger: None,
+            tracking: text(record, "/clienttrackingid"),
+            trigger_type: either("/triggertype", "/triggerType"),
+        })
+    }
+
     fn read(record: &Value) -> Result<Self> {
         let properties = &record["properties"];
         Ok(Self {
@@ -200,6 +241,7 @@ impl Run {
             course: Course::read(properties),
             trigger: text(properties, "/trigger/name"),
             tracking: tracking(properties),
+            trigger_type: None,
         })
     }
 
@@ -209,6 +251,10 @@ impl Run {
             "trigger": self.trigger,
             "tracking_id": self.tracking,
         });
+        // Not known is not the same as none.
+        if let Some(kind) = &self.trigger_type {
+            document["trigger_type"] = json!(kind);
+        }
         self.course.write(&mut document);
         document
     }
@@ -447,7 +493,7 @@ impl Wanted {
     }
 
     /// Whether the service heeded the filter. What cannot be told passes.
-    fn admits(&self, course: &Course) -> bool {
+    pub(crate) fn admits(&self, course: &Course) -> bool {
         let status = |asked| course.status == asked || course.status == Status::Unknown;
         let start = course.start();
         self.status.is_none_or(status)
