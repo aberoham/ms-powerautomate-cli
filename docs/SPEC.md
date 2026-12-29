@@ -1573,7 +1573,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.8 The combined inventory**, whose gate Q12 passed (section 8). Built: `inventory.rs`. Translation between surfaces. R-15 across surfaces,
   R-37.
 
-**Release v0.1.0**, read-only. `0.1.0-rc.1` comes first; `docs/releasing.md` says how one is made.
+**Release v0.1.0**, read-only. A release candidate comes first; `docs/releasing.md` says how one is made.
 
 ### Phase W: the clean-up writes
 
