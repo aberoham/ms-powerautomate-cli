@@ -1,0 +1,200 @@
+//! Requests as data (`docs/SPEC.md` sections 4.3 and 4.4). A `Route` is one
+//! row: the service it belongs to, its path, and what is known about it. The
+//! service decides the host, and the host decides the token.
+//!
+//! Every route reads: this type holds no method, and the transport sends a
+//! `GET` for each (R-29). A route arrives with the command that needs it.
+
+use url::Url;
+
+use crate::cloud::Cloud;
+use crate::error::{PaflowError, Result};
+use crate::ids::encode;
+use crate::token::{Caller, Resource};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Service {
+    FlowService,
+    PowerPlatformApi,
+    Dataverse,
+}
+
+/// Which form of a call a route is. The administrative one answers by the
+/// caller's role, and only the service decides whether there is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Maker,
+    Admin,
+}
+
+/// How the next page of a list is asked for (section 4.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paging {
+    /// The route reads one thing.
+    Single,
+    /// `nextLink`, on the same origin and path.
+    NextLink,
+    /// `@odata.nextLink`, with the page size asked for in a header.
+    Dataverse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    Supported,
+    /// Microsoft says that others may not call it, and may change it.
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidence {
+    /// Seen on a live tenant, on this day.
+    Observed(&'static str),
+    Docs(&'static str),
+    Community(&'static str),
+    Assumption,
+}
+
+/// How a page size is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SizeParameter {
+    /// `$top` in the first address. Later links carry their own.
+    Top,
+    /// `Prefer: odata.maxpagesize` on every page. Never with `$top`, which
+    /// the service then ignores (Docs, R-30).
+    Prefer,
+}
+
+/// How many rows a page may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageSize {
+    pub parameter: SizeParameter,
+    pub usual: u32,
+    /// The largest value known to be accepted.
+    pub largest: u32,
+}
+
+/// One request the tool can send.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Route {
+    /// A short name for output and for the tests that list the routes.
+    pub name: &'static str,
+    pub service: Service,
+    /// Each `{name}` stands for one identifier.
+    pub path: &'static str,
+    /// Sent as `api-version`. Dataverse has its version in the path.
+    pub api_version: Option<&'static str>,
+    pub form: Form,
+    pub callers: &'static [Caller],
+    pub paging: Paging,
+    pub page_size: Option<PageSize>,
+    /// Whether 204 means an empty list here. Elsewhere it is an error.
+    pub no_content_is_empty: bool,
+    pub support: Support,
+    pub evidence: Evidence,
+}
+
+/// A route with its identifiers and query filled in.
+#[derive(Debug, Clone)]
+pub struct Request {
+    route: &'static Route,
+    resource: Resource,
+    url: Url,
+}
+
+impl Request {
+    /// `ids` replace the placeholders of the path in their order, and
+    /// `query` is added after the version. Both are plain text: this is the
+    /// one place that encodes them.
+    pub fn new(
+        cloud: &Cloud,
+        route: &'static Route,
+        resource: Resource,
+        ids: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Self> {
+        let belongs = matches!(
+            (route.service, &resource),
+            (Service::FlowService, Resource::FlowService)
+                | (Service::PowerPlatformApi, Resource::PowerPlatformApi)
+                | (Service::Dataverse, Resource::Dataverse(_))
+        );
+        if !belongs {
+            return Err(wrong(route, "was given another service's host"));
+        }
+        let mut path = String::new();
+        let mut rest = route.path;
+        let mut ids = ids.iter();
+        while let Some((before, after)) = rest.split_once('{') {
+            let Some((_, after)) = after.split_once('}') else {
+                return Err(wrong(route, "has a path that cannot be read"));
+            };
+            let id = ids
+                .next()
+                // An address drops these two, encoded or not.
+                .filter(|id| !matches!(**id, "" | "." | ".."))
+                .ok_or_else(|| wrong(route, "lacks an identifier"))?;
+            path.push_str(before);
+            path.push_str(&encode(id));
+            rest = after;
+        }
+        path.push_str(rest);
+        if ids.next().is_some() {
+            return Err(wrong(route, "was given too many identifiers"));
+        }
+        let pairs: Vec<String> = route
+            .api_version
+            .map(|version| ("api-version", version))
+            .into_iter()
+            .chain(query.iter().copied())
+            // The names are the tool's own, and services expect a bare `$`.
+            .map(|(name, value)| format!("{name}={}", encode(value)))
+            .collect();
+        let mark = if pairs.is_empty() { "" } else { "?" };
+        let text = format!("{}{path}{mark}{}", resource.base(cloud), pairs.join("&"));
+        let url = Url::parse(&text).map_err(|_| wrong(route, "made no valid address"))?;
+        Ok(Self {
+            route,
+            resource,
+            url,
+        })
+    }
+
+    /// The same request for pages of `size` rows, where that is asked for in
+    /// the address.
+    pub(crate) fn with_top(mut self, size: u32) -> Self {
+        let query = match self.url.query() {
+            Some(query) => format!("{query}&$top={size}"),
+            None => format!("$top={size}"),
+        };
+        self.url.set_query(Some(&query));
+        self
+    }
+
+    pub fn route(&self) -> &'static Route {
+        self.route
+    }
+
+    pub fn resource(&self) -> &Resource {
+        &self.resource
+    }
+
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+}
+
+/// A mistake in this program, not in what a person typed.
+fn wrong(route: &Route, what: &str) -> PaflowError {
+    PaflowError::message(format!("internal error: the route {} {what}", route.name))
+}
+
+impl Resource {
+    /// `https://<host>`. Every address starts with one of these.
+    pub fn base(&self, cloud: &Cloud) -> String {
+        match self {
+            Self::FlowService => cloud.flow_service.to_owned(),
+            Self::PowerPlatformApi => cloud.power_platform_api.to_owned(),
+            Self::Dataverse(host) => format!("https://{host}"),
+        }
+    }
+}

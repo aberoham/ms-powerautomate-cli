@@ -53,12 +53,16 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `config.rs`, `secrets.rs` | `config.json` and the credential store |
 | `cloud.rs`, `origin.rs` | the only source of hosts, and which one a URL is on |
 | `ids.rs`, `odata.rs` | what names an environment, a flow or a run, and values in a query |
-| `redact.rs`, `error.rs` | secrets in text, failures |
+| `redact.rs`, `error.rs` | secrets in text, failures and what a refusal means |
+| `routes.rs`, `http.rs`, `paging.rs` | every request as a row of data, the one place that sends, the next page of a list |
+| `token.rs` | what a token is for, and who supplies it |
 
 ## Tests
 
 - `tests/regressions.rs` has named tests for the rules of `docs/SPEC.md` section 9.2 that are built.
-  Do not drop one without editing that table.
+  `tests/transport.rs` has those of the transport, against mock servers, and `tests/routes.rs` reads
+  the source for requests, hosts and versions in the wrong place. Do not drop one without editing
+  that table.
 - `tests/scripts/create-paflow-app-test.sh` runs the registration script against a fake `az`. Outside the
   tenant made for tests, never run that script against the real one: even its dry run reads a tenant.
 - Tests never use the real credential store. `Env::in_memory()` has one of its own.
@@ -79,6 +83,7 @@ The toolchain is pinned in `rust-toolchain.toml`. Add user-visible changes to `C
 
 ## What comes next
 
-Phase 1, then the order of section 11 of `docs/SPEC.md`. When network code begins, the rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
+Phase 1, then the order of section 11 of `docs/SPEC.md`. The rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
 through one module that plans, asks, sends once and reads back; every request is a named route; the
-route decides the host and the host decides the token; errors are classified by code.
+route decides the host and the host decides the token; errors are classified by code. The transport is
+built; no command uses it yet.

@@ -1420,7 +1420,7 @@ not be dropped without editing this table.
 | R-33 | Solution membership comes from `solutioncomponents`, type 29, in chunks | `flowforger`; adbertram | 3.1 |
 | R-34 | A variable's value is masked unless asked for, and never traced | Docs | 3.2 |
 | R-35 | Output mode never changes control flow | m365#5583 | 1.2 |
-| R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.2 |
+| R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.4 for `--select` |
 | R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
 | R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
 | R-39 | Only `auth login` and `auth add-resource` start a sign-in, and they refuse under `--no-input` before any request | `spo`; this review | 1.3 |
@@ -1518,9 +1518,11 @@ could not answer stays a gate on that work: it is not built on a guess.
 
 - **1.1 Identifiers and origins.** Built. `ids.rs`, `odata.rs`, `cloud.rs`, the suffix match. R-07, R-09,
   R-18 for the types, R-19, R-20.
-- **1.2 Transport.** Routes as data, the manifest test, retries, `paging.rs`, the classifier, the
-  exit rule of the result envelope, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for
-  the wording, R-27, R-29, R-30, R-35, R-36.
+- **1.2 Transport.** Built. Routes as data, retries, `paging.rs`, the classifier, the exit rule of
+  the result envelope, what `--verbose` and a trace may hold. R-04, R-05, R-08, R-11 to R-14,
+  R-16, R-17, R-24 for the wording, R-27, R-29, R-30, R-35. No command sends a request yet, so the
+  table of routes, the manifest test and the flags `--verbose`, `--trace`, `--select`, `--timeout`
+  and `--ca-bundle` come with the first command that does, in step 1.4.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
   to R-03, R-39, R-40. The storage code copied in 0.1 has no caller yet. Settle these before it gets
   one: two processes that save `config.json` at once; a delete that macOS refuses without saying so;

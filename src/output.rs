@@ -86,6 +86,48 @@ impl Completeness {
         }
     }
 
+    /// Of what was read from `sources`, of which the ones named in `required`
+    /// had to be. The reasons follow from their status (section 3.3).
+    pub fn of(sources: BTreeMap<String, Source>, required: &[&str], limited: bool) -> Self {
+        let mut reasons = Vec::new();
+        let mut whole = true;
+        for name in required {
+            let reason = match sources.get(*name).map(|source| source.status) {
+                Some(SourceStatus::Read | SourceStatus::NotApplicable) => continue,
+                Some(SourceStatus::StoppedEarly) => Reason::StoppedEarly,
+                Some(SourceStatus::Failed) => Reason::SourceFailed,
+                // A required source that nobody asked is not there either.
+                Some(
+                    SourceStatus::NotConsented
+                    | SourceStatus::SignInNeeded
+                    | SourceStatus::NotRequested,
+                )
+                | None => Reason::SourceUnavailable,
+            };
+            whole = false;
+            if !reasons.contains(&reason) {
+                reasons.push(reason);
+            }
+        }
+        Self {
+            complete: whole && !limited,
+            limited,
+            reasons,
+            sources,
+            ..Self::local()
+        }
+    }
+
+    /// 4 when a reason remains, else 0. A command that read no page of any
+    /// required source fails instead, with exit 1. `--limit` is no reason.
+    pub fn exit_code(&self) -> i32 {
+        if self.reasons.is_empty() {
+            0
+        } else {
+            4
+        }
+    }
+
     /// Whether nothing at all has to be said about the scope.
     pub fn is_plainly_complete(&self) -> bool {
         self.complete
@@ -145,16 +187,26 @@ pub enum SourceStatus {
 }
 
 /// The failure document: `{"error": {"code", "status", "message"}}`, with
-/// the error's message as the caller made it safe to show.
+/// the error's message as the caller made it safe to show. A refusal from a
+/// service adds `route` and `request_ids`, and the service's own `service_code`.
 pub fn error_value(error: &PaflowError, message: &str) -> Value {
     let (code, status) = error.metadata();
-    json!({
-        "error": {
-            "code": code,
-            "status": status,
-            "message": message,
-        }
-    })
+    let mut fields = json!({
+        "code": code,
+        "status": status,
+        "message": message,
+    });
+    if let Some(refusal) = error.api() {
+        fields["route"] = json!(refusal.route.name);
+        fields["service_code"] = json!(refusal.code);
+        fields["request_ids"] = refusal
+            .request_ids
+            .iter()
+            .map(|(name, id)| (name.clone(), json!(id)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    json!({ "error": fields })
 }
 
 /// Unicode's Default_Ignorable_Code_Point ranges (DerivedCoreProperties.txt).

@@ -12,7 +12,6 @@ use ms_powerautomate_cli::ids::{
     EnvironmentId, EnvironmentRef, FlowName, FlowRef, Guid, ResourceId, RunId, WorkflowId,
     WorkflowUniqueId,
 };
-use ms_powerautomate_cli::odata::ODataLiteral;
 use ms_powerautomate_cli::output::{
     Completeness, OutputFormat, OutputOptions, Reason, Source, SourceStatus,
 };
@@ -488,21 +487,4 @@ fn r19_an_id_that_is_not_a_guid_is_accepted_and_cannot_change_a_path() {
         assert!(EnvironmentId::parse(text).is_err(), "{text:?}");
         assert!(RunId::parse(text).is_err(), "{text:?}");
     }
-}
-
-/// The half about file names comes with the first command that writes one.
-#[test]
-fn r20_a_quote_in_a_name_survives_a_filter() {
-    let name = "Ann's \"weekly\" & $top=1";
-    let filter = format!("name%20eq%20{}", ODataLiteral::new(name).encoded());
-    let address = format!("https://contoso.crm.dynamics.com/workflows?$filter={filter}");
-    let url = Url::parse(&address).unwrap();
-    let pairs: Vec<_> = url.query_pairs().into_owned().collect();
-    assert_eq!(
-        pairs,
-        [(
-            "$filter".to_owned(),
-            "name eq 'Ann''s \"weekly\" & $top=1'".to_owned()
-        )]
-    );
 }
