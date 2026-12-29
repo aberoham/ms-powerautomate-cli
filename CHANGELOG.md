@@ -9,6 +9,11 @@
 - `paflow flow delete` deletes one flow that is off. It first saves a copy of what is stored of the flow. To approve it you
   type the start of the flow's id; `--yes` counts only beside `--expect-digest`.
 
+- `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.
+- An empty `flow list` says that it proves nothing. `doctor --env` says when a service answered with no flow. `auth status` says how
+  to add Dataverse. The column `KIND` says `not stated` where the flow service was the only source.
+- The registration script ends with the command that signs in.
+
 ## 0.1.0-rc.2
 
 The first release. It only reads. `0.1.0-rc.1` was never published.

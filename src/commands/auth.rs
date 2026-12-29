@@ -182,16 +182,6 @@ fn tell(env: &mut Env, resource: &Resource, error: &PaflowError) -> Result<()> {
     Ok(())
 }
 
-/// The only two commands that ask a person anything (R-39).
-fn may_ask(options: &Options) -> Result<()> {
-    if options.no_input {
-        return Err(PaflowError::message(
-            "a sign-in needs a person, and --no-input was given; nothing was sent",
-        ));
-    }
-    Ok(())
-}
-
 fn purpose(resource: &Resource) -> String {
     match resource {
         Resource::FlowService => "Power Automate".to_owned(),
@@ -207,7 +197,11 @@ fn about_the_service(error: &PaflowError) -> Option<State> {
 }
 
 async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outcome> {
-    may_ask(options)?;
+    if options.no_input {
+        return Err(PaflowError::message(
+            "a sign-in needs a person, and --no-input was given; nothing was sent",
+        ));
+    }
     let id = |text: &str, what: &str| {
         Guid::parse(text.trim())
             .ok_or_else(|| PaflowError::message(format!("the {what} must be an id, a GUID")))
@@ -319,7 +313,7 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     };
     for resource in rest {
         let name = ResourceName::of(resource);
-        let joined = join(env, &identity, &how, &credential, resource).await;
+        let joined = join(env, &identity, &how, &credential, resource, false).await;
         if let Ok(joined) = &joined {
             let now = env.clock.now();
             credential.accept(resource, &joined.answer, joined.redeemed.as_ref(), now);
@@ -366,6 +360,7 @@ async fn join(
     how: &Interaction,
     credential: &Credential,
     resource: &Resource,
+    no_input: bool,
 ) -> Result<Joined> {
     let scopes = crate::cloud::PUBLIC.scopes(resource, credential.access);
     let redeemed = credential.refresh_token().clone();
@@ -383,6 +378,13 @@ async fn join(
         Some(State::Declined | State::Challenged)
     ) {
         return Err(error);
+    }
+    // Only here is a person needed (R-39).
+    if no_input {
+        return Err(error.context(
+            "this needs a person to sign in, and --no-input was given. What could be done without \
+             one was tried",
+        ));
     }
     let SignedIn { answer, person, .. } = identity
         .sign_in(how, &scopes, &purpose(resource), &mut env.stderr)
@@ -549,7 +551,6 @@ async fn change(
 }
 
 async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result<Outcome> {
-    may_ask(options)?;
     args.one_organisation(options.env_is_flag)?;
     let mut credential = stored(env, options)?;
     let (resource, expected) = match args.named()? {
@@ -570,7 +571,15 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         env.clock.clone(),
     );
     let how = args.how.interaction(env);
-    let joined = join(env, &identity, &how, &credential, &resource).await?;
+    let joined = join(
+        env,
+        &identity,
+        &how,
+        &credential,
+        &resource,
+        options.no_input,
+    )
+    .await?;
     // Saved before anything else is asked: the old refresh token may no
     // longer be good.
     let now = env.clock.now();

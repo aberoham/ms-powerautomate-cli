@@ -20,7 +20,7 @@ use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::http::random;
 use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::inventory;
-use crate::output::{sanitize, Completeness, Source, SourceStatus};
+use crate::output::{sanitize, Completeness, OutputFormat, Source, SourceStatus};
 use crate::routes::{
     WriteRequest, CHANGE_WORKFLOW, DELETE_FLOW, DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
 };
@@ -377,6 +377,14 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
     }
 }
 
+/// Nothing for an ordinary flow. The flow service does not tell the kind.
+fn kind(row: &Flow) -> &str {
+    match row.modern_flow_type {
+        Some(_) => row.other_kind().unwrap_or_default(),
+        None => "not stated",
+    }
+}
+
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
     let all = args.source == Some(ListSource::All);
     let headers: &[&str] = match all {
@@ -408,7 +416,7 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         let mut cells = vec![
             row.name.clone().unwrap_or_default(),
             row.state.as_str().to_owned(),
-            row.other_kind().unwrap_or_default().to_owned(),
+            kind(row).to_owned(),
             row.triggers.clone().unwrap_or_default().join(", "),
             row.modified.clone().unwrap_or_default(),
         ];
@@ -417,6 +425,15 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         }
         cells.push(row.reference());
         table.push(cells);
+    }
+    // The other forms can have an outcome on stderr, alone on its line (R-36).
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.is_empty() && args.state.is_none() {
+        writeln!(
+            env.stderr,
+            "note: no flow was found. This is what your account may see from there, and does not \
+             prove that there are none"
+        )?;
     }
     let results: Vec<Value> = rows.iter().map(Flow::document).collect();
     let from = |(name, source): (&String, &Source)| {

@@ -122,7 +122,10 @@ impl State {
             Self::NotInTenant => "the tenant has no service principal for it",
             Self::Untried => "it was not chosen at sign-in",
             Self::Challenged => "Conditional Access wants a new sign-in",
-            Self::Deferred => "asked for when an environment is known",
+            Self::Deferred => {
+                "the first command that needs it asks for it, or do it now with 'paflow auth \
+                 add-resource dataverse --env <environment>'"
+            }
         }
     }
 }

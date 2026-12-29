@@ -765,6 +765,7 @@ async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
     // The heading claims nothing for a service that was not read.
     let shown = world.run(&ALL).await.captured.stdout.text();
     assert!(shown.contains("dataverse: not-consented"), "{shown}");
+    assert!(shown.contains("not stated"), "the kind: {shown}");
 
     // Without a link, nothing says that there is no row either.
     let world = World::with(&["power-platform-api", "flow-service"]).await;
@@ -976,5 +977,30 @@ async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
         let args = ["flow", "get", ENVIRONMENT, &typed, "--source", source];
         let told = run(&world, &args, 1).await.to_string();
         assert!(told.contains(why), "{told}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_list_says_that_it_proves_nothing() {
+    let world = world().await;
+    answer(&world.flow, &flows(), &[], 200, json!({"value": []})).await;
+    answer(&world.dataverse, ROWS, &[], 200, json!({"value": []})).await;
+    let shown = world.run(&["flow", "list", ENVIRONMENT]).await;
+    let told = shown.captured.stderr.text();
+    assert!(told.contains("does not prove"), "{told}");
+    // Not where stderr is read by a program, nor where the filter is why.
+    for more in [&["--json"][..], &["--plain"], &["--state", "off"]] {
+        let shown = world
+            .run(&[&["flow", "list", ENVIRONMENT], more].concat())
+            .await;
+        let told = shown.captured.stderr.text();
+        assert!(!told.contains("does not prove"), "{told}");
+    }
+    let checked = run(&world, &["doctor", "--env", ENVIRONMENT], 0).await;
+    let rows = checked["results"].as_array().unwrap();
+    let rows: Vec<&Value> = rows.iter().filter(|row| row["check"] == "flows").collect();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert!(row["evidence"].as_str().unwrap().contains("no flow in it"));
     }
 }
