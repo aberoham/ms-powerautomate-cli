@@ -21,7 +21,7 @@ use crate::routes::{Request, FLOW, FLOWS, PLATFORM_FLOWS, WORKFLOW, WORKFLOWS};
 use crate::token::Resource;
 
 /// Where flows are read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
     /// The flow service, which the portal uses.
     Service,
@@ -44,7 +44,7 @@ impl Surface {
     }
 
     /// What a list from here can hold for this caller.
-    fn covers(self) -> &'static str {
+    pub fn covers(self) -> &'static str {
         match self {
             Self::Service => "flows you own or that are shared with you",
             Self::Dataverse => {
@@ -57,7 +57,7 @@ impl Surface {
         }
     }
 
-    fn reachable(self, credential: &Credential) -> bool {
+    pub fn reachable(self, credential: &Credential) -> bool {
         matches!(
             credential.state(self.name()),
             SignIn::Have | SignIn::Deferred
@@ -119,7 +119,7 @@ impl Place {
         }
     }
 
-    fn environment(&self, surface: Surface) -> Result<&Environment> {
+    pub fn environment(&self, surface: Surface) -> Result<&Environment> {
         self.environment.as_ref().ok_or_else(|| {
             PaflowError::message(format!(
                 "org:<host> has Dataverse alone; {} needs an environment",
@@ -211,6 +211,44 @@ pub struct Flow {
     pub triggers: Option<Vec<String>>,
     /// Anything but 0 is no ordinary cloud flow (Docs).
     pub modern_flow_type: Option<String>,
+    /// What each service that was read says of the state, in its own word too.
+    pub states: Vec<(Surface, State, Option<String>)>,
+    /// Between the flow service and Dataverse, where both were asked.
+    pub join: Option<Join>,
+}
+
+/// What is known of the other record of a flow (section 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Join {
+    /// The flow service states the row, and the row was read.
+    Confirmed,
+    /// It states a row that Dataverse does not show this caller.
+    Unreadable,
+    /// The other service was not read, or not to its end.
+    NotRead,
+    /// The environment has no database.
+    NotApplicable,
+    /// There is a database, and the flow service states no row.
+    NoneStated,
+    /// A row that no record of the flow service names.
+    RowAlone,
+    /// The links contradict each other.
+    Unresolved,
+}
+
+impl Join {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::Unreadable => "unreadable",
+            Self::NotRead => "not-read",
+            Self::NotApplicable => "not-applicable",
+            Self::NoneStated => "none-stated",
+            Self::RowAlone => "row-alone",
+            Self::Unresolved => "unresolved",
+        }
+    }
 }
 
 fn text(value: &Value, pointer: &str) -> Option<String> {
@@ -239,7 +277,7 @@ fn triggers(record: &Value) -> Option<Vec<String>> {
 
 /// The columns of a row. `clientdata` can be megabytes and `credentials` is
 /// never asked for.
-const COLUMNS: &str =
+pub const COLUMNS: &str =
     "workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,\
                        ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value";
 
@@ -250,7 +288,7 @@ const CLOUD_FLOW: i64 = 5;
 const DEFINITION: i64 = 1;
 
 impl Flow {
-    fn read(surface: Surface, record: &Value) -> Result<Self> {
+    pub fn read(surface: Surface, record: &Value) -> Result<Self> {
         let at = |name: &str| match surface {
             Surface::Service => format!("/properties/{name}"),
             _ => format!("/{name}"),
@@ -268,6 +306,12 @@ impl Flow {
             resource: None,
             name: None,
             state: State::read(surface, raw_state.as_deref()),
+            states: vec![(
+                surface,
+                State::read(surface, raw_state.as_deref()),
+                raw_state.clone(),
+            )],
+            join: None,
             raw_state,
             reason: None,
             owner: None,
@@ -281,6 +325,16 @@ impl Flow {
         };
         let no_id = || PaflowError::message("the service sent a flow without a usable id");
         let row = |name: &str| guid(record, name).map(WorkflowId::new);
+        let link = at("workflowEntityId");
+        // Read as no link, it would hide that two records are one flow.
+        if surface == Surface::Service && row(&link).is_none() {
+            let stated = record.pointer(&link);
+            if stated.is_some_and(|link| !link.is_null() && link.as_str() != Some("")) {
+                return Err(PaflowError::message(
+                    "the flow service sent a flow whose link to Dataverse cannot be read",
+                ));
+            }
+        }
         Ok(match surface {
             Surface::Service => Self {
                 service: Some(
@@ -288,7 +342,7 @@ impl Flow {
                         .and_then(|name| FlowName::parse(&name).ok())
                         .ok_or_else(no_id)?,
                 ),
-                workflow: row(&at("workflowEntityId")),
+                workflow: row(&link),
                 unique: guid(record, &at("workflowUniqueId")),
                 name: text(record, &at("displayName")),
                 reason: text(record, &at("flowSuspensionReason")).filter(|why| why != "None"),
@@ -335,7 +389,12 @@ impl Flow {
             false => "workflow",
         };
         let workflow = self.workflow.as_ref().map(WorkflowId::as_str);
-        let id = workflow.or(self.service.as_ref().map(FlowName::as_str));
+        let name = self.service.as_ref().map(FlowName::as_str);
+        let id = match self.join {
+            // The link is what is in doubt.
+            Some(Join::Unresolved) => name.or(workflow),
+            _ => workflow.or(name),
+        };
         format!("{kind}:{}", id.unwrap_or_default())
     }
 
@@ -348,13 +407,20 @@ impl Flow {
 
     pub fn document(&self) -> Value {
         let seen: Vec<&str> = self.seen_on.iter().map(|on| on.name().as_str()).collect();
+        let state = |(on, state, raw): &(Surface, State, Option<String>)| {
+            let told = json!({ "state": state, "raw": raw });
+            (on.name().as_str().to_owned(), told)
+        };
+        let states: serde_json::Map<String, Value> = self.states.iter().map(state).collect();
         json!({
             "name": self.name,
             "reference": self.reference(),
             "state": self.state,
             "raw_state": self.raw_state,
             "suspension_reason": self.reason,
+            "states": states,
             "seen_on": seen,
+            "join": self.join,
             "ids": {
                 "service": self.service.as_ref().map(FlowName::as_str),
                 "workflow": self.workflow.as_ref().map(WorkflowId::as_str),
@@ -391,20 +457,15 @@ pub async fn list(
     // Only a list that is not looked through may stop early.
     let early = limit.filter(|_| state.is_none());
     let (mut rows, mut source, cut) = match surface {
-        Surface::Service => from_service(transport, place).await?,
+        Surface::Service => {
+            let (rows, mut source, cut) = from_service(transport, place).await?;
+            let rows = distinct(rows);
+            source.items = Some(rows.len() as u64);
+            (rows, source, cut)
+        }
         Surface::Dataverse => {
             let host = place.organisation(transport).await?.host;
-            let filter = format!("category eq {CLOUD_FLOW} and type eq {DEFINITION}");
-            let mut read = finished(
-                transport,
-                workflows(transport, host.clone(), &filter, early).await?,
-                surface,
-            )?;
-            if fell_short(&read, early) {
-                let listing = workflows(transport, host, &filter, None).await?;
-                read = finished(transport, listing, surface)?;
-            }
-            read
+            from_dataverse(transport, host, early).await?
         }
         Surface::Ppapi => {
             let environment = place.environment(surface)?;
@@ -448,7 +509,7 @@ pub async fn list(
 
 /// The address that starts a flow can hold a signature, and a maker can have
 /// pasted it into a name (section 7.5).
-fn hide(transport: &Transport, record: &Value) {
+pub fn hide(transport: &Transport, record: &Value) {
     let Some(address) = text(record, "/properties/flowTriggerUri") else {
         return;
     };
@@ -461,7 +522,7 @@ fn hide(transport: &Transport, record: &Value) {
     }
 }
 
-type Read = (Vec<Flow>, Source, bool);
+pub type Read = (Vec<Flow>, Source, bool);
 
 /// The flows of one list, without a second record of the same flow (R-15).
 fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Result<Read> {
@@ -469,8 +530,16 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
         .rows
         .iter()
         .for_each(|record| hide(transport, record));
-    let rows = listing.read(|record| Flow::read(surface, record))?;
-    Ok((distinct(rows), listing.source(""), listing.limited))
+    let rows = listing.read(|record| match surface {
+        // The filter asks for these alone. Whether it was heeded is seen here.
+        Surface::Dataverse => cloud_flow(record),
+        _ => Flow::read(surface, record),
+    })?;
+    let rows = match surface {
+        Surface::Service => rows,
+        _ => distinct(rows),
+    };
+    Ok((rows, listing.source(""), listing.limited))
 }
 
 /// Whether duplicates used up a part of the limit, which counts flows.
@@ -484,9 +553,27 @@ fn distinct(rows: Vec<Flow>) -> Vec<Flow> {
     rows.into_iter().filter(new).collect()
 }
 
+/// The rows of cloud flows, activations left out.
+pub async fn from_dataverse(
+    transport: &Transport,
+    host: OrgHost,
+    early: Option<usize>,
+) -> Result<Read> {
+    let surface = Surface::Dataverse;
+    let filter = format!("category eq {CLOUD_FLOW} and type eq {DEFINITION}");
+    let listing = workflows(transport, host.clone(), &filter, early).await?;
+    let read = finished(transport, listing, surface)?;
+    if !fell_short(&read, early) {
+        return Ok(read);
+    }
+    let listing = workflows(transport, host, &filter, None).await?;
+    finished(transport, listing, surface)
+}
+
 /// Two requests: the caller's own flows, and those shared with them. Whether
-/// one request gives both is not known (Q7b).
-async fn from_service(transport: &Transport, place: &Place) -> Result<Read> {
+/// one request gives both is not known (Q7b). Records that name one row in
+/// different ways are all kept.
+pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> {
     let surface = Surface::Service;
     let id = place.environment(surface)?.id.as_str();
     let mut read = Vec::new();
@@ -539,7 +626,13 @@ async fn from_service(transport: &Transport, place: &Place) -> Result<Read> {
         covers: None,
     };
     debug_assert!(whole || source.status == SourceStatus::StoppedEarly);
-    let rows = distinct(read.into_iter().flat_map(|part| part.0).collect());
+    let mut seen = HashSet::new();
+    let mut rows: Vec<Flow> = read.into_iter().flat_map(|part| part.0).collect();
+    let lower = |id: &str| id.to_ascii_lowercase();
+    rows.retain(|row| {
+        let name = row.service.as_ref().map(|name| lower(name.as_str()));
+        seen.insert((name, row.workflow.as_ref().map(|id| lower(id.as_str()))))
+    });
     let items = Some(rows.len() as u64);
     Ok((rows, Source { items, ..source }, false))
 }
@@ -558,7 +651,7 @@ pub async fn answers(transport: &Transport, place: &Place, surface: Surface) -> 
     transport.list(&request, None, Some(1)).await.map(drop)
 }
 
-async fn workflows(
+pub async fn workflows(
     transport: &Transport,
     host: OrgHost,
     filter: &str,
@@ -574,34 +667,63 @@ async fn workflows(
     transport.list(&request, None, limit).await
 }
 
-/// The service whose kind of id `reference` holds. Refuses a `source` that has
-/// another kind.
-pub fn native(reference: &FlowRef, source: Option<Surface>) -> Result<Option<Surface>> {
-    let native = match reference {
-        FlowRef::Service(_) | FlowRef::Portal { .. } => Surface::Service,
-        FlowRef::Workflow(_) | FlowRef::Unique(_) | FlowRef::Resource(_) => Surface::Dataverse,
-        FlowRef::Bare(_) | FlowRef::Name(_) => return Ok(source),
-    };
-    match source.filter(|source| *source != native) {
-        None => Ok(Some(native)),
-        Some(source) => Err(PaflowError::message(format!(
-            "that is an id of {}, and this version does not look it up in {}; leave out --source, \
-             or give the flow by a name or an id of that service",
-            native.name().as_str(),
-            source.name().as_str()
-        ))),
+/// The service whose kind of id `reference` holds. A name and a bare id are of
+/// none.
+pub fn native(reference: &FlowRef) -> Option<Surface> {
+    match reference {
+        FlowRef::Service(_) | FlowRef::Portal { .. } => Some(Surface::Service),
+        FlowRef::Workflow(_) | FlowRef::Unique(_) | FlowRef::Resource(_) => {
+            Some(Surface::Dataverse)
+        }
+        FlowRef::Bare(_) | FlowRef::Name(_) => None,
     }
 }
 
-/// The one flow that `reference` stands for. No id is tried as another kind of
-/// id (R-18).
+/// The one flow that `reference` stands for, as `source` shows it. No id is
+/// tried as another kind of id: from one service to the other goes only the link
+/// that the flow service states (R-18).
 pub async fn find(
     session: &Session,
     place: &Place,
     reference: &FlowRef,
     source: Option<Surface>,
 ) -> Result<Flow> {
-    native(reference, source)?;
+    let crosses = |source: &Surface| native(reference).is_some_and(|native| native != *source);
+    let Some(source) = source.filter(crosses) else {
+        return find_there(session, place, reference, source).await;
+    };
+    let transport = &session.transport;
+    if place.environment(source)?.database == Database::None {
+        return Err(PaflowError::NoDataverse);
+    }
+    let found = find_there(session, place, reference, None).await?;
+    let row = found.workflow.as_ref().ok_or_else(|| {
+        PaflowError::message("no Dataverse row is stated for this flow, so it cannot be read there")
+    })?;
+    match source {
+        Surface::Service => {
+            let on_service = on_service(transport, place, row.as_str()).await?;
+            match on_service.workflow.as_ref() == Some(row) {
+                // Only the row says that a flow is of another kind.
+                true => Ok(Flow {
+                    modern_flow_type: found.other_kind().map(str::to_owned),
+                    ..on_service
+                }),
+                false => Err(PaflowError::message(
+                    "the flow service does not say that its flow is that row in Dataverse",
+                )),
+            }
+        }
+        _ => on_dataverse(transport, place, row.as_str()).await,
+    }
+}
+
+async fn find_there(
+    session: &Session,
+    place: &Place,
+    reference: &FlowRef,
+    source: Option<Surface>,
+) -> Result<Flow> {
     let transport = &session.transport;
     match reference {
         FlowRef::Service(name) => on_service(transport, place, name.as_str()).await,
@@ -693,7 +815,7 @@ async fn one_row(
 }
 
 /// A row that is one, and not a classic workflow or a business rule.
-fn cloud_flow(record: &Value) -> Result<Flow> {
+pub fn cloud_flow(record: &Value) -> Result<Flow> {
     let is = |column: &str, value| record[column].as_i64() == Some(value);
     if !is("category", CLOUD_FLOW) || !is("type", DEFINITION) {
         return Err(PaflowError::message(
@@ -781,26 +903,7 @@ async fn by_id(
     }
     let row = found.pop();
     match (found.pop(), row) {
-        (Some(service), Some(row)) if service.workflow == row.workflow => Ok(Flow {
-            seen_on: vec![Surface::Service, Surface::Dataverse],
-            resource: row.resource,
-            unique: row.unique.or(service.unique),
-            // Neither is believed over the other.
-            state: match service.state == row.state {
-                true => service.state,
-                false => State::Unknown,
-            },
-            raw_state: match service.state == row.state {
-                true => service.raw_state,
-                false => Some(format!(
-                    "{} on the flow service, {} in Dataverse",
-                    service.state.as_str(),
-                    row.state.as_str()
-                )),
-            },
-            modern_flow_type: row.modern_flow_type,
-            ..service
-        }),
+        (Some(service), Some(row)) if service.workflow == row.workflow => Ok(joined(service, row)),
         (Some(service), Some(row)) => Err(PaflowError::message(format!(
             "that id is of two flows, and the flow service does not say that they are one: {} and \
              {}",
@@ -815,5 +918,32 @@ async fn by_id(
             })
         }
         (_, None) => Err(PaflowError::FlowNotFound),
+    }
+}
+
+/// One flow of the two records that the flow service says are one.
+pub fn joined(service: Flow, row: Flow) -> Flow {
+    let agreed = service.state == row.state;
+    Flow {
+        seen_on: vec![Surface::Service, Surface::Dataverse],
+        join: Some(Join::Confirmed),
+        states: [&service.states[..], &row.states].concat(),
+        resource: row.resource,
+        unique: row.unique.or(service.unique),
+        // Neither is believed over the other.
+        state: match agreed {
+            true => service.state,
+            false => State::Unknown,
+        },
+        raw_state: match agreed {
+            true => service.raw_state,
+            false => Some(format!(
+                "{} on the flow service, {} in Dataverse",
+                service.state.as_str(),
+                row.state.as_str()
+            )),
+        },
+        modern_flow_type: row.modern_flow_type,
+        ..service
     }
 }

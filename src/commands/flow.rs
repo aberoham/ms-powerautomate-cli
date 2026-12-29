@@ -1,5 +1,8 @@
 //! `paflow flow …`.
 
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 
@@ -8,17 +11,26 @@ use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
 use crate::commands::{default_environment, finish, finish_table, Options, Session, Table, Target};
 use crate::credential::ResourceName;
+use crate::definition::{self, Change, Saved};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::flow::{self, Flow, Flows, Place, State, Surface};
+use crate::files::{Existing, NewFile};
+use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef};
+use crate::inventory;
+use crate::output::{sanitize, Completeness, Source, SourceStatus};
+use crate::routes::MAX_DEFINITION_BYTES;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
-    #[command(about = "List the flows of an environment, as one service shows them")]
+    #[command(about = "List the flows of an environment, as one service or two show them")]
     List(ListArgs),
     #[command(about = "Show one flow: its state, its ids, its owner and what starts it")]
-    Get(GetArgs),
+    Get(OneFlow),
+    #[command(about = "Save the definition of a flow to a file")]
+    Definition(DefinitionArgs),
+    #[command(about = "Compare a saved definition with the flow as it is now")]
+    Diff(DiffArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -31,9 +43,10 @@ pub struct ListArgs {
     #[arg(
         long,
         value_enum,
-        help = "Who is asked; by default the first of these that the sign-in has"
+        help = "Who is asked; by default the first of the three that the sign-in has. all is the \
+                flow service and Dataverse, joined"
     )]
-    source: Option<Surface>,
+    source: Option<ListSource>,
     #[arg(
         long,
         value_enum,
@@ -46,7 +59,7 @@ pub struct ListArgs {
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct GetArgs {
+pub struct OneFlow {
     #[arg(
         num_args = 1..=2,
         required = true,
@@ -57,6 +70,67 @@ pub struct GetArgs {
     target: Vec<String>,
     #[arg(long, value_enum, help = "Who is asked")]
     source: Option<OneSource>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DefinitionArgs {
+    #[command(flatten)]
+    flow: OneFlow,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Where to save it. What a maker typed into an action is in it, secrets too"
+    )]
+    out: PathBuf,
+    #[arg(long, help = "Replace the file if it exists")]
+    force: bool,
+    #[arg(
+        long,
+        help = "Save the service's answer byte for byte. 'flow diff' does not read that"
+    )]
+    raw: bool,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DiffArgs {
+    #[arg(
+        num_args = 2..=3,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW", "FILE"],
+        help = "The environment, which can be left out, the flow as in 'flow get', and the file \
+                that 'flow definition' saved"
+    )]
+    target: Vec<String>,
+    #[arg(
+        long,
+        help = "Show what each value was and is, and not only where they differ"
+    )]
+    show_values: bool,
+}
+
+/// The services that list flows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ListSource {
+    /// The flow service, which the portal uses.
+    Service,
+    /// The rows in Dataverse.
+    Dataverse,
+    /// The Power Platform API.
+    Ppapi,
+    /// The flow service and Dataverse, joined where the flow service states it.
+    All,
+}
+
+impl ListSource {
+    /// `None` for all.
+    fn one(self) -> Option<Surface> {
+        match self {
+            Self::Service => Some(Surface::Service),
+            Self::Dataverse => Some(Surface::Dataverse),
+            Self::Ppapi => Some(Surface::Ppapi),
+            Self::All => None,
+        }
+    }
 }
 
 /// The services that show one flow.
@@ -102,7 +176,62 @@ fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
     }))
 }
 
-impl GetArgs {
+/// What it takes to ask both the flow service and Dataverse.
+fn need_both(place: &EnvironmentRef) -> Result<Need> {
+    need(place, Some(Surface::Service))?;
+    Ok(Need::All(&[
+        ENVIRONMENTS,
+        &[ResourceName::FlowService],
+        &[ResourceName::Dataverse],
+    ]))
+}
+
+/// What it takes to find a flow whose kind of reference is known, on `source`.
+fn need_of_one(
+    place: &EnvironmentRef,
+    flow: &FlowRef,
+    source: Option<Surface>,
+) -> Result<Option<Need>> {
+    match (flow::native(flow), source) {
+        (None, None) => Ok(None),
+        (Some(native), Some(source)) if native != source => need_both(place).map(Some),
+        (native, source) => need(place, native.or(source)).map(Some),
+    }
+}
+
+/// The largest saved definition that is read. Indented, it is larger than the
+/// answer it came from.
+const MAX_SAVED_BYTES: u64 = 256 * 1024 * 1024;
+
+impl ListArgs {
+    fn need(&self, place: &EnvironmentRef) -> Result<Need> {
+        match self.source {
+            Some(ListSource::All) => need_both(place),
+            source => need(place, source.and_then(ListSource::one)),
+        }
+    }
+}
+
+impl DiffArgs {
+    /// The flow, and the file that it is compared with. The services are
+    /// known only once the file is read.
+    fn read(&self) -> Result<(OneFlow, &str)> {
+        let (file, target) = self
+            .target
+            .split_last()
+            .ok_or_else(|| PaflowError::message("name a flow and a file"))?;
+        let target = target.to_vec();
+        Ok((
+            OneFlow {
+                target,
+                source: None,
+            },
+            file,
+        ))
+    }
+}
+
+impl OneFlow {
     /// The place and the flow. An address of the portal names both, and is
     /// checked against an environment that was typed.
     fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef)> {
@@ -125,24 +254,54 @@ impl GetArgs {
     fn source(&self) -> Option<Surface> {
         self.source.map(Surface::from)
     }
+
+    /// `list_is_enough` where nothing is wanted that a list does not show.
+    fn need(&self, target: Target, source: Option<Surface>, list_is_enough: bool) -> Result<Need> {
+        let (place, flow) = self.read(target)?;
+        if let Some(need) = need_of_one(&place, &flow, source)? {
+            return Ok(need);
+        }
+        let by_list = list_is_enough && matches!(flow, FlowRef::Name(_));
+        match &place {
+            // The Power Platform API lists flows, by name too, and shows none
+            // alone.
+            EnvironmentRef::IdOrName(_) if !by_list => Ok(Need::All(&[
+                ENVIRONMENTS,
+                &[ResourceName::FlowService, ResourceName::Dataverse],
+            ])),
+            _ => need(&place, None),
+        }
+    }
+
+    /// The place and the reference, once it is known that they can be asked.
+    async fn open(
+        &self,
+        env: &mut Env,
+        options: &Options,
+        session: &Session,
+        source: Option<Surface>,
+    ) -> Result<(Place, FlowRef)> {
+        let default = default_environment(env, &session.credential)?;
+        let (target, reference) = self.read(options.target(default.as_deref()))?;
+        // What cannot be asked is refused before anything is sent.
+        need_of_one(&target, &reference, source)?;
+        Ok((Place::find(session, &target).await?, reference))
+    }
 }
 
 impl FlowCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         match self {
-            Self::List(args) => need(&target.place(args.environment.as_deref())?, args.source),
-            Self::Get(args) => {
-                let (place, flow) = args.read(target)?;
-                let native = flow::native(&flow, args.source())?;
-                match (native, &place, &flow) {
-                    // The Power Platform API lists flows, by name too, and
-                    // shows none alone.
-                    (None, EnvironmentRef::IdOrName(_), FlowRef::Bare(_)) => Ok(Need::All(&[
-                        ENVIRONMENTS,
-                        &[ResourceName::FlowService, ResourceName::Dataverse],
-                    ])),
-                    _ => need(&place, native),
-                }
+            Self::List(args) => args.need(&target.place(args.environment.as_deref())?),
+            Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => {
+                flow.need(target, flow.source(), matches!(self, Self::Get(_)))
+            }
+            Self::Diff(args) => {
+                let (flow, file) = args.read()?;
+                // The file names the service. One that is not there yet leaves
+                // both.
+                let source = saved_file(file).ok().map(|saved| saved.surface);
+                flow.need(target, source, false)
             }
         }
     }
@@ -152,54 +311,74 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
     match command {
         FlowCommand::List(args) => list(env, options, args).await,
         FlowCommand::Get(args) => get(env, options, args).await,
+        FlowCommand::Definition(args) => definition(env, options, args).await,
+        FlowCommand::Diff(args) => diff(env, options, args).await,
     }
 }
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
-    let mut table = Table::new(
-        options,
-        &["NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "FLOW"],
-    )?;
+    let all = args.source == Some(ListSource::All);
+    let headers: &[&str] = match all {
+        true => &[
+            "NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "JOIN", "FLOW",
+        ],
+        false => &["NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "FLOW"],
+    };
+    let mut table = Table::new(options, headers)?;
     let session = Session::open(env, options)?;
     let default = default_environment(env, &session.credential)?;
     let target = options
         .target(default.as_deref())
         .place(args.environment.as_deref())?;
     // What cannot be asked is refused before anything is sent.
-    need(&target, args.source)?;
+    args.need(&target)?;
     let place = Place::find(&session, &target).await?;
-    let surface = match args.source {
-        Some(surface) => surface,
-        None => Surface::choose(&session.credential, &place)?,
-    };
     let limit = args.limit.map(|limit| limit as usize);
-    let Flows { rows, outcome } = flow::list(&session, &place, surface, args.state, limit).await?;
+    let Flows { rows, outcome } = if all {
+        inventory::list(&session, &place, args.state, limit).await?
+    } else {
+        let surface = match args.source.and_then(ListSource::one) {
+            Some(surface) => surface,
+            None => Surface::choose(&session.credential, &place)?,
+        };
+        flow::list(&session, &place, surface, args.state, limit).await?
+    };
     for row in &rows {
-        table.push(vec![
+        let mut cells = vec![
             row.name.clone().unwrap_or_default(),
             row.state.as_str().to_owned(),
             row.other_kind().unwrap_or_default().to_owned(),
             row.triggers.clone().unwrap_or_default().join(", "),
             row.modified.clone().unwrap_or_default(),
-            row.reference(),
-        ]);
+        ];
+        if all {
+            cells.push(row.join.map_or("", Join::as_str).to_owned());
+        }
+        cells.push(row.reference());
+        table.push(cells);
     }
     let results: Vec<Value> = rows.iter().map(Flow::document).collect();
-    let name = surface.name().as_str();
-    let covers = outcome.sources[name].covers.clone().unwrap_or_default();
-    let title = format!("Flows in {}, from {name}: {covers}", place.title());
+    let from = |(name, source): (&String, &Source)| {
+        // What a service would show says nothing where it was not read.
+        match source.status {
+            SourceStatus::Read | SourceStatus::StoppedEarly => {
+                format!("{name}: {}", source.covers.clone().unwrap_or_default())
+            }
+            status => format!("{name}: {}", status.as_str()),
+        }
+    };
+    let from: Vec<String> = outcome.sources.iter().map(from).collect();
+    let first = match outcome.limited {
+        true => format!("The first {} flows", rows.len()),
+        false => "Flows".to_owned(),
+    };
+    let title = format!("{first} in {}, from {}", place.title(), from.join("; "));
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 
-async fn get(env: &mut Env, options: &Options, args: GetArgs) -> Result<Outcome> {
+async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    let default = default_environment(env, &session.credential)?;
-    let (target, reference) = args.read(options.target(default.as_deref()))?;
-    // What cannot be asked is refused before anything is sent.
-    if let Some(surface) = flow::native(&reference, args.source())? {
-        need(&target, Some(surface))?;
-    }
-    let place = Place::find(&session, &target).await?;
+    let (place, reference) = args.open(env, options, &session, args.source()).await?;
     let found = flow::find(&session, &place, &reference, args.source()).await?;
     let shown = |id: Option<&str>| id.map(str::to_owned);
     let seen: Vec<&str> = found.seen_on.iter().map(|on| on.name().as_str()).collect();
@@ -246,6 +425,7 @@ async fn get(env: &mut Env, options: &Options, args: GetArgs) -> Result<Outcome>
         ("managed", found.managed.map(|managed| managed.to_string())),
         ("modern flow type", found.modern_flow_type.clone()),
         ("seen on", Some(seen.join(", "))),
+        ("join", found.join.map(|join| join.as_str().to_owned())),
     ]
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), value?)))
@@ -256,6 +436,234 @@ async fn get(env: &mut Env, options: &Options, args: GetArgs) -> Result<Outcome>
         None => Value::Null,
     };
     finish(env, options, &document, &lines)
+}
+
+async fn definition(env: &mut Env, options: &Options, args: DefinitionArgs) -> Result<Outcome> {
+    let existing = match args.force {
+        true => Existing::Replace,
+        false => Existing::Keep,
+    };
+    let limit = match args.raw {
+        true => MAX_DEFINITION_BYTES as u64,
+        false => MAX_SAVED_BYTES,
+    };
+    // A file that cannot be written costs no request.
+    let mut file = NewFile::create(&args.out, existing, limit)?;
+    let session = Session::open(env, options)?;
+    let source = args.flow.source();
+    let (place, reference) = args.flow.open(env, options, &session, source).await?;
+    let found = definition::read(&session, &place, &reference, source).await?;
+    // `--raw` keeps also what cannot be made an envelope.
+    let content = match args.raw {
+        true => found.content().ok(),
+        false => Some(found.content()?),
+    };
+    match args.raw {
+        true => file.append(&found.raw)?,
+        false => {
+            let envelope = found.envelope(&env.clock.now().to_string())?;
+            let mut text = serde_json::to_vec_pretty(&envelope)?;
+            // The envelope is one level deeper than what was read.
+            definition::strict(&text).map_err(|error| {
+                error.context(
+                    "this version could not read the envelope again; --raw saves the answer",
+                )
+            })?;
+            text.push(b'\n');
+            file.append(&text)?;
+        }
+    }
+    // A warning that cannot be printed leaves no file.
+    let secrets = content
+        .as_ref()
+        .map(|content| definition::secrets(content, &env.redactor));
+    match secrets.as_deref() {
+        Some([]) => {}
+        Some(found) => {
+            writeln!(
+                env.stderr,
+                "warning: the definition holds what looks like a secret. This check does not find \
+                 every one."
+            )?;
+            for (path, kind) in found {
+                writeln!(env.stderr, "  {}: {kind}", sanitize(path))?;
+            }
+        }
+        None => writeln!(
+            env.stderr,
+            "warning: the answer could not be looked through for secrets"
+        )?,
+    }
+    let bytes = file.written();
+    let saved = file.place()?;
+    let kind_unknown = found.surface == Surface::Dataverse && found.flow.modern_flow_type.is_none();
+    if kind_unknown {
+        writeln!(
+            env.stderr,
+            "note: the row does not say which kind of flow it is"
+        )?;
+    }
+    let shown = saved.display().to_string();
+    let surface = found.surface.name().as_str();
+    let form = if args.raw { "raw" } else { definition::FORMAT };
+    let document = json!({
+        "file": shown,
+        "bytes": bytes,
+        "format": form,
+        "source": surface,
+        "reference": found.flow.reference(),
+        "name": found.flow.name,
+        "state": found.flow.state,
+        "possible_secrets": secrets.map(|all| {
+            let one = |(path, kind): &(String, &str)| json!({ "path": path, "kind": kind });
+            all.iter().map(one).collect::<Vec<Value>>()
+        }),
+    });
+    let lines = [
+        ("flow", found.flow.name.clone().unwrap_or_default()),
+        ("read from", surface.to_owned()),
+        ("form", form.to_owned()),
+        ("saved to", shown),
+        ("bytes", bytes.to_string()),
+    ];
+    finish(
+        env,
+        options,
+        &document,
+        &lines.map(|(name, value)| (name.to_owned(), value)),
+    )
+}
+
+fn saved_file(path: &str) -> Result<Saved> {
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut text = Vec::new();
+        let file = std::fs::File::open(Path::new(path))?;
+        file.take(MAX_SAVED_BYTES + 1).read_to_end(&mut text)?;
+        Ok(text)
+    };
+    let text = read().map_err(|error| PaflowError::Io(error).context(sanitize(path)))?;
+    if text.len() as u64 > MAX_SAVED_BYTES {
+        return Err(PaflowError::message(
+            "that file is too large to be a saved definition",
+        ));
+    }
+    Saved::parse(&text)
+}
+
+/// A value on one line, unless it looks like a secret. This goes to a terminal
+/// or a log, and a saved definition does not.
+fn shown_value(env: &Env, name: &str, value: Option<&Value>) -> Value {
+    let Some(value) = value else {
+        return Value::Null;
+    };
+    let named = json!({ name: value });
+    match definition::secrets(&named, &env.redactor).is_empty() {
+        true => value.clone(),
+        false => json!("(looks like a secret)"),
+    }
+}
+
+async fn diff(env: &mut Env, options: &Options, args: DiffArgs) -> Result<Outcome> {
+    let headers: &[&str] = match args.show_values {
+        true => &["PATH", "CHANGE", "SAVED", "NOW"],
+        false => &["PATH", "CHANGE"],
+    };
+    let mut table = Table::new(options, headers)?;
+    let (flow, file) = args.read()?;
+    let saved = saved_file(file)?;
+    let session = Session::open(env, options)?;
+    let surface = Some(saved.surface);
+    let (place, reference) = flow
+        .open(env, options, &session, surface)
+        .await
+        .map_err(|error| {
+            error.context(format!(
+                "the file is from {}",
+                saved.surface.name().as_str()
+            ))
+        })?;
+    let now = definition::read(&session, &place, &reference, surface).await?;
+    let compared = saved.compare(&now)?;
+    // From here on, what either of them holds is not printed anywhere.
+    definition::secrets(saved.content(), &env.redactor);
+    definition::secrets(&now.content()?, &env.redactor);
+    let mut rows = Vec::new();
+    for difference in &compared.content {
+        let name = last_name(&difference.path);
+        let mut row = json!({ "path": difference.path, "change": difference.kind() });
+        if args.show_values {
+            row["saved"] = shown_value(env, &name, difference.saved.as_ref());
+            row["now"] = shown_value(env, &name, difference.now.as_ref());
+        }
+        rows.push(row);
+    }
+    // The two that are not a part of the content come first.
+    let own = |name: &str, change: &Change, values: bool| {
+        let (saved, now) = change.as_ref()?;
+        let mut row = json!({ "path": name, "change": "changed" });
+        if values {
+            row["saved"] = shown_value(env, name, Some(saved));
+            row["now"] = shown_value(env, name, Some(now));
+        }
+        Some(row)
+    };
+    // A state is one of this tool's own words. A name is a maker's.
+    let state = own("state", &compared.state, true);
+    let name = own("name", &compared.name, args.show_values);
+    for row in state.iter().chain(&name).chain(&rows) {
+        let text = |key: &str| match &row[key] {
+            Value::Null => String::new(),
+            Value::String(text) => text.clone(),
+            value => value.to_string(),
+        };
+        let mut cells = vec![text("path"), text("change")];
+        if args.show_values {
+            cells.extend([text("saved"), text("now")]);
+        }
+        table.push(cells);
+    }
+    let same = state.is_none() && name.is_none() && rows.is_empty();
+    let document = json!({
+        "same": same,
+        "source": saved.surface.name().as_str(),
+        "state": state,
+        "name": name,
+        "content": rows,
+    });
+    let title = match same {
+        true => "No difference".to_owned(),
+        false => "What is different now".to_owned(),
+    };
+    finish_table(
+        env,
+        options,
+        &title,
+        &table,
+        &document,
+        &Completeness::local(),
+    )
+}
+
+/// The key that a path ends in, whatever list is below it.
+fn last_name(path: &str) -> String {
+    let mut path = path;
+    while let Some((rest, index)) = path.rsplit_once('[') {
+        if !index
+            .trim_end_matches(']')
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+        {
+            break;
+        }
+        path = rest;
+    }
+    match path
+        .strip_suffix("']")
+        .and_then(|path| path.rsplit_once("['"))
+    {
+        Some((_, name)) => name.to_owned(),
+        None => path.rsplit('.').next().unwrap_or_default().to_owned(),
+    }
 }
 
 /// Kept beside `need`, which has to ask for the same.

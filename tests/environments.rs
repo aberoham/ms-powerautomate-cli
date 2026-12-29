@@ -419,11 +419,17 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
     for (command, expected) in [
         ("flow list Dev", "have"),
         ("flow get Dev 'My flow'", "have"),
+        ("flow definition Dev 'My flow' --out x", "missing"),
         (
             "flow get Dev 00000000-0000-4000-8000-000000000001",
             "missing",
         ),
         ("flow list Dev --source service", "missing"),
+        ("flow list Dev --source all", "missing"),
+        (
+            "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service",
+            "missing",
+        ),
     ] {
         let run = platform.run(&["doctor", "--for", command, "--json"]).await;
         let status = document(&run, 0)["results"][0]["status"].clone();
@@ -440,7 +446,8 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
         "env get one --env two",
         "env default --env two",
         "auth add-resource dataverse --env one --dataverse-org contoso.crm.dynamics.com",
-        "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service",
+        "flow get org:contoso.crm.dynamics.com workflow:00000000-0000-4000-8000-000000000001 --source service",
+        "flow list org:contoso.crm.dynamics.com --source all",
         "flow list org:contoso.crm.dynamics.com --source ppapi",
         "auth add-resource dataverse",
         "env list --account sam@contoso.example",
@@ -574,4 +581,21 @@ async fn text_that_reorders_a_line_is_escaped_in_json() {
     assert!(!run.captured.stdout.text().contains('\u{202e}'));
     let name = &document(&run, 0)["results"][0]["name"];
     assert_eq!(name, "Dev\u{202e}oproD");
+}
+
+#[tokio::test]
+async fn doctor_wants_both_services_where_a_command_does() {
+    let row = "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service";
+    for (service, expected) in [
+        (&["power-platform-api", "flow-service"][..], "missing"),
+        (&["power-platform-api", "dataverse"], "missing"),
+        (&["power-platform-api", "flow-service", "dataverse"], "have"),
+    ] {
+        let world = World::with(service).await;
+        for command in ["flow list Dev --source all", row] {
+            let run = world.run(&["doctor", "--for", command, "--json"]).await;
+            let status = document(&run, 0)["results"][0]["status"].clone();
+            assert_eq!(status, expected, "{command} with {service:?}");
+        }
+    }
 }

@@ -2,8 +2,9 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phase 0, steps 1.1 to 1.5 are built:** the skeleton, the script for an app
-registration, the transport, signing in, environments, `doctor`, `flow list` and `flow get`.
+how to read it. **Phase 0, steps 1.1 to 1.7 are built:** the skeleton, the script for an app
+registration, the transport, signing in, environments, `doctor`, and the `flow`
+commands that read.
 
 ## Rules that hold now
 
@@ -59,6 +60,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `credential.rs` | what is stored about a sign-in, its lock, and the silent renewal of tokens |
 | `environment.rs` | environments, and which Dataverse organisation belongs to one |
 | `flow.rs` | flows on each service, and finding the one that a person means |
+| `definition.rs` | a definition as it is stored: reading, the envelope, comparing, looking for secrets |
 | `probe.rs` | the reads of `doctor --probe`, and how an answer becomes a shape |
 | `capability.rs` | what a command needs, as data, which `doctor` prints |
 | `commands/` | one file for each noun, tables, and what the commands share |
@@ -73,6 +75,9 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
   that table.
 - `tests/scripts/create-paflow-app-test.sh` runs the registration script against a fake `az`. Outside the
   tenant made for tests, never run that script against the real one: even its dry run reads a tenant.
+- `tests/recordings.rs` plays the files of `tests/recordings/` back, without a tenant. `tests/live/` records
+  and cleans them ([docs/live-tests.md](docs/live-tests.md)). Every new command gets a scenario there, and its fields in
+  `tests/live/tables.py`. What `run.py` writes to `target/live/` is the tenant's data: never commit or quote it.
 - Tests never use the real credential store. `Env::in_memory()` has one of its own.
 
 ## Before you finish
@@ -82,6 +87,7 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 cargo build --release
+python3 -m unittest discover -s tests/live       # after changing a script there
 shellcheck contrib/*.sh tests/scripts/*.sh       # after changing a script
 tests/scripts/create-paflow-app-test.sh          # the same
 actionlint && zizmor --offline .github/workflows # after changing a workflow

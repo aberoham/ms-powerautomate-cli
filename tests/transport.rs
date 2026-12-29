@@ -11,14 +11,13 @@ use async_trait::async_trait;
 use ms_powerautomate_cli::cloud::{OrgHost, PUBLIC};
 use ms_powerautomate_cli::env::{test_epoch, Clock, ManualClock};
 use ms_powerautomate_cli::error::{ErrorKind, PaflowError};
-use ms_powerautomate_cli::http::{
-    ExchangeLog, HttpClient, Settings, Transport, MAX_RESPONSE_BYTES,
-};
+use ms_powerautomate_cli::http::{ExchangeLog, HttpClient, Settings, Transport};
 use ms_powerautomate_cli::odata::ODataLiteral;
 use ms_powerautomate_cli::output::{error_value, Completeness, Reason, SourceStatus};
 use ms_powerautomate_cli::redact::Redactor;
 use ms_powerautomate_cli::routes::{
     Evidence, Form, PageSize, Paging, Request, Route, Service, SizeParameter, Support,
+    MAX_RESPONSE_BYTES,
 };
 use ms_powerautomate_cli::token::{AccessToken, Caller, Resource, SecretString, TokenProvider};
 use serde_json::{json, Value};
@@ -40,6 +39,7 @@ const FLOWS: Route = Route {
         largest: 50,
     }),
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Unsupported,
     evidence: Evidence::Assumption,
 };
@@ -56,6 +56,7 @@ static PLATFORM: Route = Route {
     service: Service::PowerPlatformApi,
     page_size: None,
     no_content_is_empty: true,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     ..FLOWS
 };

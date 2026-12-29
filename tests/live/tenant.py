@@ -1,0 +1,62 @@
+"""The real values of the tenant made for tests, from environment variables. Nothing here writes them anywhere.
+
+`docs/live-tests.md` says what each variable is. A complaint names the variable and never its value.
+"""
+
+import os
+import re
+import sys
+from dataclasses import dataclass
+
+GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+ORGANISATION = re.compile(r"[a-z0-9-]+\.crm\d*\.dynamics\.com")
+ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+PREFIX = "PAFLOW_LIVE_"
+
+
+@dataclass(frozen=True)
+class Tenant:
+    tenant_id: str
+    client_id: str
+    user_id: str
+    account: str
+    env_id: str
+    env_name: str
+    flow_id: str
+    flow_name: str
+    org_id: str
+    org_host: str
+    # Words that must never be left, such as the names of the organisation and of people.
+    private: tuple
+
+    def words(self):
+        """Every value that must not be in a recording. The name in the account can be an ordinary word, such as
+        `admin`, so `clean.py` looks at it on its own."""
+        domain = self.account.split("@")[1]
+        return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
+                self.env_id, self.env_name, self.flow_id, self.flow_name, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
+
+
+def read(variables=os.environ):
+    wrong = []
+
+    def one(name, form=None):
+        text = variables.get(PREFIX + name, "").strip()
+        if not text or form and not form.fullmatch(text):
+            wrong.append(PREFIX + name)
+        return text
+
+    found = Tenant(
+        tenant_id=one("TENANT_ID", GUID).lower(), client_id=one("CLIENT_ID", GUID).lower(),
+        user_id=one("USER_ID", GUID).lower(), account=one("ACCOUNT", ADDRESS),
+        env_id=one("ENV_ID", GUID).lower(),
+        # A short name could be a part of an ordinary word, and nobody could tell whether it is left.
+        env_name=one("ENV_NAME", re.compile(r".{6,}")),
+        flow_id=one("FLOW_ID", GUID).lower(), flow_name=one("FLOW_NAME", re.compile(r"paflow-.+")),
+        org_id=one("ORG_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),
+        private=tuple(word.strip() for word in one("PRIVATE").split(";") if word.strip()))
+    if not found.private or any(len(word) < 3 for word in found.private):
+        wrong.append(PREFIX + "PRIVATE")
+    if wrong:
+        sys.exit(f"not set, or not in the form that docs/live-tests.md gives: {', '.join(wrong)}")
+    return found

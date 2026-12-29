@@ -1,0 +1,195 @@
+{
+ "recorded": "2026-12-29",
+ "steps": [
+  {
+   "args": [
+    "env",
+    "list",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "nextLink": "https://api.powerplatform.com/environmentmanagement/environments?api-version=2022-03-01-preview&$skiptoken=made-up-token-1",
+      "value": [
+       {
+        "geo": "region-1",
+        "id": "Default-00000000-0000-4000-8000-000000000002",
+        "state": "Disabled",
+        "type": "Default"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "dataverseId": "00000000-0000-4000-8000-000000000021",
+        "displayName": "Contoso Dev",
+        "geo": "region-1",
+        "id": "00000000-0000-4000-8000-000000000031",
+        "state": "Enabled",
+        "type": "Developer",
+        "url": "https://contoso.crm.dynamics.com/"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments?api-version=2022-03-01-preview&$skiptoken=made-up-token-1"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 2,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "power-platform-api": {
+       "covers": "environments this account can open",
+       "items": 2,
+       "pages": 2,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "dataverse": "none",
+      "dataverse_host": null,
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "name": null,
+      "organisation_id": null,
+      "region": "region-1",
+      "state": null,
+      "type": "Default"
+     },
+     {
+      "dataverse": "present",
+      "dataverse_host": "contoso.crm.dynamics.com",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "name": "Contoso Dev",
+      "organisation_id": "00000000-0000-4000-8000-000000000021",
+      "region": "region-1",
+      "state": "Enabled",
+      "type": "Developer"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "env",
+    "get",
+    "{env}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "displayName": "Contoso Dev",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "state": "Enabled",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com/"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "dataverse": "present",
+     "dataverse_host": "contoso.crm.dynamics.com",
+     "id": "00000000-0000-4000-8000-000000000031",
+     "name": "Contoso Dev",
+     "organisation_id": "00000000-0000-4000-8000-000000000021",
+     "region": "region-1",
+     "state": "Enabled",
+     "type": "Developer"
+    }
+   }
+  },
+  {
+   "args": [
+    "env",
+    "get",
+    "{unknown}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004a"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "status": 404,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-0000000000ff?api-version=2022-03-01-preview"
+    }
+   ],
+   "exit": 1,
+   "stderr": "",
+   "stdout": {
+    "error": {
+     "code": "EnvironmentNotFound",
+     "message": "there is no such environment, or this account cannot open it",
+     "request_ids": {
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004a"
+     },
+     "route": "power-platform-api.environment",
+     "service_code": "",
+     "status": 404
+    }
+   }
+  }
+ ],
+ "synthetic": true
+}

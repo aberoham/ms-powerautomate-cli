@@ -1,0 +1,256 @@
+//! Plays back what the services answered (`docs/live-tests.md`).
+//!
+//! `tests/live/run.py` records `paflow` on a tenant made for tests, and `tests/live/clean.py` replaces every
+//! name and id. Here each command of each file in `tests/recordings` runs again, against mock servers that
+//! answer from the file. It has to send the same requests in the same order, print the same and end with the
+//! same exit code. A file whose name starts with `synthetic` was written by hand and proves nothing about a
+//! service. Adapted from `ms-spo-cli` (`tests/recordings.rs`).
+
+mod support;
+#[path = "support/world.rs"]
+mod world;
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use serde_json::Value;
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+use world::{sent, World, ENVIRONMENT, HOST, OTHER_HOST};
+
+/// What `tests/live/clean.py` puts in the place of the tenant's values.
+const PLACEHOLDERS: [(&str, &str); 5] = [
+    ("{env}", ENVIRONMENT),
+    ("{env_name}", "Contoso Dev"),
+    ("{flow}", "00000000-0000-4000-8000-000000000032"),
+    ("{flow_name}", "Contoso Flow"),
+    ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
+];
+/// The headers that a request must have as recorded, or not at all.
+const HEADERS: [&str; 5] = [
+    "accept",
+    "content-type",
+    "odata-maxversion",
+    "odata-version",
+    "prefer",
+];
+
+/// The other headers that a request can have. Their values differ from run to run, or `World` checks them.
+const OTHERS: [&str; 5] = [
+    "accept-encoding",
+    "authorization",
+    "host",
+    "user-agent",
+    "x-ms-client-request-id",
+];
+
+fn server<'a>(world: &'a World, host: &str) -> &'a MockServer {
+    match host {
+        "api.flow.microsoft.com" => &world.flow,
+        "api.powerplatform.com" => &world.platform,
+        HOST => &world.dataverse,
+        OTHER_HOST => &world.other,
+        _ => panic!("no mock server stands for {host}"),
+    }
+}
+
+/// The token that `World` holds for a host (R-03).
+fn token(host: &str) -> &'static str {
+    match host {
+        "api.flow.microsoft.com" => "Bearer canary-access-flow-service",
+        "api.powerplatform.com" => "Bearer canary-access-power-platform-api",
+        HOST => "Bearer canary-access-contoso",
+        _ => "Bearer canary-access-second",
+    }
+}
+
+/// `GET <host><path and query>`.
+fn name(exchange: &Value) -> String {
+    let part = |key: &str| exchange[key].as_str().unwrap();
+    format!("{} {}{}", part("method"), part("host"), part("target"))
+}
+
+/// Answers this request once, and then writes its name to `log`.
+async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Vec<String>>>) {
+    let status = u16::try_from(exchange["status"].as_u64().unwrap()).unwrap();
+    let kind = exchange["headers"]["content-type"].as_str();
+    let mut answer = ResponseTemplate::new(status);
+    if let Some(body) = exchange.get("response") {
+        answer = answer.set_body_raw(body.to_string(), kind.unwrap_or_default());
+    }
+    for (name, value) in exchange["headers"].as_object().unwrap() {
+        if name != "content-type" || exchange.get("response").is_none() {
+            answer = answer.insert_header(name.as_str(), value.as_str().unwrap());
+        }
+    }
+    let target = exchange["target"].as_str().unwrap().to_owned();
+    let headers = exchange["requestHeaders"].clone();
+    let token = token(exchange["host"].as_str().unwrap());
+    let (name, log) = (format!("{index}: {}", name(exchange)), Arc::clone(log));
+    Mock::given(method(exchange["method"].as_str().unwrap()))
+        .and(move |request: &Request| {
+            let query = request.url.query().map(|query| format!("?{query}"));
+            let asked = format!("{}{}", request.url.path(), query.unwrap_or_default());
+            let same = |name: &str| {
+                let found = request.headers.get_all(name).iter();
+                found.eq(headers[name].as_str())
+            };
+            let own = request.headers.get_all("authorization").iter().eq([token]);
+            asked == target
+                && own
+                && request.body.is_empty()
+                && HEADERS.iter().all(|name| same(name))
+                && request
+                    .headers
+                    .keys()
+                    .all(|name| [&HEADERS[..], &OTHERS].concat().contains(&name.as_str()))
+        })
+        .respond_with(move |_: &Request| {
+            log.lock().unwrap().push(name.clone());
+            answer.clone()
+        })
+        .up_to_n_times(1)
+        .mount(server(world, exchange["host"].as_str().unwrap()))
+        .await;
+}
+
+/// Runs one step. Gives the exit code, standard output and standard error, or what was wrong with
+/// the requests.
+async fn play(step: &Value) -> Result<(i32, Value, String), String> {
+    let world = World::new().await;
+    let log = Arc::default();
+    let exchanges = step["exchanges"].as_array().unwrap();
+    for (index, exchange) in exchanges.iter().enumerate() {
+        mount(&world, index, exchange, &log).await;
+    }
+    let args: Vec<String> = step["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| {
+            let arg = arg.as_str().unwrap().to_owned();
+            let fill = |arg: String, (name, value): &(&str, &str)| arg.replace(name, value);
+            PLACEHOLDERS.iter().fold(arg, fill)
+        })
+        .collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let run = world.run(&args).await;
+    let servers = [
+        &world.flow,
+        &world.platform,
+        &world.dataverse,
+        &world.other,
+        &world.identity,
+    ];
+    let mut received = 0;
+    for server in servers {
+        received += sent(server).await.len();
+    }
+    let took_place = log.lock().unwrap().clone();
+    if received != took_place.len() {
+        // The caller says so. Otherwise the servers of `World` panic first.
+        for server in servers {
+            server.reset().await;
+        }
+        return Err("a request that is not in the recording".to_owned());
+    }
+    let recorded: Vec<String> = exchanges
+        .iter()
+        .enumerate()
+        .map(|(index, exchange)| format!("{index}: {}", name(exchange)))
+        .collect();
+    if took_place != recorded {
+        return Err(format!("sent {took_place:#?}, recorded {recorded:#?}"));
+    }
+    let printed = run.captured.stdout.text();
+    let printed = match printed.trim() {
+        "" => Value::Null,
+        text => serde_json::from_str(text).map_err(|error| error.to_string())?,
+    };
+    let told = run.captured.stderr.text().trim().to_owned();
+    Ok((run.outcome.exit_code, printed, told))
+}
+
+/// With `PAFLOW_UPDATE_RECORDINGS=output` a recording takes on what `paflow` prints now. What a service
+/// answered never changes that way, and neither do the requests. Read the difference before you commit it.
+#[tokio::test]
+async fn every_recording_plays_back() {
+    let update = match std::env::var("PAFLOW_UPDATE_RECORDINGS").as_deref() {
+        Err(_) => false,
+        Ok("output") => true,
+        Ok(_) => panic!("PAFLOW_UPDATE_RECORDINGS can only be output"),
+    };
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recordings");
+    let mut paths: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|end| end == "json"))
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty());
+    for path in paths {
+        let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let mut recording: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            recording["synthetic"],
+            file.starts_with("synthetic"),
+            "{file}"
+        );
+        assert!(!recording["steps"].as_array().unwrap().is_empty(), "{file}");
+        for (number, step) in recording["steps"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .enumerate()
+        {
+            let shown = format!("{file}, step {}: paflow {}", number + 1, step["args"]);
+            let (exit, printed, told) = play(step)
+                .await
+                .unwrap_or_else(|why| panic!("{shown}: {why}"));
+            // An exit code is a promise to scripts, so that is changed by hand.
+            assert_eq!(exit, step["exit"], "{shown}\n{printed:#}{told}");
+            if update {
+                step["stdout"] = printed;
+                step["stderr"] = told.into();
+                continue;
+            }
+            assert!(
+                printed == step["stdout"],
+                "{shown}\nprinted now: {printed:#}\nrecorded: {:#}",
+                step["stdout"]
+            );
+            assert_eq!(told, step["stderr"], "{shown}");
+        }
+        if update {
+            let mut text = Vec::new();
+            let indent = serde_json::ser::PrettyFormatter::with_indent(b" ");
+            let mut out = serde_json::Serializer::with_formatter(&mut text, indent);
+            serde::Serialize::serialize(&recording, &mut out).unwrap();
+            text.push(b'\n');
+            std::fs::write(path, text).unwrap();
+        }
+    }
+}
+
+/// The player itself: a request that a recording lacks, or has and is not sent, fails.
+#[tokio::test]
+async fn another_request_than_the_recorded_ones_is_refused() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recordings");
+    let text = std::fs::read(folder.join("synthetic_env_list.json")).unwrap();
+    let recording: Value = serde_json::from_slice(&text).unwrap();
+    let step = &recording["steps"][0];
+    assert!(play(step).await.is_ok());
+
+    let mut fewer = step.clone();
+    fewer["exchanges"].as_array_mut().unwrap().pop();
+    assert!(play(&fewer).await.unwrap_err().contains("not in the rec"));
+
+    let mut more = step.clone();
+    let again = step["exchanges"][0].clone();
+    more["exchanges"].as_array_mut().unwrap().push(again);
+    assert!(play(&more).await.unwrap_err().contains("recorded"));
+
+    let mut other = step.clone();
+    other["exchanges"][0]["requestHeaders"]["prefer"] = "respond-async".into();
+    assert!(play(&other).await.is_err());
+}

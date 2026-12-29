@@ -208,10 +208,9 @@ JSON is one envelope:
     "lossy": false,
     "unresolved": 0,
     "reasons": [],
-    "flows_confirmed": 0,
     "sources": {
       "flow-service":       {"status": "read", "pages": 1, "items": 0, "covers": "flows you own or that are shared with you"},
-      "dataverse":          {"status": "not-applicable", "reason": "no-database"},
+      "dataverse":          {"status": "not-applicable", "reason": "the environment has no database"},
       "power-platform-api": {"status": "not-requested"}
     }
   }
@@ -311,8 +310,8 @@ came from. **No id is ever tried as another kind of id** (R-18).
 | The reference is native to | The command needs | What happens |
 |---|---|---|
 | the surface the command needs | | one read there |
-| the flow service | Dataverse | From step 1.8, and refused until then: read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
-| Dataverse | the flow service | From step 1.8, and refused until then: read the row, then ask the flow service with its `workflowid`, and require that the record states that same row (Q12, Observed 2026-12-29) |
+| the flow service | Dataverse | Read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
+| Dataverse | the flow service | Read the row, then ask the flow service with its `workflowid`, and require that the record states that same row (Q12, Observed 2026-12-29) |
 | either | either (`flow get`, `flow definition`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
 | either | each surface in turn (`flow owners`, `flow connections`) | The reference's own surface is read. The other is added only through the rows above, and is otherwise reported as not read |
 | either | the surface a saved envelope names (`flow diff`) | That surface, by the rows above. `flow diff` has no `--source` |
@@ -358,7 +357,7 @@ the phase in section 11.
 | `env list`, `env get <env>`, `env default [<env>]` | read, local | P, else F | 1 |
 | `flow list <env> [--source service\|dataverse\|ppapi\|all] [--state on\|off\|suspended]` | read | F, D, P | 1 |
 | `flow get <env> <flow> [--source service\|dataverse]` (state, ids, owner, trigger kind, why it is off) | read | F or D | 1 |
-| `flow definition <env> <flow> --out FILE [--raw] [--source service\|dataverse]` | read | F or D | 1 |
+| `flow definition <env> <flow> --out FILE [--force] [--raw] [--source service\|dataverse]` | read | F or D | 1 |
 | `flow diff <env> <flow> FILE [--show-values]` | read | F or D | 1 |
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
@@ -396,8 +395,7 @@ is built (section 11).
 
 **`flow list`.** The default source is the first this sign-in has of `service`, `dataverse`,
 `ppapi`. The header and `outcome.sources` say which kind of flow the chosen source cannot contain.
-`--source all` reads the flow service and Dataverse and joins them (section 8). It is built last
-in phase 1, and only if the live session shows that the join can be made (Q12). `--state` matches
+`--source all` reads the flow service and Dataverse and joins them (section 8). `--state` matches
 a flow whose state on **any** source it was read from is the one asked for. A flow whose state is
 missing or a new word stays in the list, as `unknown`.
 
@@ -442,7 +440,10 @@ missing is exported with a note that its kind is unknown.
 **`flow diff`** compares a saved envelope with the flow as it is now, read from the same surface
 as the envelope. It refuses an envelope from another tenant, environment, organisation or flow, or of a format
 it does not know. It compares `content` alone, reports a change of state separately, and prints
-what differs by JSON path, without values unless `--show-values` is given.
+what differs by JSON path, without values unless `--show-values` is given. A value that looks like a
+secret is not shown even then, nor anywhere else in what is printed: this goes to a terminal or a log. A
+change of name is a value too. Differences do not change the exit
+code; `same` in the JSON says whether there are any.
 
 #### Administration
 
@@ -601,8 +602,8 @@ definition to the service, and nothing read shows what the service does with it.
   `x-ms-correlation-id`, `traceparent`, whichever came back) are kept and printed with every
   error. Dataverse requests send `OData-Version: 4.0` and `OData-MaxVersion: 4.0`, and do not ask
   for every annotation.
-- **Limits.** 8 MiB per JSON body. A definition and an action's content may be larger and are
-  streamed to a file (pp#302: a definition cut at a fixed size). Every request has a timeout.
+- **Limits.** 8 MiB per JSON body. 64 MiB where the answer holds a definition (section 4.9;
+  pp#302: a definition cut at a fixed size). An action's content may be larger and is streamed to a file. Every request has a timeout.
 - **TLS and proxies.** One HTTP client. System trust store plus `--ca-bundle`. No flag disables
   verification.
 - **Check status, then content type, then parse** (R-13). A sign-in or proxy page with HTTP 200 is
@@ -711,7 +712,7 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "state", "content"}` |
+| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" and, from Dataverse, "organisation", "source": {"surface", "route"}, "ids", "name", "state", "content"}` |
 | **backup** | a write, before it replaces or removes | section 7 |
 
 - **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
@@ -723,11 +724,13 @@ A definition is the thing people will keep and compare. Three formats, never mix
   FlowAgent's issues describe a runtime shape (`host.connectionName`, `authentication`) and a
   design shape (`host.connectionReferenceName`) (Community, pp#287, #346), while Microsoft's own
   Dataverse sample carries `authentication` and `host.connectionName` (Docs). Which is stored
-  where is not settled (Q14). The tool records and never converts, and `flow diff` compares only
+  where, for a flow with connections, is not settled (Q14). The tool records and never converts, and `flow diff` compares only
   envelopes of one surface.
-- **`--raw` does not depend on the decoder.** The answer is streamed to a private temporary file
-  first. `--raw` keeps those bytes. The envelope is parsed from that file, with a limit of 64 MiB
-  in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
+- **`--raw` keeps the bytes of the answer,** also where the definition in it cannot be made an envelope. The
+  answer as a whole must still be JSON that the tool can read, because that is how it knows that it is
+  the right flow. The answer is read into
+  memory and not into a second file, which would be one more copy of what a maker typed. The limit is
+  64 MiB in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
   than the definition: `clientdata` arrives escaped inside a string.
 - **Duplicate keys, and a number that does not survive a round trip, are an error** for the
   envelope, not silently resolved. `--raw` still works.
@@ -1057,7 +1060,8 @@ and not afterwards. A `Need` is **evaluated for an invocation**: the source aske
 whether the environment has a database, and the resources this sign-in has. So `flow list` with
 no `--source` needs any one of three resources, `flow list --source all` needs two unless the
 environment has no database, and `flow list --source dataverse org:<host>` needs one. A Dataverse
-need names a table and a privilege, not a scope. `doctor --for` refuses what the command itself would
+need names a table and a privilege, not a scope. `doctor --for` sends nothing, so it does not know of a
+database and judges `--source all` as where there is one. `doctor --for` refuses what the command itself would
 refuse before it sent anything. `doctor`, `--help`, the 403 message and
 `docs/auth.md` are generated from it.
 
@@ -1341,19 +1345,20 @@ someone else.
 
   | The flow-service record | Dataverse | The row |
   |---|---|---|
-  | states a link, and that row was read | | one row, `seen_on` both, counted in `flows_confirmed` |
-  | states a link, and that row cannot be read | | one row; `dataverse: unreadable` |
-  | states no link | the environment has no database | one row; `dataverse: not-applicable` |
-  | states no link | a database exists | one row; `dataverse: none-stated`. An ordinary flow outside a solution |
-  | none | a row that no flow-service record names | one row, seen on Dataverse alone. An ordinary flow that this caller does not own |
-  | two records name one row, or a link names a row that is not a cloud flow | | every record involved stays apart, marked `identity: unresolved`. This alone raises the reason `unresolved` |
+  | states a link, and that row was read | | one row, `seen_on` both; `join: confirmed` |
+  | states a link, and that row cannot be read | | one row; `join: unreadable`. The rows that the list did not have are asked for by id, twenty in one request |
+  | states no link | the environment has no database | one row; `join: not-applicable` |
+  | states no link | a database exists | one row; `join: none-stated`. An ordinary flow outside a solution |
+  | states a link | the environment is said to have no database | one row; `join: unresolved` |
+  | none | a row that no flow-service record names | one row, `join: row-alone`. An ordinary flow that this caller does not own |
+  | any | the other service was not read, or not to its end | one row; `join: not-read` |
+  | two flows name one row, one flow name states two rows, or a link names a row that is not a cloud flow | | every record involved stays apart, marked `join: unresolved`. The service has several names for one flow, and those are no contradiction. This alone raises the reason `unresolved` |
 
   - Within one surface there are no duplicates (R-15).
-  - **`--source all` is released only when session A shows that every flow-service record with a
-    row states its link**, in the list or in one read per flow, whose cost is announced.
-    Otherwise a flow could appear twice, as a `none-stated` record and as its own unnamed row, and
-    the command is not shipped. Until then the single sources are the product.
-- **State.** `on`, `off`, `suspended`, `deleted`, per source, with the raw value and the reason
+  - **Why `--source all` is safe to give:** every flow-service record with a row stated its link, in the
+    list (Observed 2026-12-29, as an administrator). Otherwise a flow could appear twice, as a
+    `none-stated` record and as its own unnamed row.
+- **State.** `on`, `off`, `suspended`, `deleted`, per source in `states`, with the raw value and the reason
   text. The only suspension reason with a code is the data loss prevention one (Docs).
 - **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled`
   (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
@@ -1499,6 +1504,9 @@ is a decision for the maintainer (D5).
   - a planted secret in every place a body can reach: standard output, standard error, a trace, an
     error, JSON, malformed JSON and HTML;
   - a missing field, a null field, an unknown enum value.
+- **Recordings.** `tests/recordings.rs` plays back what the services answered on the tenant made for tests, and
+  compares the requests, the exit code and the output. An allow-list cleans each capture before it is
+  committed ([live-tests.md](live-tests.md)).
 - Property tests cover OData literals, id parsing, path encoding, the suffix match and `sanitize`.
 - Only synthetic data: `contoso.example` people, `contoso.crm.dynamics.com`, and
   `00000000-0000-4000-8000-…` ids. The public-data lint is copied from `spo` and given this
@@ -1556,14 +1564,13 @@ could not answer stays a gate on that work: it is not built on a guess.
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `--select`, `--env`. R-25,
   R-36 for `--select`, R-37. `doctor --probe` comes with the first probe, in 1.5.
 - **1.5 Plain flow reads and the probes for session A.** Built: `flow list --source service` (both
-  requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time. Translation between
-  surfaces arrives with 1.8. R-15 within a surface, R-18, R-23, R-24, R-25. The probes
+  requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time. R-15 within a surface, R-18, R-23, R-24, R-25. The probes
   `flow-list-variants`, `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`,
   `ppapi-flows` and `environment-record`.
-- **1.6 Live session A** (section 11.1).
-- **1.7 Definitions**, in the shape Q14 found. `flow definition`, `flow diff`. R-21, R-22, R-28,
+- **1.6 Live session A** (section 11.1). Held on 2026-12-29. Its answers are in `api-notes.md`.
+- **1.7 Definitions**, in the shape Q14 found. Built: `flow definition`, `flow diff`. R-21, R-22, R-28,
   R-38.
-- **1.8 The combined inventory**, whose gate Q12 passed (section 8). Translation between surfaces. R-15 across surfaces,
+- **1.8 The combined inventory**, whose gate Q12 passed (section 8). Built: `inventory.rs`. Translation between surfaces. R-15 across surfaces,
   R-37.
 
 **Release v0.1.0**, read-only.

@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Runs the scenarios with a real `paflow` against the tenant made for tests, and records what the services answer.
+
+    python3 tests/live/run.py [--paflow PATH] [--as NAME] [SCENARIO ...]
+
+`docs/live-tests.md` says what it needs. Each scenario becomes a folder below target/live/NAME: `steps.json`, and one
+file for each exchange. Those files hold the tenant's data. `clean.py` makes the public form.
+A scenario that writes runs only when it is named.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+import addon
+import scenarios
+import tenant
+from clean import LIVE, ROOT, UNKNOWN
+
+
+class Run:
+    """What a scenario uses: `paflow("env", "list")` runs a command and gives its parsed output."""
+
+    def __init__(self, program, raw, env, settings):
+        self.program, self.raw, self.env = program, raw, env
+        self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
+                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name}
+        self.steps, self.good = [], True
+
+    def filled(self, arg):
+        """A placeholder can stand after a word, as in `service:{flow}`."""
+        for name, value in self.fill.items():
+            arg = arg.replace(name, value)
+        return arg
+
+    def __call__(self, *args, expect=0):
+        number = len(self.steps) + 1
+        (self.raw / "step").write_text(f"{number:03}")
+        args = [*args, "--json"]
+        done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=400)
+        try:
+            shown = json.loads(done.stdout) if done.stdout.strip() else None
+        except ValueError:
+            shown = "not JSON"
+        count = len(list(self.raw.glob(f"{number:03}-*.json")))
+        self.steps.append({"args": args, "exit": done.returncode, "stdout": shown, "stderr": done.stderr.strip(),
+                           "exchanges": count})
+        good = done.returncode == expect and shown != "not JSON" and count > 0
+        self.good &= good
+        # The output holds the tenant's data, so it is not printed.
+        print(f"  {'ok ' if good else 'BAD'} exit {done.returncode}, {count} exchanges: paflow {' '.join(args)}")
+        return shown
+
+
+def signed_in(program, env, settings):
+    """Stops unless `paflow` is signed in as the settings say. This command sends nothing."""
+    done = subprocess.run([program, "auth", "status", "--json"], env=env, capture_output=True, text=True, timeout=120)
+    try:
+        found = json.loads(done.stdout)["results"]
+    except (ValueError, KeyError):
+        sys.exit("paflow auth status failed, so nothing was run. Is the account signed in?")
+    for name, expected in (("tenant_id", settings.tenant_id), ("client_id", settings.client_id),
+                           ("user_id", settings.user_id), ("account", settings.account)):
+        if str(found[name]).lower() != expected.lower():
+            sys.exit(f"the {name} of the sign-in is not the one in the variables, so nothing was run")
+    # Recordings are played back with all three.
+    for name in ("flow-service", "power-platform-api", "dataverse"):
+        if found["resources"].get(name, {}).get("state") != "have":
+            sys.exit(f"the sign-in does not have {name}, so nothing was run")
+
+
+def environment(port, certificate, settings):
+    """The variables for `paflow`: no setting of this shell but where its sign-in is, and every request by the proxy."""
+    kept = {"PAFLOW_CONFIG_DIR", "PAFLOW_TOKEN_STORE"}
+    env = {name: value for name, value in os.environ.items()
+           if (not name.startswith("PAFLOW_") or name in kept) and not name.lower().endswith("_proxy")}
+    return {**env, "HTTPS_PROXY": f"http://127.0.0.1:{port}", "NO_PROXY": "", "PAFLOW_CA_BUNDLE": str(certificate),
+            "PAFLOW_ACCOUNT": settings.account, "PAFLOW_NO_INPUT": "true"}
+
+
+def record(name, scenario, program, folder, settings):
+    raw = folder / name
+    shutil.rmtree(raw, ignore_errors=True)
+    raw.mkdir(parents=True)
+    (raw / "step").write_text("000")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    conf = LIVE / ".proxy"
+    certificate = conf / "mitmproxy-ca-cert.pem"
+    proxy = subprocess.Popen(
+        ["mitmdump", "-q", "--listen-host", "127.0.0.1", "--listen-port", str(port), "--set", f"confdir={conf}",
+         # Any other connection, so each one to the identity platform, stays closed to the proxy.
+         "--allow-hosts", f"^{addon.SERVICES}:443$", "-s", str(ROOT / "tests/live/addon.py")],
+        env={**os.environ, "PAFLOW_LIVE_RAW": str(raw), "PAFLOW_LIVE_MAY_WRITE": "yes" if scenario.writes else "no"})
+    try:
+        for _ in range(100):
+            if proxy.poll() is not None:
+                sys.exit("the proxy stopped, so nothing was run")
+            with socket.socket() as probe:
+                if certificate.exists() and (raw / "ready").exists() and probe.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.2)
+        else:
+            sys.exit("the proxy did not start, so nothing was run")
+        run = Run(program, raw, environment(port, certificate, settings), settings)
+        signed_in(program, run.env, settings)
+        print(f"{name} ({'WRITES' if scenario.writes else 'reads'})")
+        scenario(run)
+    finally:
+        proxy.terminate()
+        proxy.wait()
+    if (raw / "refused").exists():
+        print(f"  BAD the proxy refused {(raw / 'refused').read_text().strip()}")
+        # What was printed can hold what the proxy kept from the disk.
+        run.good, run.steps = False, []
+    (raw / "steps.json").write_text(json.dumps(
+        {"recorded": str(datetime.date.today()), "good": run.good, "steps": run.steps}, indent=1))
+    return run.good
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--paflow", default=str(ROOT / "target/release/paflow"), help="the program, instead of target/release/paflow")
+    parser.add_argument("--as", dest="run", default="recorded", metavar="NAME", help="where to: target/live/NAME")
+    parser.add_argument("scenarios", nargs="*")
+    options = parser.parse_args()
+    if unknown := set(options.scenarios) - set(scenarios.ALL):
+        sys.exit(f"no such scenario: {', '.join(sorted(unknown))}")
+    if not re.fullmatch(r"[a-z0-9]+", options.run):
+        sys.exit("the name of a run is small letters and digits")
+    program = shutil.which(options.paflow)
+    if not program or not shutil.which("mitmdump"):
+        sys.exit("needs mitmdump, and a paflow: cargo build --release")
+    settings = tenant.read()
+    # Only this person can read what is written from here on.
+    os.umask(0o077)
+    LIVE.mkdir(parents=True, exist_ok=True)
+    names = options.scenarios or [name for name, scenario in scenarios.ALL.items() if not scenario.writes]
+    failed = [name for name in names
+              if not record(name, scenarios.ALL[name], program, LIVE / options.run, settings)]
+    if failed:
+        sys.exit(f"not as expected: {', '.join(failed)}. What was printed is in steps.json, with the tenant's data")
+
+
+if __name__ == "__main__":
+    main()

@@ -12,6 +12,7 @@ suit Power Automate and maintained separately:
   `src/redact.rs`, and the terminal sanitiser in `src/output.rs`;
 - the checks on folders and links in `src/files.rs`, from its `src/config.rs`;
 - `tests/fixture_lint.rs`, `tests/cli.rs` and `tests/support/`;
+- `tests/recordings.rs` and the scripts in `tests/live/`;
 - `contrib/create-paflow-app.sh`, its tests in `tests/scripts/`, and
   `docs/admin-request.md` and `docs/auth.md`;
 - `build.rs`, `rust-toolchain.toml`, `deny.toml` and the workflows in

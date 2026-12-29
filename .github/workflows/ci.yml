@@ -55,6 +55,8 @@ jobs:
       - run: shellcheck contrib/*.sh tests/scripts/*.sh tests/scripts/fake-bin/sleep
       # The app registration script, run against a fake az.
       - run: tests/scripts/create-paflow-app-test.sh
+      # The cleaner of live recordings, on planted values.
+      - run: python3 -m unittest discover -s tests/live
 
   test:
     name: Test (${{ matrix.os }})

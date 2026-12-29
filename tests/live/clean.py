@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""Turns captures of `run.py` into the public form, tests/recordings/<scenario>.json.
+
+    python3 tests/live/clean.py [--from NAME] [--show] [SCENARIO ...]
+
+It works by an allow-list, `tables.py`. A value is written only when its place is in a table, and then in the way
+that the table says: as a made-up one, the same one everywhere in the recording, or as one of a few known words.
+Anything else stops the scenario, and nothing is written for it. The report says where, and not what.
+`--show` adds the names of unknown fields and unknown words. They can be the tenant's: keep that in your terminal.
+
+At the end the result is searched for every value of the tenant that is known, in several encodings.
+"""
+
+import argparse
+import base64
+import datetime
+import functools
+import html
+import json
+import re
+import sys
+import unicodedata
+import urllib.parse
+import uuid
+from pathlib import Path
+
+import tables
+import tenant
+
+ROOT = Path(__file__).resolve().parents[2]
+LIVE = ROOT / "target/live"
+RECORDINGS = ROOT / "tests/recordings"
+
+GUID = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}(?![0-9a-fA-F])")
+BARE_GUID = re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{32}(?![0-9a-zA-Z])")
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?")
+MADE_UP = "00000000-0000-4000-8000-0000000000"
+UNKNOWN = f"{MADE_UP}ff"
+NOBODY = "00000000-0000-0000-0000-000000000000"
+# The ends of made-up ids. Each has a letter, so that it has a small and a capital form.
+ENDS = [f"{number:02x}" for number in range(0x40, 0xff) if not f"{number:02x}".isdigit()]
+REGIONS = ["crm", *(f"crm{number}" for number in (4, 2, 3, 5, 6, 7, 8, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22))]
+# What `tests/support/world.rs` is set up with.
+ENVIRONMENT_NAME = "Contoso Dev"
+FLOW_NAME = "Contoso Flow"
+ACCOUNT = "alex@contoso.example"
+# Text that is made up, and is taken out before the search for what is left.
+STAND_INS = re.compile("|".join([
+    re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
+    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
+    r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+",
+    r"Made-up name \d+", r"A message of the service, number \d+\."]), re.I)
+
+
+class Unrecognised(Exception):
+    """`shown` can hold the tenant's data. The message does not."""
+
+    def __init__(self, at, what, shown=None):
+        super().__init__(f"{at}: {what}")
+        self.shown = shown
+
+
+@functools.cache
+def vocabulary():
+    """The words of the program's own source, which is public. Its messages are made of them."""
+    text = "\n".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "src").rglob("*.rs")))
+    return frozenset(re.findall(r"[A-Za-z]+", text))
+
+
+def service_of(host):
+    for service, fixed in tables.HOSTS.items():
+        if host == fixed:
+            return service
+    return "dataverse" if re.fullmatch(r"[a-z0-9-]+(\.api)?\.crm\d*\.dynamics\.com", host) else None
+
+
+def route_of(host, path):
+    """The route and the identifiers in the path, or None."""
+    segments = path.split("/")
+    for route in tables.ROUTES:
+        parts = route.path.split("/")
+        if route.service == service_of(host) and len(parts) == len(segments) and all(
+                id_in(part, segment) is not None or part == segment for part, segment in zip(parts, segments)):
+            return route
+    return None
+
+
+def id_in(part, segment):
+    """What stands in `segment` where `part` of a route has `{id}`, as in `workflows({id})`."""
+    before, mark, after = part.partition("{id}")
+    found = mark and re.fullmatch(f"{re.escape(before)}([^()]+){re.escape(after)}", segment)
+    return found[1] if found else None
+
+
+class Cleaner:
+    def __init__(self, settings):
+        self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
+                    settings.env_id: "31", settings.flow_id: "32"}
+        self.hosts = {settings.org_host: "crm"}
+        self.numbers = {}
+        # Each value that was replaced, folded, and what stands for it.
+        self.replaced = {}
+        self.problems = []
+        # The parts of sentences that are not replaced values, with their places.
+        self.sentences = []
+        for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME),
+                          (settings.account, ACCOUNT)):
+            self.note(real, new)
+
+    def note(self, real, new):
+        self.replaced[real.casefold()] = new
+        return new
+
+    def number(self, kind, text):
+        known = self.numbers.setdefault(kind, {})
+        return known.setdefault(text, len(known) + 1)
+
+    def stop(self, at, what, shown=None):
+        """Goes on, so that one run finds every place."""
+        self.problems.append(Unrecognised(at, what, shown))
+
+    # The walk.
+
+    def value(self, table, value, at):
+        if value is None:
+            return None
+        if isinstance(table, dict):
+            if not isinstance(value, dict):
+                return self.stop(at, "not an object")
+            return self.object(table, value, at)
+        if isinstance(table, list):
+            if not isinstance(value, list):
+                return self.stop(at, "not a list")
+            if value and not table:
+                return self.stop(at, "a list that was always empty")
+            return [self.value(table[0], item, f"{at}[{number}]") for number, item in enumerate(value)]
+        if isinstance(table, tables.Nested):
+            try:
+                inner = json.loads(value)
+            except (TypeError, ValueError):
+                return self.stop(at, "not JSON in a string")
+            return json.dumps(self.value(table.table, inner, f"{at}(JSON)"), ensure_ascii=False)
+        if isinstance(table, (set, frozenset)):
+            if not isinstance(value, str) or value not in table:
+                return self.stop(at, "a word that its table does not have", value)
+            return value
+        if table in ("flag", "number", "amount"):
+            if type(value) is not (bool if table == "flag" else int):
+                return self.stop(at, f"not a {table}")
+            return 1 if table == "amount" else value
+        if not isinstance(value, str):
+            return self.stop(at, "not text")
+        if value == "":
+            return ""
+        return getattr(self, "kind_" + table.replace(" ", "_"))(value, at)
+
+    def object(self, table, value, at):
+        made = {}
+        for number, (name, item) in enumerate(value.items(), 1):
+            if name in table and name != "*":
+                made[name] = self.value(table[name], item, f"{at}.{name}")
+            elif "*" in table:
+                key = self.kind_name(name, at)
+                if key in made:
+                    self.stop(at, "two names that differ only in small and capital letters")
+                made[key] = self.value(table["*"], item, f"{at}.{key}")
+            else:
+                self.stop(at, f"field {number} of {len(value)} is not in its table", name)
+        return made
+
+    # The kinds. Each gets text that is not empty.
+
+    def kind_id(self, text, at):
+        if text == "SYSTEM":
+            return text
+        start = "Default-" if text.startswith("Default-") else ""
+        found = text[len(start):]
+        bare = BARE_GUID.fullmatch(found)
+        if bare:
+            found = str(uuid.UUID(found))
+        if not GUID.fullmatch(found):
+            return self.stop(at, "not an id in a known form")
+        small = found.lower()
+        if small in (NOBODY, UNKNOWN):
+            return text
+        if small not in self.ids:
+            free = [end for end in ENDS if end not in self.ids.values()]
+            if not free:
+                return self.stop(at, "more ids than one recording can hold: split the scenario")
+            self.ids[small] = free[0]
+        new = MADE_UP + self.ids[small]
+        self.note(small, new)
+        self.note(f"Default-{small}", f"Default-{new}")
+        if bare:
+            new = new.replace("-", "")
+        return start + (new.upper() if found != small else new)
+
+    def kind_request_id(self, text, at):
+        """Any form. It is one whole value here, and an id in the output."""
+        if text.casefold() in self.replaced:
+            return self.replaced[text.casefold()]
+        new = self.kind_id(str(uuid.uuid5(uuid.NAMESPACE_OID, text)), at)
+        return new and self.note(text, new)
+
+    def kind_name(self, text, at):
+        if text.casefold() not in self.replaced:
+            self.note(text, f"Made-up name {self.number('name', text.casefold())}")
+        return self.replaced[text.casefold()]
+
+    def kind_message(self, text, at):
+        return self.note(text, f"A message of the service, number {self.number('message', text)}.")
+
+    def kind_address(self, text, at):
+        if text.casefold() in self.replaced:
+            return self.replaced[text.casefold()]
+        if not tenant.ADDRESS.fullmatch(text):
+            return self.stop(at, "not an address")
+        return self.note(text, f"person{self.number('address', text.casefold())}@contoso.example")
+
+    def kind_region(self, text, at):
+        return self.note(text, f"region-{self.number('region', text)}")
+
+    def kind_version(self, text, at):
+        if not re.fullmatch(r"[\d.]+", text):
+            return self.stop(at, "not a version")
+        return "9.2.0.0"
+
+    def kind_digits(self, text, at):
+        return text if re.fullmatch(r"\d{1,5}", text) else self.stop(at, "not a number")
+
+    def kind_time(self, text, at):
+        found = TIME.fullmatch(text)
+        if not found:
+            return self.stop(at, "not a time in a known form")
+        if re.fullmatch(r"0001-01-01T00:00:00(\.0+)?Z?", text):
+            # "Never", and the same in every tenant.
+            return text
+        number = self.number("time", text)
+        fraction = "." + "0" * (len(found[1]) - 1) if found[1] else ""
+        return self.note(text, f"2026-01-01T{number // 3600:02}:{number // 60 % 60:02}:{number % 60:02}{fraction}"
+                               f"{'Z' if found[2] == 'Z' else '+00:00' if found[2] else ''}")
+
+    def kind_media_type(self, text, at):
+        known = {"application/json", "charset=utf-8", "odata.metadata=minimal", "odata.metadata=none", "odata.streaming=true",
+                 "ieee754compatible=false", "text/html", "text/plain", "application/problem+json"}
+        parts = [part.strip().lower() for part in text.split(";")]
+        return "; ".join(parts) if set(parts) <= known else self.stop(at, "a media type that is not known")
+
+    def kind_challenge(self, text, at):
+        """Its addresses name the tenant. Only whether it asks for claims matters to `paflow`."""
+        if not text.lower().startswith("bearer"):
+            return self.stop(at, "a challenge of another kind")
+        claims = re.search(r"(?i)\bclaims=|insufficient_claims", text)
+        return 'Bearer error="insufficient_claims", claims="e30="' if claims else "Bearer"
+
+    def host(self, host, at):
+        """A host of a service as itself, and an organisation as Contoso."""
+        service = service_of(host)
+        if service is None:
+            return self.stop(at, "a host that is not known")
+        if service != "dataverse":
+            return host
+        plain = host.replace(".api.", ".")
+        if plain not in self.hosts:
+            free = [region for region in REGIONS if region not in self.hosts.values()]
+            if not free:
+                return self.stop(at, "more organisations than one recording can hold")
+            self.hosts[plain] = free[0]
+        region = self.hosts[plain]
+        self.note(plain, f"contoso.{region}.dynamics.com")
+        api = plain.replace(".", ".api.", 1)
+        self.note(api, f"contoso.api.{region}.dynamics.com")
+        return self.replaced[host]
+
+    def kind_organisation(self, text, at):
+        """`https://<host>`, with or without a slash, or the host alone."""
+        found = re.fullmatch(r"(https://)?([^/]+)(/?)", text)
+        if not found or service_of(found[2].lower()) != "dataverse":
+            return self.stop(at, "not the address of an organisation")
+        host = self.host(found[2].lower(), at)
+        return host and (found[1] or "") + host + found[3]
+
+    def kind_endpoint(self, text, at):
+        """The address of a regional service, which `paflow` does not use."""
+        if not re.fullmatch(r"https:/{2}[\w.-]+(:443)?/?", text):
+            return self.stop(at, "not the bare address of a service")
+        host = urllib.parse.urlsplit(text).hostname
+        new = f"service-{self.number('endpoint', host)}.contoso.example"
+        self.note(host, new)
+        return f"https://{new}{'/' if text.endswith('/') else ''}"
+
+    def kind_context(self, text, at):
+        found = re.fullmatch(r"https://([^/]+)(/api/data/v9\.\d/\$metadata#)(.+)", text)
+        if not found or found[3] not in tables.CONTEXTS:
+            return self.stop(at, "an annotation that is not known")
+        host = self.host(found[1].lower(), at)
+        return host and f"https://{host}{found[2]}{found[3]}"
+
+    def kind_resource(self, text, at):
+        """`/providers/<type>/<id>`, and `/flows/<id>` below it."""
+        found = re.fullmatch(r"/providers/Microsoft\.ProcessSimple/environments/([^/]+)(?:/flows/([^/]+))?", text)
+        if not found:
+            return self.stop(at, "a path that is not known")
+        new = [self.kind_id(one, at) for one in found.groups() if one]
+        if None in new:
+            return None
+        return "/providers/Microsoft.ProcessSimple/environments/" + "/flows/".join(new)
+
+    def kind_trigger(self, text, at):
+        """The address that starts a flow. It can hold a signature."""
+        host = f"service-{self.number('endpoint', text)}.contoso.example"
+        return self.note(text, f"https://{host}/start")
+
+    def kind_reference(self, text, at):
+        """`service:<id>`, as `paflow` prints it."""
+        kind, _, one = text.partition(":")
+        if kind not in ("service", "workflow"):
+            return self.stop(at, "a reference that is not known")
+        new = self.kind_id(one, at)
+        return new and f"{kind}:{new}"
+
+    def kind_etag(self, text, at):
+        if not re.fullmatch(r'W/"\d+"', text):
+            return self.stop(at, "an ETag in a form that is not known")
+        return f'W/"{self.number("etag", text)}"'
+
+    def kind_definition(self, text, at):
+        """The definition as text, in a list. `paflow` does not read it there."""
+        return "{}"
+
+    def kind_token(self, text, at):
+        """The whole of it: it can hold ids, cookies and names in any encoding."""
+        return self.note(text, f"made-up-token-{self.number('token', text)}")
+
+    def kind_link(self, text, at):
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError:
+            # Its own words hold the host.
+            return self.stop(at, "a link that cannot be read")
+        if parts.scheme != "https" or parts.fragment or parts.netloc != parts.hostname:
+            return self.stop(at, "a link in a form that is not known")
+        host = self.host(parts.hostname, at)
+        target = self.target(parts.hostname, parts.path + ("?" + parts.query if parts.query else ""), at)
+        return f"https://{host}{target}"
+
+    def target(self, host, text, at):
+        """The path and the query of an address. Both are written in one way, so that a link and the request that
+        follows it stay the same text."""
+        path, _, query = text.partition("?")
+        path = urllib.parse.unquote(path)
+        route = route_of(host, path)
+        if not route:
+            return self.stop(at, "a path that is not in ROUTES")
+        made = [part if "{id}" not in part else
+                part.replace("{id}", urllib.parse.quote(self.kind_id(id_in(part, segment), at) or "", safe=""))
+                for part, segment in zip(route.path.split("/"), path.split("/"))]
+        pairs = []
+        for number, pair in enumerate(query.split("&") if query else [], 1):
+            name, _, value = pair.partition("=")
+            name, value = urllib.parse.unquote(name), urllib.parse.unquote(value)
+            if name not in tables.QUERY:
+                self.stop(at, f"query parameter {number} is not in QUERY", name)
+                continue
+            new = self.value(tables.QUERY[name], value, f"{at}, {name}")
+            pairs.append(f"{name}={urllib.parse.quote(new or '', safe='')}")
+        return "/".join(made) + ("?" + "&".join(pairs) if pairs else "")
+
+    def kind_filter(self, text, at):
+        """One of the filters of `src/`, or rows asked for by their id."""
+        if text in tables.FILTERS:
+            return text
+        made = []
+        for part in text.split(" or "):
+            column, _, one = part.partition(" eq ")
+            if column != "workflowid":
+                return self.stop(at, "a filter that is not in FILTERS", text)
+            made.append(f"{column} eq {self.kind_id(one, at)}")
+        return " or ".join(made)
+
+    def kind_told(self, text, at):
+        """A sentence of `paflow`: values that are known by now, and words of its source. Nothing else."""
+        # Something as short as `US` or `002` would be found in ordinary words.
+        known = sorted((value for value in self.replaced if len(value) > 3), key=len, reverse=True)
+        pattern = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, known)) + r")(?!\w)", re.I)
+        parts = pattern.split(text)
+        for own in parts[::2]:
+            # A code that the service gave, such as `0x80040217`.
+            own = re.sub(r"(?<!\w)(?:" + "|".join(sorted(tables.CODES)) + r")(?!\w)", " ", own)
+            self.sentences.append((at, own))
+            # The only numbers that `paflow` says are a status, and `HTTP` stands before it.
+            plain = re.sub(r"\bHTTP [1-5]\d\d\b", " ", own)
+            if re.search(r"\d", plain):
+                return self.stop(at, "a number that is not a status")
+            if re.search(r"[^\w .,:;()'\"/<>=|_-]", plain):
+                return self.stop(at, "a character that no sentence of paflow has")
+            for word in re.findall(r"[^\W\d_]+", plain):
+                if word not in vocabulary():
+                    return self.stop(at, "a word that is neither known nor in the source of paflow", word)
+        return "".join(part if number % 2 == 0 else self.replaced[part.casefold()] for number, part in enumerate(parts))
+
+    def short_values(self):
+        """Stops where a sentence has a value too short to be replaced there. Known only at the end."""
+        short = [re.escape(value) for value in self.replaced if len(value) <= 3]
+        for at, own in self.sentences:
+            if short and re.search(r"(?<!\w)(?:" + "|".join(short) + r")(?!\w)", own, re.I):
+                self.stop(at, "a short value of the tenant")
+
+    # The parts of a recording.
+
+    def exchange(self, raw, at):
+        for name in raw["otherRequestHeaders"] + raw["otherHeaders"]:
+            if name not in tables.LEFT_OUT and not name.startswith(tables.LEFT_OUT_PREFIXES):
+                self.stop(at, "a header that is not in LEFT_OUT", name)
+        if raw["method"] != "GET" or raw["request"]:
+            self.stop(at, "a request that is not a plain GET")
+        made = {
+            "method": "GET",
+            "host": self.host(raw["host"], f"{at} host"),
+            "target": self.target(raw["host"], raw["target"], f"{at} address"),
+            "requestHeaders": self.object(tables.REQUEST_HEADERS, raw["requestHeaders"], f"{at} request headers"),
+            "status": raw["status"],
+            "headers": self.object(tables.RESPONSE_HEADERS, raw["headers"], f"{at} headers"),
+        }
+        answer = raw["response"]
+        if answer and "json" not in answer:
+            self.stop(at, "a body that is not JSON")
+        elif answer:
+            route = route_of(raw["host"], urllib.parse.unquote(raw["target"].partition("?")[0]))
+            table = tables.ERROR if raw["status"] >= 400 else route and route.answer
+            if table:
+                made["response"] = self.value(table, answer["json"], f"{at} answer")
+        return made
+
+    def output(self, args, shown, at):
+        if shown is None:
+            return None
+        if isinstance(shown, dict) and "error" in shown:
+            return self.value(tables.FAILURE, shown, at)
+        results = next((table for start, table in tables.OUTPUT.items() if tuple(args[:len(start)]) == start), None)
+        if results is None:
+            return self.stop(at, "the output of a command that is not in OUTPUT")
+        return self.value({"results": results, "count": "number", "outcome": tables.OUTCOME}, shown, at)
+
+
+# The search for what is left.
+
+def spellings(word):
+    """How a word looks, folded: as it is, in hex, and in base64 wherever it starts in a longer text."""
+    word = unicodedata.normalize("NFC", word)
+    raws = {form.encode(code) for form in (word, word.lower(), word.upper()) for code in ("utf-8", "utf-16-le")}
+    yield word.casefold()
+    if GUID.fullmatch(word):
+        bare = uuid.UUID(word)
+        yield bare.hex
+        raws |= {bare.bytes, bare.bytes_le} | {form.encode(code) for form in (bare.hex, bare.hex.upper())
+                                              for code in ("utf-8", "utf-16-le")}
+    for raw in raws:
+        # Two letters in hex are too short to tell from chance.
+        if len(raw) > 2:
+            yield raw.hex()
+        if len(raw) > 3:
+            yield base64.b64encode(raw).decode().casefold()
+        for before in range(3):
+            code = base64.b64encode(b"\0" * before + raw).decode()
+            # Leaves out the characters that depend on what is before and after.
+            inside = code[(0, 2, 3)[before]:(len(raw) + before) * 8 // 6]
+            if len(inside) >= 8:
+                yield inside.casefold()
+                yield inside.replace("+", "-").replace("/", "_").casefold()
+
+
+def readable(raw):
+    for code in ("utf-8", "utf-16-le"):
+        try:
+            text = raw.decode(code)
+        except ValueError:
+            continue
+        if text and all(character.isprintable() or character.isspace() for character in text):
+            yield text
+
+
+def layers(text, depth=0):
+    """The text, what is encoded in it, and what is encoded in that."""
+    text = unicodedata.normalize("NFC", text)
+    yield text
+    if depth == 6:
+        return
+    plain = {urllib.parse.unquote(text), html.unescape(text)}
+    if "\\" in text:
+        # However often JSON was put in JSON. A character can be two escapes.
+        plainer = re.sub(r"\\+u([0-9a-fA-F]{4})", lambda found: chr(int(found[1], 16)), text)
+        plainer = plainer.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+        plain.add(re.sub(r"\\+/", "/", plainer))
+    for other in plain - {text}:
+        yield from layers(other, depth + 1)
+    for word in set(re.findall(r"[A-Za-z0-9+/_-]{8,}", text)):
+        for part in {word, *word.split("/")}:
+            raws = []
+            if re.fullmatch(r"(?:[0-9a-fA-F]{2}){6,}", part):
+                raws.append(bytes.fromhex(part))
+            if len(part) >= 8 and len(part) % 4 != 1:
+                raws.append(base64.urlsafe_b64decode(part.replace("+", "-").replace("/", "_") + "=" * (-len(part) % 4)))
+            for raw in raws:
+                for inner in readable(raw):
+                    yield from layers(inner, depth + 1)
+
+
+def strings(value, at="recording"):
+    if isinstance(value, str):
+        yield at, value
+    elif isinstance(value, list):
+        for number, item in enumerate(value):
+            yield from strings(item, f"{at}[{number}]")
+    elif isinstance(value, dict):
+        for number, (name, item) in enumerate(value.items(), 1):
+            yield f"{at}, name {number}", name
+            yield from strings(item, f"{at}, value {number}")
+
+
+# A long public address, which looks like encoded text.
+SCHEMA = tables.DEFINITION["$schema"]
+
+
+def left(document, settings, replaced=()):
+    """Where something private is, in any string of a finished recording. Gives places and no values."""
+    public = tables.words([tables.TYPES, *(route.answer for route in tables.ROUTES), *tables.OUTPUT.values(), tables.ERROR])
+    public = {word.casefold() for word in public} | {word.casefold() for word in vocabulary()}
+    # A name such as `Default` is an ordinary word too, and tells nothing.
+    others = {settings.account.partition("@")[0].casefold(), *replaced}
+    words = settings.words() | {word for word in others if len(word) > 3 and word not in public}
+    needles, short = set(), set()
+    for word in words:
+        folded = unicodedata.normalize("NFC", word).casefold()
+        if len(folded) < 5:
+            short.add(folded)
+            needles |= set(spellings(word)) - {folded}
+        else:
+            needles |= set(spellings(word))
+    for at, text in strings(document):
+        if STAND_INS.fullmatch(text) or text in SCHEMA:
+            continue
+        for layer in layers(text):
+            rest = STAND_INS.sub(" ", layer)
+            folded = rest.casefold()
+            if any(needle in folded for needle in needles) or any(
+                    re.search(rf"(?<![^\W\d_]){re.escape(word)}(?![^\W\d_])", folded) for word in short):
+                yield f"{at}: a value of the tenant"
+            elif any(found[0] != NOBODY for found in GUID.finditer(rest)) or BARE_GUID.search(rest):
+                yield f"{at}: an id that is not made up"
+            elif re.search(r"eyJ[\w-]{8,}|[^\s@\"]+@(?!odata\.(?:context|etag|nextLink|bind|count)\b)[\w-]+\.[\w.-]+|"
+                           r"[\w-]+\.(?:crm\d*\.dynamics|onmicrosoft|sharepoint)\.com|environment\.api\.powerplatform", rest):
+                yield f"{at}: a token, an address or a host"
+            elif re.search(r"[A-Za-z0-9+/_=-]{40,}", rest):
+                yield f"{at}: a long encoded text"
+            else:
+                continue
+            break
+
+
+@functools.cache
+def scenario_words():
+    return set(re.findall(r'"[^"\n]*"', (ROOT / "tests/live/scenarios.py").read_text(encoding="utf-8")))
+
+
+def capture(folder):
+    """A raw capture as (its description, [(step, [exchange, …]), …])."""
+    told = json.loads((folder / "steps.json").read_text(encoding="utf-8"))
+    return told, [(step, [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.glob(f"{number:03}-*.json"))])
+                  for number, step in enumerate(told["steps"], 1)]
+
+
+def clean(folder, settings):
+    """The public form of one capture, and what is wrong with it."""
+    told, steps = capture(folder)
+    if not told["good"]:
+        return None, [Unrecognised("the run", "did not end as expected, so it is no recording")]
+    cleaner, made = Cleaner(settings), []
+    for number, (step, exchanges) in enumerate(steps, 1):
+        at = f"step {number}"
+        if len(exchanges) != step["exchanges"]:
+            cleaner.stop(at, "not every exchange of the run is there")
+        for arg in step["args"]:
+            if arg != "--json" and json.dumps(arg) not in scenario_words():
+                cleaner.stop(at, "an argument that is not in scenarios.py")
+        exchanges = [cleaner.exchange(raw, f"{at}, exchange {count}") for count, raw in enumerate(exchanges, 1)]
+        made.append({
+            "args": step["args"], "exchanges": exchanges, "exit": step["exit"],
+            "stdout": cleaner.output(step["args"], step["stdout"], f"{at}, output"),
+            "stderr": cleaner.value("told", step["stderr"], f"{at}, standard error"),
+        })
+    cleaner.short_values()
+    document = {"synthetic": False, "recorded": str(datetime.date.fromisoformat(told["recorded"])), "steps": made}
+    problems = cleaner.problems or [Unrecognised(*place.split(": ", 1))
+                                    for place in left(document, settings, cleaner.replaced)]
+    return document, problems
+
+
+def captures(name, wanted):
+    """The folders of the scenarios in one run."""
+    if not re.fullmatch(r"[a-z0-9]+", name):
+        sys.exit("the name of a run is small letters and digits")
+    folders = {path.parent.name: path.parent for path in sorted((LIVE / name).glob("*/steps.json"))}
+    if missing := set(wanted) - set(folders):
+        sys.exit(f"not captured: {', '.join(sorted(missing))}")
+    if not folders:
+        sys.exit("nothing was captured: run tests/live/run.py first")
+    return {scenario: folder for scenario, folder in folders.items() if not wanted or scenario in wanted}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--from", dest="run", default="recorded", metavar="NAME", help="the run to read: target/live/NAME")
+    parser.add_argument("--show", action="store_true", help="also print unknown names and words, which can be private")
+    parser.add_argument("scenarios", nargs="*")
+    options = parser.parse_args()
+    settings, failed = tenant.read(), False
+    for name, folder in captures(options.run, options.scenarios).items():
+        document, problems = clean(folder, settings)
+        if problems:
+            failed = True
+            print(f"{name}: not written")
+            for problem in problems:
+                shown = f": {problem.shown!r}" if options.show and problem.shown is not None else ""
+                print(f"  {problem}{shown}")
+            continue
+        text = json.dumps(document, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+        (RECORDINGS / f"{name}.json").write_text(text, encoding="utf-8")
+        print(f"{name}: {len(document['steps'])} steps. Read the difference before you commit it")
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

@@ -33,9 +33,6 @@ use crate::redact::{message_for_people, Redactor};
 use crate::routes::{Paging, Request, Route, Service, SizeParameter};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
 
-/// The largest JSON body read. A definition is larger, and is streamed to a
-/// file instead.
-pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// Attempts for one read, the first included.
 pub const MAX_ATTEMPTS: u32 = 3;
 /// The longest `Retry-After` that is waited for.
@@ -314,6 +311,11 @@ impl Transport {
 
     /// One read whose answer is a JSON object.
     pub async fn get(&self, request: &Request) -> Result<Value> {
+        Ok(self.get_with_bytes(request).await?.0)
+    }
+
+    /// The same, with the answer as it came.
+    pub async fn get_with_bytes(&self, request: &Request) -> Result<(Value, Vec<u8>)> {
         let route = request.route();
         // Its first page would pass for the whole list.
         if route.paging != Paging::Single {
@@ -323,7 +325,7 @@ impl Transport {
             )));
         }
         let reply = self.fetch(request, request.url(), None).await?;
-        self.object(request, reply)
+        Ok((self.object(request, &reply)?, reply.body))
     }
 
     /// Every page of a list, or its first `limit` rows. A failure before the
@@ -411,7 +413,7 @@ impl Transport {
                 body: Value::Null,
             });
         }
-        let mut body = self.object(request, reply)?;
+        let mut body = self.object(request, &reply)?;
         match body.get_mut("value").map(Value::take) {
             Some(Value::Array(rows)) if rows.iter().all(Value::is_object) => {
                 Ok(Page { rows, body })
@@ -614,12 +616,13 @@ impl Transport {
         let mut body = Vec::new();
         loop {
             match response.chunk().await {
-                Ok(Some(chunk)) if body.len() + chunk.len() > MAX_RESPONSE_BYTES => {
+                Ok(Some(chunk)) if body.len() + chunk.len() > route.largest_answer => {
                     if success {
                         return Err(Failure::Final(PaflowError::message(format!(
-                            "{} sent more than the {MAX_RESPONSE_BYTES} bytes this tool reads as \
+                            "{} sent more than the {} bytes this tool reads as \
                              one answer; a smaller --page-size may help on a list",
-                            host_of(url)
+                            host_of(url),
+                            route.largest_answer
                         ))));
                     }
                     break;
@@ -640,7 +643,7 @@ impl Transport {
 
     /// The body of a success: status first, then the content type, then the
     /// text (R-13).
-    fn object(&self, request: &Request, reply: Reply) -> Result<Value> {
+    fn object(&self, request: &Request, reply: &Reply) -> Result<Value> {
         let route = request.route();
         let host = host_of(request.url());
         let refused = |what: &str| PaflowError::NotJson {
@@ -673,7 +676,7 @@ impl Transport {
         }
         // A success can hold a refusal.
         if body.get("error").is_some_and(|error| !error.is_null()) {
-            let refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+            let refusal = self.refusal(route, &host, reply, Duration::ZERO);
             return Err(PaflowError::Api(Box::new(refusal)));
         }
         Ok(body)
