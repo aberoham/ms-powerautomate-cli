@@ -35,13 +35,14 @@ use crate::probe::Probe;
     name = "paflow",
     // Fixed, so usage reads `paflow` and not `paflow.exe` on Windows.
     bin_name = "paflow",
-    about = "Power Automate cloud flows from the terminal. Under construction: so far it signs in \
-and shows environments",
+    about = "Power Automate cloud flows from the terminal. Under construction: so far it reads flows \
+and turns one off",
     // `--version` and `-V` print what `paflow version` prints (version_line).
     version = VERSION,
     propagate_version = true,
     after_help = "\
-Exit codes: 0 success, 1 failure, 4 finished but incomplete, 130 interrupted.",
+Exit codes: 0 success, 1 failure, 3 a change that nobody approved, 4 finished but incomplete or \
+not certain, 130 interrupted.",
     next_help_heading = "Global Options"
 )]
 struct Cli {
@@ -107,6 +108,13 @@ goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
     #[arg(
         long,
         global = true,
+        help = "Refuse every command that changes something in the tenant \
+[env: PAFLOW_NO_WRITE=true]"
+    )]
+    no_write: bool,
+    #[arg(
+        long,
+        global = true,
         value_name = "SECONDS",
         help = "How long one request may take, 1 to 600; 60 by default [env: PAFLOW_TIMEOUT]"
     )]
@@ -160,6 +168,7 @@ struct FlagDefaults {
     results_only: bool,
     plain: bool,
     no_input: bool,
+    no_write: bool,
     verbose: bool,
     account: Option<String>,
     env: Option<String>,
@@ -188,6 +197,7 @@ impl FlagDefaults {
         }
         Ok(Self {
             no_input: flag("PAFLOW_NO_INPUT")?,
+            no_write: flag("PAFLOW_NO_WRITE")?,
             verbose: flag("PAFLOW_VERBOSE")?,
             account: text("PAFLOW_ACCOUNT")?,
             env: text("PAFLOW_ENV")?,
@@ -309,6 +319,7 @@ const SAMPLES: &[(&str, &str)] = &[
         "contoso-dev contoso-flow --out flow.json",
     ),
     ("flow diff", "contoso-dev contoso-flow flow.json"),
+    ("flow disable", "contoso-dev contoso-flow"),
 ];
 
 fn needs() -> Vec<(String, Need)> {
@@ -404,6 +415,7 @@ async fn dispatch(
             .unwrap_or_default(),
         timeout,
         no_input: globals.no_input || defaults.no_input,
+        no_write: globals.no_write || defaults.no_write,
         ca_bundle: globals.ca_bundle.clone().or(defaults.ca_bundle),
     };
     let trace = globals.trace.clone().or(defaults.trace);
@@ -501,8 +513,13 @@ async fn drive<P>(
                 Err(error) if env.stdout.has_failed() => printer.output_failed(&mut env, &error),
                 Err(error) => {
                     let json_mode = options.format == OutputFormat::Json;
+                    let interrupted = matches!(error, PaflowError::Interrupted);
+                    let error = match interrupted && env.sent_write {
+                        true => PaflowError::InterruptedWrite,
+                        false => error,
+                    };
                     let mut outcome = printer.fail(&mut env, json_mode, &error);
-                    if matches!(error, PaflowError::Interrupted) {
+                    if interrupted {
                         outcome.exit_code = 130;
                     }
                     outcome
@@ -526,8 +543,19 @@ async fn drive<P>(
     if let Err(error) = env.stdout.finish() {
         outcome = printer.output_failed(&mut env, &error);
     }
+    // Exit 1 would say that nothing changed.
+    if env.sent_write && outcome.exit_code == 1 {
+        let _ = writeln!(
+            env.stderr,
+            "warning: the change was sent and may have been made, but its outcome could not be \
+             reported. Look before you repeat the command"
+        );
+    }
     if env.stderr.finish().is_err() {
         outcome.exit_code = 1;
+    }
+    if env.sent_write && outcome.exit_code == 1 {
+        outcome.exit_code = 4;
     }
     outcome
 }

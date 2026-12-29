@@ -38,7 +38,7 @@ DOMAIN = NAME + "tests." + "onmicrosoft.com"
 VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
-    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted",
+    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "BARE_FLOW_ID": planted("bare flow"),
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -177,7 +177,8 @@ class Cleaning(Folder):
         self.stopped(lambda one: answer(one).update(nextLink=f"https://{PLATFORM}{LIST}?canary=1"), "query parameter 1")
         self.stopped(lambda one: one[1][0].update(host="canary.crm.evil.example"), "exchange 1 host: a host")
         self.stopped(lambda one: one[1][0].update(target="/canary"), "exchange 1 address: a path")
-        self.stopped(lambda one: one[1][0].update(method="POST"), "not a plain GET")
+        self.stopped(lambda one: one[1][0].update(method="POST"), "not in CHANGES")
+        self.stopped(lambda one: one[1][0].update(request={"json": {"canary": 1}}), "another body")
         self.stopped(lambda one: one[1][0].update(otherHeaders=["canary"]), "a header")
         self.stopped(lambda one: one[1][0]["headers"].update({"canary": "x"}), "headers: field 3")
         self.stopped(lambda one: one[1][0].update(response={"notJson": 7}), "not JSON")

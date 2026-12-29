@@ -16,6 +16,9 @@
   it. `flow diff` compares a saved one with the flow as it is now.
 - `paflow doctor --probe` prints the shape of what the services answer, with nothing of the tenant in it, so
   that the output can be shown to others.
+- `paflow flow disable` turns one flow off. It shows a plan, asks, sends one request and reads the flow
+  again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
+  It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
 - `--env` names an environment, and `--select` picks the columns of a table.
 - Credentials are kept in the system's credential store. `PAFLOW_TOKEN_STORE=file` keeps them in files that
   are not encrypted instead, and `auth status` says so.

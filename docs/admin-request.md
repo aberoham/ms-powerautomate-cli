@@ -70,7 +70,7 @@ Thank you.
 
 ## If you want to turn flows off or delete them
 
-A later release will do this. Ask for `Flows.Manage.All` on the Power Automate API as well, and change
+Ask for `Flows.Manage.All` on the Power Automate API as well, and change
 the request to say so: its subject, and the paragraph on what it does not ask for. The script adds the
 permission with `--with-writes`. Its name also comes from other projects, not from Microsoft. The
 permission is delegated, so it should not let you change a flow that you cannot already change. That is an

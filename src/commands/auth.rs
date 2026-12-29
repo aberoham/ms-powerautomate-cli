@@ -266,7 +266,7 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     let mut credential = None;
     let mut rest = known.iter();
     for resource in rest.by_ref() {
-        let scopes = cloud.scopes(resource);
+        let scopes = cloud.scopes(resource, args.access);
         match identity
             .sign_in(&how, &scopes, &purpose(resource), &mut env.stderr)
             .await
@@ -367,7 +367,7 @@ async fn join(
     credential: &Credential,
     resource: &Resource,
 ) -> Result<Joined> {
-    let scopes = crate::cloud::PUBLIC.scopes(resource);
+    let scopes = crate::cloud::PUBLIC.scopes(resource, credential.access);
     let redeemed = credential.refresh_token().clone();
     let error = match identity.redeem(&redeemed, &scopes).await {
         Ok(answer) => {

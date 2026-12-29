@@ -117,6 +117,16 @@ pub enum PaflowError {
     #[error("interrupted")]
     Interrupted,
 
+    #[error(
+        "interrupted after the request was sent: the change may have been made. Look at the flow \
+         before you repeat the command"
+    )]
+    InterruptedWrite,
+
+    /// A change was refused here, before anything was sent.
+    #[error("nothing was changed: {0}")]
+    NotSent(String),
+
     /// A credential-store failure, kept as its rendered message only:
     /// `keyring::Error`'s `Debug` form can hold the stored bytes (as in
     /// `BadEncoding`), and this enum derives `Debug`.
@@ -180,7 +190,8 @@ impl PaflowError {
                 "EnvironmentNotFound",
                 refusal.as_ref().map_or(0, |refusal| refusal.status),
             ),
-            Self::Interrupted => ("Interrupted", 0),
+            Self::Interrupted | Self::InterruptedWrite => ("Interrupted", 0),
+            Self::NotSent(_) => ("NotSent", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),
             Self::CredentialLockFailed { .. } => ("CredentialLockFailed", 0),
             Self::Message(_)

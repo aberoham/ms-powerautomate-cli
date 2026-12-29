@@ -36,7 +36,7 @@ fn sources() -> Vec<(String, String)> {
 }
 
 #[test]
-fn r29_only_the_transport_sends_and_it_only_reads() {
+fn r29_only_the_transport_sends_and_changes_have_one_way_in() {
     for (name, code) in sources() {
         if name == "auth.rs" {
             // The identity protocol: one place, and POST alone (R-40).
@@ -49,19 +49,42 @@ fn r29_only_the_transport_sends_and_it_only_reads() {
             assert!(!code.contains("reqwest"), "{name} uses the HTTP client");
             continue;
         }
-        for method in [
-            ".post(",
-            ".put(",
-            ".patch(",
-            ".delete(",
-            ".request(",
-            ".execute(",
-            "Method::",
-        ] {
+        // One place chooses a method, by the write route it was given.
+        assert_eq!(code.matches(".post(").count(), 1);
+        assert_eq!(code.matches(".patch(").count(), 1);
+        for method in [".put(", ".delete(", ".request(", ".execute(", "Method::PUT"] {
             assert!(!code.contains(method), "{name} has {method}");
         }
         assert_eq!(code.matches(".send()").count(), 1);
     }
+    // Only `safety.rs` makes an approved write, and it sends it in one place.
+    for (name, code) in sources() {
+        let made = code.matches("ApprovedWrite(").count();
+        let sent = code.matches("transport.send(").count();
+        match name.as_str() {
+            "safety.rs" => assert_eq!((made, sent), (2, 1), "the type, and one use"),
+            _ => assert_eq!((made, sent), (0, 0), "{name}"),
+        }
+    }
+}
+
+#[test]
+fn r29_reads_and_changes_are_lists_of_their_own() {
+    use ms_powerautomate_cli::routes::{ALL, ALL_WRITES};
+    let reads: Vec<&str> = ALL.iter().map(|route| route.name).collect();
+    for route in ALL_WRITES {
+        assert!(!reads.contains(&route.at.name), "{}", route.at.name);
+        assert!(!route.accepts.is_empty());
+    }
+    let declared: usize = sources()
+        .iter()
+        .map(|(_, code)| code.matches(": WriteRoute = WriteRoute {").count())
+        .sum();
+    assert_eq!(
+        declared,
+        ALL_WRITES.len(),
+        "a write route is not in the list"
+    );
 }
 
 #[test]

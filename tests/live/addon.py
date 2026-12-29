@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clean
 
 SERVICES = r"(?:api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
-REQUEST_HEADERS = ["accept", "content-type", "odata-maxversion", "odata-version", "prefer"]
+REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]
 RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
                     "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
 SECRET_HEADERS = {"authorization", "proxy-authorization", "cookie", "set-cookie"}

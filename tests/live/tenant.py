@@ -24,6 +24,8 @@ class Tenant:
     env_name: str
     flow_id: str
     flow_name: str
+    # In the default environment, which has no database.
+    bare_flow_id: str
     org_id: str
     org_host: str
     # Words that must never be left, such as the names of the organisation and of people.
@@ -34,7 +36,8 @@ class Tenant:
         `admin`, so `clean.py` looks at it on its own."""
         domain = self.account.split("@")[1]
         return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
-                self.env_id, self.env_name, self.flow_id, self.flow_name, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
+                self.env_id, self.env_name, self.flow_id, self.flow_name,
+                self.bare_flow_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
 
 
 def read(variables=os.environ):
@@ -53,6 +56,7 @@ def read(variables=os.environ):
         # A short name could be a part of an ordinary word, and nobody could tell whether it is left.
         env_name=one("ENV_NAME", re.compile(r".{6,}")),
         flow_id=one("FLOW_ID", GUID).lower(), flow_name=one("FLOW_NAME", re.compile(r"paflow-.+")),
+        bare_flow_id=one("BARE_FLOW_ID", GUID).lower(),
         org_id=one("ORG_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),
         private=tuple(word.strip() for word in one("PRIVATE").split(";") if word.strip()))
     if not found.private or any(len(word) < 3 for word in found.private):

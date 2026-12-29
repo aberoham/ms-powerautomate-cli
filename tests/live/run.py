@@ -31,7 +31,8 @@ class Run:
     def __init__(self, program, raw, env, settings):
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
-                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name}
+                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name,
+                     "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id}
         self.steps, self.good = [], True
 
     def filled(self, arg):

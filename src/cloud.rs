@@ -13,6 +13,7 @@ use std::fmt;
 
 use url::Url;
 
+use crate::credential::Access;
 use crate::error::{PaflowError, Result};
 use crate::origin::Origin;
 use crate::token::Resource;
@@ -75,7 +76,8 @@ pub const PUBLIC: Cloud = Cloud {
 impl Cloud {
     /// The named delegated permissions of one service, as a sign-in asks for
     /// them. Never `.default`, and never two services at once (section 5.2).
-    pub fn scopes(&self, resource: &Resource) -> String {
+    /// Dataverse has no narrower permission, whatever the level.
+    pub fn scopes(&self, resource: &Resource, access: Access) -> String {
         let behind = |start: &str, names: &[&str]| {
             let whole: Vec<String> = names.iter().map(|name| format!("{start}{name}")).collect();
             whole.join(" ")
@@ -83,7 +85,10 @@ impl Cloud {
         match resource {
             Resource::FlowService => behind(
                 self.flow_service_scope,
-                &["Flows.Read.All", "Activity.Read.All"],
+                match access {
+                    Access::Read | Access::AdminRead => &["Flows.Read.All", "Activity.Read.All"],
+                    Access::Write => &["Flows.Read.All", "Activity.Read.All", "Flows.Manage.All"],
+                },
             ),
             Resource::PowerPlatformApi => behind(
                 self.power_platform_api_audience,

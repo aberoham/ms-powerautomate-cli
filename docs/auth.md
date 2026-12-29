@@ -28,7 +28,7 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 |---|---|
 | `ASSIGN_USERS` | The people who may sign in, separated by spaces |
 | `RESOURCES` | Which of `flow-service`, `power-platform-api` and `dataverse` to ask for. All three by default |
-| `--with-writes` | Also ask for `Flows.Manage.All`, for the later commands that change flows |
+| `--with-writes` | Also ask for `Flows.Manage.All`, for the commands that change flows |
 | `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
 | `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
 
@@ -108,6 +108,8 @@ if a service still needs consent. `paflow auth status` then shows which services
 - `--resources flow-service,power-platform-api` leaves a service out.
 - Dataverse needs to know which organisation: add `--dataverse-org https://contoso.crm.dynamics.com`, now
   or later with `paflow auth add-resource dataverse`.
+- `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). It needs
+  a registration made with `--with-writes`. The default is `read`.
 - Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input` they refuse.
 
 ## 5. Where the sign-in is kept

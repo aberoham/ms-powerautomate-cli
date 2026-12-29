@@ -2,9 +2,9 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phase 0, steps 1.1 to 1.7 are built:** the skeleton, the script for an app
-registration, the transport, signing in, environments, `doctor`, and the `flow`
-commands that read.
+how to read it. **Phases 0 and 1 are built, and the first write:** the skeleton, the script for an app
+registration, the transport, signing in, environments, `doctor`, the `flow`
+commands that read, and `flow disable`.
 
 ## Rules that hold now
 
@@ -53,6 +53,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `config.rs`, `secrets.rs` | `config.json` and the credential store |
 | `cloud.rs`, `origin.rs` | the only source of hosts, and which one a URL is on |
 | `ids.rs`, `odata.rs` | what names an environment, a flow or a run, and values in a query |
+| `safety.rs`, `subject.rs` | the one way anything is changed, and the flow that a change is about |
 | `redact.rs`, `error.rs` | secrets in text, failures and what a refusal means |
 | `routes.rs`, `http.rs`, `paging.rs` | every request as a row of data, the one place that sends, the next page of a list |
 | `token.rs` | what a token is for, and who supplies it |
@@ -97,7 +98,6 @@ The toolchain is pinned in `rust-toolchain.toml`. Add user-visible changes to `C
 
 ## What comes next
 
-Phase 1, then the order of section 11 of `docs/SPEC.md`. The rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
+The order of section 11 of `docs/SPEC.md`. The rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
 through one module that plans, asks, sends once and reads back; every request is a named route; the
-route decides the host and the host decides the token; errors are classified by code. The transport is
-built; no command uses it yet.
+route decides the host and the host decides the token; errors are classified by code.

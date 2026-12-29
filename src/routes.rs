@@ -2,8 +2,10 @@
 //! row: the service it belongs to, its path, and what is known about it. The
 //! service decides the host, and the host decides the token.
 //!
-//! Every route reads: this type holds no method, and the transport sends a
-//! `GET` for each (R-29). A route arrives with the command that needs it.
+//! A `Route` reads: this type holds no method, and the transport sends a
+//! `GET` for each. What changes a tenant is a `WriteRoute`, in a list of its
+//! own, and only an approved plan can carry one to the transport (R-29). A
+//! route arrives with the command that needs it.
 
 use url::Url;
 
@@ -279,7 +281,7 @@ pub static WORKFLOW_TABLE: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
-/// Every request that the tool can send.
+/// Every read that the tool can send.
 pub static ALL: &[&Route] = &[
     &FLOW_ENVIRONMENTS,
     &FLOW_ENVIRONMENT,
@@ -293,6 +295,134 @@ pub static ALL: &[&Route] = &[
     &WORKFLOW,
     &WORKFLOW_TABLE,
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    Post,
+    Patch,
+}
+
+impl Method {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Post => "POST",
+            Self::Patch => "PATCH",
+        }
+    }
+}
+
+/// One request that changes something. Nothing here is ever sent twice.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WriteRoute {
+    pub method: Method,
+    /// Where it goes. Read, it would change nothing.
+    pub at: Route,
+    /// The answers that mean that the service took it.
+    pub accepts: &'static [u16],
+}
+
+/// Turns off the flow of a row. The body says so.
+pub static CHANGE_WORKFLOW: WriteRoute = WriteRoute {
+    method: Method::Patch,
+    at: Route {
+        name: "dataverse.workflow-change",
+        service: Service::Dataverse,
+        path: "/api/data/v9.2/workflows({id})",
+        api_version: None,
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Supported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[204],
+};
+
+/// Turns off a flow that no database holds.
+pub static STOP_FLOW: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.flow-stop",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/stop",
+        api_version: Some("2016-11-01"),
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+};
+
+/// Every change that the tool can send.
+pub static ALL_WRITES: &[&WriteRoute] = &[&CHANGE_WORKFLOW, &STOP_FLOW];
+
+/// A change with everything it is sent with: the bytes that are shown are the
+/// bytes that are digested and sent.
+#[derive(Debug, Clone)]
+pub struct WriteRequest {
+    pub route: &'static WriteRoute,
+    request: Request,
+    pub body: Vec<u8>,
+    /// Sent as `If-Match`: one version, and never `*`.
+    pub if_match: Option<String>,
+}
+
+impl WriteRequest {
+    pub fn new(
+        cloud: &Cloud,
+        route: &'static WriteRoute,
+        resource: Resource,
+        ids: &[&str],
+        body: Option<&serde_json::Value>,
+        if_match: Option<String>,
+    ) -> Result<Self> {
+        if if_match.as_deref().is_some_and(|tag| !is_one_version(tag)) {
+            return Err(PaflowError::message(
+                "the service gave a version tag that does not name one version",
+            ));
+        }
+        Ok(Self {
+            route,
+            request: Request::new(cloud, &route.at, resource, ids, &[])?,
+            body: body.map_or(Ok(Vec::new()), serde_json::to_vec)?,
+            if_match,
+        })
+    }
+
+    pub fn resource(&self) -> &Resource {
+        &self.request.resource
+    }
+
+    pub fn url(&self) -> &Url {
+        &self.request.url
+    }
+}
+
+/// Whether an `If-Match` with this value names one version: one tag in
+/// quotes, never `*`, and nothing that a header cannot hold.
+///
+/// Copied from `ms-spo-cli` (`src/safety.rs`).
+pub fn is_one_version(e_tag: &str) -> bool {
+    e_tag
+        .strip_prefix("W/")
+        .unwrap_or(e_tag)
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .is_some_and(|tag| {
+            !tag.is_empty()
+                && tag
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() && byte != b'"')
+        })
+}
 
 /// A route with its identifiers and query filled in.
 #[derive(Debug, Clone)]

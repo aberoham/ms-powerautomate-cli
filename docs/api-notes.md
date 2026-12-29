@@ -76,3 +76,21 @@ Microsoft puts into a new environment.
   `properties` holds `connectionReferences` and `definition`, and `definition` holds `$schema`,
   `contentVersion`, `parameters`, `triggers`, `actions` and `outputs` (probe `clientdata-shape`). The flow
   service gives `definition` and `connectionReferences` in the `properties` of the flow itself.
+
+## Turning a flow off
+
+Observed 2026-12-29 by an administrator, on flows made for this. The recording is `tests/recordings/flow_disable.json`.
+
+- **Q1, for a change.** A token with `Flows.Manage.All`, consented for one person, may stop a flow.
+- **Q13. Dataverse honours `If-Match`.** With an old version it answers 412 with `0x80060882` and changes nothing. With the
+  current one it answers 204 with no body.
+- **`statecode` alone is enough,** for on and for off. `statuscode` follows it.
+- **The row and the flow service agree at once.** After a change of the row, the first read of the flow service showed
+  the new state and a later `lastModifiedTime`. The `resourceid` stayed.
+- **`stop` on the flow service answers 200 with no body,** and the same for a flow that is off already, which still gets
+  a later `lastModifiedTime`. So its answer does not tell whether anything changed.
+- **The flow service does not honour `If-Match`.** `stop` with a wrong one answered 200 and stopped the flow. It sends no
+  `ETag` either.
+- **It also takes `stop` for a flow that has a row.** `paflow` does not use that, because the row can be changed under a
+  precondition.
+- A description that somebody changed while the plan waited for its answer was noticed, and nothing was sent.

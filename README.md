@@ -1,17 +1,16 @@
 # ms-powerautomate-cli
 
-**Power Automate cloud flows from the terminal. Not useful yet: this repository holds the research, a
-draft specification and the skeleton of the program.**
+**Power Automate cloud flows from the terminal. Under construction, and not released yet.**
 
-> **Phase 0.** The `paflow` binary builds and prints its version, and that is all. It cannot sign in or
-> reach a tenant. [The specification](docs/SPEC.md) is a fourth draft, revised after two rounds of
-> independent review. Nothing in this repository has been checked against a live tenant, and every
-> claim about the service is labelled with where it came from.
+> **What works.** `paflow` signs in, lists environments and flows, shows one flow, saves its definition and
+> compares a saved one, and turns a flow off after showing a plan. Reading was tried on one tenant made for
+> tests, as an administrator. **No ordinary maker's account has been tried.** [The specification](docs/SPEC.md)
+> says what comes next, and every claim about the service is labelled with where it came from.
 
 The aim is one Rust binary for people who look after Power Automate cloud flows, and for the coding
 agents that work for them: a sibling of [`spo`](https://github.com/aberoham/ms-spo-cli) (SharePoint),
 [`entra`](https://github.com/aberoham/ms-entra-cli) and
-[`purview`](https://github.com/aberoham/ms-purview-cli). Like them it will sign in as you, with
+[`purview`](https://github.com/aberoham/ms-purview-cli). Like them it signs in as you, with
 your own organisation's app registration. Reads come first; the writes that clean up (turn a flow off, delete one) follow directly.
 
 ## Why look at this at all?
@@ -66,17 +65,16 @@ cargo test --all-targets
 
 ## Ask for access now
 
-`paflow` will need an app registration in your organisation. Getting one can take longer than writing the
+`paflow` needs an app registration in your organisation. Getting one can take longer than writing the
 code, so the request is ready: [docs/admin-request.md](docs/admin-request.md) is a page to send to an
 administrator, and [docs/auth.md](docs/auth.md) explains each permission and the script that plans the
 registration.
 
 ## What comes next
 
-1. Read-only commands, each taken to a live tenant before what depends on it is built.
-2. Straight after the first read-only release, the two writes a clean-up needs: turn a flow off,
-   delete one. Every write is planned, approved, sent once and read back, under
-   [the contract in section 7](docs/SPEC.md#7-writes).
+1. Deleting a flow, under the same [rules](docs/safety.md) as turning one off.
+2. Run history, what a flow depends on, and the administrator's view of every flow, in the order of
+   [section 11 of the specification](docs/SPEC.md).
 
 ## Licence
 

@@ -69,6 +69,8 @@ pub enum Access {
     Read,
     /// `read`, and the administrative reads.
     AdminRead,
+    /// `read`, and changes to the caller's own flows.
+    Write,
 }
 
 impl Access {
@@ -76,6 +78,7 @@ impl Access {
         match self {
             Self::Read => "read",
             Self::AdminRead => "admin-read",
+            Self::Write => "write",
         }
     }
 }
@@ -498,7 +501,10 @@ impl StoredTokens {
         let redeemed = current.credential.refresh_token.clone();
         let answer = self
             .identity
-            .redeem(&redeemed, &self.cloud.scopes(resource))
+            .redeem(
+                &redeemed,
+                &self.cloud.scopes(resource, current.credential.access),
+            )
             .await
             .map_err(|error| match State::from_refusal(&error) {
                 Some(state) => error.context(PaflowError::SignInNeeded { name, state }.to_string()),

@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}` and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}` and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -52,3 +52,13 @@ def flow_get(paflow):
 def doctor(paflow):
     paflow("doctor")
     paflow("doctor", "--env", "{env}")
+
+
+@scenario(writes=True)
+def flow_disable(paflow):
+    """Both flows must be on, and both are off afterwards."""
+    for flow in (("{env}", "workflow:{flow}"), ("{default_env}", "service:{bare_flow}")):
+        paflow("flow", "disable", *flow, "--dry-run")
+        paflow("flow", "disable", *flow, expect=3)
+        paflow("flow", "disable", *flow, "--yes")
+        paflow("flow", "disable", *flow, "--yes")
