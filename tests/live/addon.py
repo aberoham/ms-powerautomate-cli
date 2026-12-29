@@ -1,0 +1,208 @@
+"""mitmproxy addon: writes each exchange with a service of Power Automate as one JSON file.
+
+No token is ever written. `run.py` lets the proxy open the connections to these services alone, so what goes to
+the identity platform passes through unread. Of a request, a few harmless headers are kept. The names
+of `Authorization` and of the cookies are left out too. A record that still holds the token of its request is not
+written at all. Lists are made shorter before `paflow` sees them: see `Recorder.shorten`. The files hold the tenant's data all the same: `clean.py` makes the public form.
+"""
+
+import base64
+import json
+import os
+import re
+import urllib.parse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import clean
+
+SERVICES = r"(?:api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
+REQUEST_HEADERS = ["accept", "content-type", "odata-maxversion", "odata-version", "prefer"]
+RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
+                    "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
+SECRET_HEADERS = {"authorization", "proxy-authorization", "cookie", "set-cookie"}
+SECRET_NAMES = re.compile(r"(?i)(?:(?:access|refresh|id|sas)_?)?token|(?:client_?)?secret|password|pfx|(?:x-)?api-?key|"
+                          r"x-functions-key|ocp-apim-subscription-key|authorization")
+SECRETS = [re.compile(r"((?:[?&]|%3f|%26)(?:sig|code|access_token|client_secret)(?:=|%3d))[^&\"'\s\\]+", re.I),
+           re.compile(r"()eyJ[\w-]{10,}(?:\.[\w-]*)+"),
+           re.compile(r"(AccountKey=|SharedAccessSignature=?)[^;&\"'\s\\]+", re.I)]
+# Where signing in goes. The proxy lets it through unread, and nothing else.
+IDENTITY = "login.microsoftonline.com"
+GONE = "left-out"
+
+
+def hide(value):
+    """The value without what looks like a secret."""
+    if isinstance(value, str):
+        for secret in SECRETS:
+            value = secret.sub(lambda found: found[1] + GONE, value)
+        # JSON in a string has names too.
+        if value.lstrip()[:1] in ("{", "["):
+            try:
+                inner = json.loads(value)
+            except ValueError:
+                return value
+            if hide(inner) != inner:
+                return json.dumps(hide(inner))
+        return value
+    if isinstance(value, list):
+        return [hide(item) for item in value]
+    if isinstance(value, dict):
+        return {name: GONE if isinstance(item, (str, list, dict)) and SECRET_NAMES.fullmatch(name) else hide(item)
+                for name, item in value.items()}
+    return value
+
+
+def body(content):
+    if not content:
+        return None
+    try:
+        return {"json": hide(json.loads(content))}
+    except ValueError:
+        # A web page or a file: only that it was there.
+        return {"notJson": len(content)}
+
+
+def headers(found, kept):
+    """The values of the headers in `kept`, and the names of all others but the secret ones."""
+    names = {name.lower() for name in found.keys()} - SECRET_HEADERS
+    # `paflow` reads each `WWW-Authenticate`, and of the others the first.
+    def several(name):
+        every = found.get_all(name) if hasattr(found, "get_all") else [found[name]]
+        return every if name == "www-authenticate" else every[:1]
+
+    return ({name: hide(", ".join(several(name))) for name in kept if name in names}, sorted(names - set(kept)))
+
+
+def spellings(secret):
+    """The secret as it is, percent-encoded, and in base64 wherever it starts in a longer text."""
+    yield secret
+    yield urllib.parse.quote(secret, safe="")
+    for before in range(3):
+        code = base64.b64encode(b"\0" * before + secret.encode()).decode()
+        inside = code[(0, 2, 3)[before]:(len(secret.encode()) + before) * 8 // 6]
+        yield inside
+        yield inside.replace("+", "-").replace("/", "_")
+
+
+def secrets(flow):
+    """The token and the cookies of one exchange."""
+    yield flow.request.headers.get("authorization", "").partition(" ")[2]
+    for name, found in (("cookie", flow.request.headers), ("set-cookie", flow.response.headers)):
+        several = getattr(found, "get_all", lambda name: [found.get(name, "")])
+        for line in several(name):
+            for part in line.split(";"):
+                attribute, _, value = part.strip().partition("=")
+                # The host itself is no secret, and neither is the organisation, which Dataverse sets as a cookie.
+                if attribute.lower() not in ("domain", "path", "expires", "max-age", "samesite", "orgid"):
+                    yield value
+
+
+def repeats(text, secret):
+    """Whether the text holds the secret, in any encoding that `clean.py` knows."""
+    return any(form in text for form in spellings(secret)) or any(secret in layer for layer in clean.layers(text))
+
+
+def kind(row):
+    """What tells one kind of row from another: its fields, and a few words of the service."""
+    inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
+    words = {name: str(value) for source in (row, inner) for name, value in source.items()
+             if name in ("type", "state", "statecode", "category", "environmentSku", "stateCode")}
+    return json.dumps([sorted(row), sorted(inner), words], sort_keys=True)
+
+
+class Recorder:
+    def __init__(self, out, writes, ours=""):
+        self.out, self.writes, self.count = Path(out), writes, 0
+        # The id of the environment made for tests.
+        self.environment, self.kinds = ours.lower(), {}
+
+    def running(self):
+        """`run.py` waits for this, so that no command runs without the rules above."""
+        (self.out / "ready").write_text("")
+
+    def made_for_tests(self, row):
+        inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
+        names = [row.get("name"), row.get("displayName"), inner.get("displayName")]
+        own = self.environment and self.environment in (str(row.get("id")).lower(), str(row.get("name")).lower())
+        return bool(own) or any(isinstance(name, str) and name.startswith("paflow-") for name in names)
+
+    def shorten(self, flow, step):
+        """Leaves one row of each kind in a list, and what was made for tests. So neither the recording nor what
+        `paflow` prints says how many there are in the tenant."""
+        try:
+            answer = json.loads(flow.response.content)
+            rows = answer["value"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            return
+        # Another filter is another list. Another page is not.
+        path, _, query = flow.request.path.partition("?")
+        asked = sorted(pair for pair in query.split("&") if "token" not in pair.partition("=")[0].lower())
+        seen = self.kinds.setdefault((step, path, *asked), set())
+        kept = []
+        for row in rows:
+            if self.made_for_tests(row) or kind(row) not in seen:
+                seen.add(kind(row))
+                kept.append(row)
+        if len(kept) < len(rows):
+            answer["value"] = kept
+            flow.response.content = json.dumps(answer).encode()
+
+    def ours(self, flow):
+        return re.fullmatch(SERVICES, flow.request.pretty_host, re.I)
+
+    def http_connect(self, flow):
+        """No connection to any other host, read or not."""
+        known = self.ours(flow) or flow.request.pretty_host.lower() == IDENTITY
+        # On another port the proxy would let it through unread.
+        if not known or flow.request.port != 443:
+            flow.kill()
+            (self.out / "refused").write_text("a connection to another host or port\n")
+
+    def error(self, flow):
+        """A request without an answer. A recording could not say that it took place."""
+        if self.ours(flow) and not (self.out / "refused").exists():
+            (self.out / "refused").write_text("nothing, but a request had no answer: record it again\n")
+
+    def request(self, flow):
+        """A scenario that only reads cannot send anything else, whatever `paflow` does."""
+        if not self.ours(flow) or (not self.writes and flow.request.method != "GET"):
+            # First: whatever fails after this, nothing is sent.
+            flow.kill()
+            (self.out / "refused").write_text("a request that is not a GET, or not to a service\n")
+
+    def response(self, flow):
+        if not self.ours(flow):
+            return
+        self.count += 1
+        step = (self.out / "step").read_text().strip()
+        self.shorten(flow, step)
+        sent, sent_names = headers(flow.request.headers, REQUEST_HEADERS)
+        got, got_names = headers(flow.response.headers, RESPONSE_HEADERS)
+        text = json.dumps({
+            "method": flow.request.method,
+            "host": flow.request.pretty_host,
+            "target": hide(flow.request.path),
+            "requestHeaders": sent,
+            "otherRequestHeaders": sent_names,
+            "request": body(flow.request.content),
+            "status": flow.response.status_code,
+            "headers": got,
+            "otherHeaders": got_names,
+            "response": body(flow.response.content),
+        }, indent=1)
+        # What was hidden in `text` counts too.
+        text_as_sent = text + flow.request.path + (flow.response.content or b"").decode("utf-8", "replace")
+        if any(repeats(text_as_sent, secret) for secret in secrets(flow) if len(secret) >= 8):
+            (self.out / "refused").write_text("an answer that repeats a token or a cookie\n")
+            return
+        (self.out / f"{step}-{self.count:05}.json").write_text(text)
+
+
+if "PAFLOW_LIVE_RAW" in os.environ:
+    addons = [Recorder(os.environ["PAFLOW_LIVE_RAW"], os.environ.get("PAFLOW_LIVE_MAY_WRITE") == "yes",
+                       os.environ.get("PAFLOW_LIVE_ENV_ID", ""))]

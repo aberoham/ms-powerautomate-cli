@@ -1,0 +1,230 @@
+{
+ "recorded": "2026-12-29",
+ "steps": [
+  {
+   "args": [
+    "env",
+    "get",
+    "{env}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8",
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004b",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004a"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "dataverse": "present",
+     "dataverse_host": "contoso.crm.dynamics.com",
+     "id": "00000000-0000-4000-8000-000000000031",
+     "name": "Contoso Dev",
+     "organisation_id": "00000000-0000-4000-8000-000000000021",
+     "region": "region-1",
+     "state": "Enabled",
+     "type": "Developer"
+    }
+   }
+  },
+  {
+   "args": [
+    "env",
+    "get",
+    "{env_name}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8",
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004d",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004c"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "adminMode": "Disabled",
+        "azureRegion": "region-2",
+        "backgroundOperationsState": "Disabled",
+        "createdBy": {
+         "id": "SYSTEM",
+         "type": "NotSpecified"
+        },
+        "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+        "deletedDateTime": "2026-01-01T00:00:02Z",
+        "geo": "region-1",
+        "id": "Default-00000000-0000-4000-8000-000000000002",
+        "islandCategory": "prod",
+        "islandName": "Made-up name 3",
+        "protectionLevel": "Basic",
+        "retentionDetails": {
+         "availableFromDateTime": "0001-01-01T00:00:00Z"
+        },
+        "state": "Disabled",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "type": "Default"
+       },
+       {
+        "adminMode": "Disabled",
+        "azureRegion": "region-2",
+        "backgroundOperationsState": "Enabled",
+        "createdBy": {
+         "id": "00000000-0000-4000-8000-000000000011",
+         "type": "User"
+        },
+        "createdDateTime": "2026-01-01T00:00:01.00000Z",
+        "createdFor": {
+         "id": "00000000-0000-4000-8000-000000000011",
+         "type": "User"
+        },
+        "dataverseId": "00000000-0000-4000-8000-000000000021",
+        "deletedDateTime": "2026-01-01T00:00:02Z",
+        "displayName": "Contoso Dev",
+        "domainName": "Made-up name 2",
+        "geo": "region-1",
+        "id": "00000000-0000-4000-8000-000000000031",
+        "islandCategory": "prod",
+        "islandName": "Made-up name 1",
+        "platformSku": "Standard",
+        "protectionLevel": "Standard",
+        "retentionDetails": {
+         "availableFromDateTime": "0001-01-01T00:00:00Z"
+        },
+        "schemaType": "Standard",
+        "state": "Enabled",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "type": "Developer",
+        "url": "https://contoso.crm.dynamics.com",
+        "version": "9.2.0.0"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments?api-version=2022-03-01-preview"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "dataverse": "present",
+     "dataverse_host": "contoso.crm.dynamics.com",
+     "id": "00000000-0000-4000-8000-000000000031",
+     "name": "Contoso Dev",
+     "organisation_id": "00000000-0000-4000-8000-000000000021",
+     "region": "region-1",
+     "state": "Enabled",
+     "type": "Developer"
+    }
+   }
+  },
+  {
+   "args": [
+    "env",
+    "get",
+    "{unknown}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004f",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004e"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "status": 404,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-0000000000ff?api-version=2022-03-01-preview"
+    }
+   ],
+   "exit": 1,
+   "stderr": "",
+   "stdout": {
+    "error": {
+     "code": "EnvironmentNotFound",
+     "message": "there is no such environment, or this account cannot open it",
+     "request_ids": {
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004f",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004e"
+     },
+     "route": "power-platform-api.environment",
+     "service_code": "",
+     "status": 404
+    }
+   }
+  }
+ ],
+ "synthetic": false
+}

@@ -1504,6 +1504,9 @@ is a decision for the maintainer (D5).
   - a planted secret in every place a body can reach: standard output, standard error, a trace, an
     error, JSON, malformed JSON and HTML;
   - a missing field, a null field, an unknown enum value.
+- **Recordings.** `tests/recordings.rs` plays back what the services answered on the tenant made for tests, and
+  compares the requests, the exit code and the output. An allow-list cleans each capture before it is
+  committed ([live-tests.md](live-tests.md)).
 - Property tests cover OData literals, id parsing, path encoding, the suffix match and `sanitize`.
 - Only synthetic data: `contoso.example` people, `contoso.crm.dynamics.com`, and
   `00000000-0000-4000-8000-…` ids. The public-data lint is copied from `spo` and given this
