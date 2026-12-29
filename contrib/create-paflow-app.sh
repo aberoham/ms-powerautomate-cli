@@ -801,7 +801,7 @@ find_grant() {
       continue
     fi
     found_grant_id=$(field 1 "$line")
-    found_grant_scope=$(none_to_empty "$(field 5- "$line")")
+    found_grant_scope=$(field 5- "$line")
     return 0
   done <<<"$existing_grants"
 }
@@ -812,7 +812,7 @@ grant_scope_by_id() {
   local line
   while IFS= read -r line; do
     if [ -n "$line" ] && [ "$(field 1 "$line")" = "$1" ]; then
-      none_to_empty "$(field 5- "$line")"
+      field 5- "$line"
       return 0
     fi
   done <<<"$existing_grants"
@@ -857,6 +857,9 @@ plan_grant() { # res type principal label
     return 0
   fi
   [[ "$found_grant_id" =~ $GRANT_ID_RE ]] || fail "a consent grant of application $app_id has an id of unexpected characters."
+  # A grant without a scope was not read whole, and an update would replace
+  # what it really holds.
+  [ "$found_grant_scope" != None ] || fail "a consent grant of application $app_id was read without its scope."
   old=$(join_words "$found_grant_scope") ||
     fail "a consent grant of application $app_id holds a scope of unexpected characters."
   missing=$(words_missing "$wanted" "$old")
