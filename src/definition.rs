@@ -133,25 +133,7 @@ fn ordinary(flow: &Flow) -> Result<()> {
 impl Definition {
     /// What the surface stored, decoded and otherwise untouched (R-22).
     pub fn content(&self) -> Result<Value> {
-        let record = strict(&self.raw)?;
-        let missing = || PaflowError::message("the service's answer holds no definition");
-        let content = match self.surface {
-            Surface::Service => record.get("properties").cloned().ok_or_else(missing)?,
-            _ => strict(
-                record["clientdata"]
-                    .as_str()
-                    .ok_or_else(missing)?
-                    .as_bytes(),
-            )?,
-        };
-        let definition = match self.surface {
-            Surface::Service => content.get("definition"),
-            _ => content.pointer("/properties/definition"),
-        };
-        match definition {
-            Some(Value::Object(_)) => Ok(content),
-            _ => Err(missing()),
-        }
+        content(self.surface, &self.raw)
     }
 
     pub fn envelope(&self, read_at: &str) -> Result<Value> {
@@ -169,6 +151,30 @@ impl Definition {
             envelope[*place] = json!(id);
         }
         Ok(envelope)
+    }
+}
+
+/// What `surface` stored of a flow, from its answer. Damage, two fields of one
+/// name and a missing definition are errors.
+pub fn content(surface: Surface, raw: &[u8]) -> Result<Value> {
+    let record = strict(raw)?;
+    let missing = || PaflowError::message("the service's answer holds no definition");
+    let content = match surface {
+        Surface::Service => record.get("properties").cloned().ok_or_else(missing)?,
+        _ => strict(
+            record["clientdata"]
+                .as_str()
+                .ok_or_else(missing)?
+                .as_bytes(),
+        )?,
+    };
+    let definition = match surface {
+        Surface::Service => content.get("definition"),
+        _ => content.pointer("/properties/definition"),
+    };
+    match definition {
+        Some(Value::Object(_)) => Ok(content),
+        _ => Err(missing()),
     }
 }
 

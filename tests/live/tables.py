@@ -235,7 +235,7 @@ WRITE = {
         "command": {"flow disable"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST"},
         "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"],
-        "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
+        "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id",
                    "managed": {"true", "false"}, "state": STATES, "changed on": "told"},
     },
 }

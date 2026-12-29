@@ -52,6 +52,11 @@ impl World {
     }
 
     pub async fn at_level(services: &[&str], access: &str) -> Self {
+        Self::at_level_with_scope(services, access, "Flows.Manage.All").await
+    }
+
+    /// `scope` is the permission that the token of the flow service has.
+    pub async fn at_level_with_scope(services: &[&str], access: &str, scope: &str) -> Self {
         let world = Self {
             harness: Harness::new(),
             store: Arc::new(MemoryStore::default()),
@@ -61,11 +66,11 @@ impl World {
             other: refusing().await,
             identity: refusing().await,
         };
-        world.sign_in(services, access);
+        world.sign_in(services, access, scope);
         world
     }
 
-    fn sign_in(&self, services: &[&str], access: &str) {
+    fn sign_in(&self, services: &[&str], access: &str, scope: &str) {
         let id = |text: &str| Guid::parse(text).unwrap();
         let state = |name: &str| match services.contains(&name) {
             true => json!({"state": "have"}),
@@ -75,7 +80,7 @@ impl World {
             json!({
                 "secret": format!("canary-access-{name}"),
                 "expires_at": test_epoch().as_second() + 86_400,
-                "scope": "",
+                "scope": format!("https://service.flow.example/{scope}"),
             })
         };
         let mut tokens = json!({});

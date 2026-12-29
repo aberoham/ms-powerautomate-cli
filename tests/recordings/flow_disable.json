@@ -1338,11 +1338,11 @@
       "route": "flow-service.flow-stop",
       "target": {
        "changed on": "flow-service, because the environment has no database",
-       "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
        "name": "Made-up name 9",
+       "owner": "00000000-0000-4000-8000-000000000011",
        "state": "on"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
@@ -1639,11 +1639,11 @@
       "route": "flow-service.flow-stop",
       "target": {
        "changed on": "flow-service, because the environment has no database",
-       "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
        "name": "Made-up name 9",
+       "owner": "00000000-0000-4000-8000-000000000011",
        "state": "on"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
@@ -2301,11 +2301,11 @@
       "route": "flow-service.flow-stop",
       "target": {
        "changed on": "flow-service, because the environment has no database",
-       "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
        "name": "Made-up name 9",
+       "owner": "00000000-0000-4000-8000-000000000011",
        "state": "on"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",

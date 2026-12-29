@@ -21,7 +21,7 @@ use crate::commands::{Options, Session};
 use crate::credential::Access;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions};
+use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
 use crate::redact::Redactor;
 use crate::routes::WriteRequest;
 
@@ -418,6 +418,10 @@ pub async fn run<T>(
         return not_sent(env, options, &shown, NotSent::DigestMismatch, false);
     }
     let ask = !approval.yes;
+    if !ask && options.output.format != OutputFormat::Json {
+        let redactor = env.redactor.clone();
+        shown.write_text(&mut env.stderr, &redactor)?;
+    }
     if ask {
         if options.no_input || !(env.stdin_is_terminal && env.stderr_is_terminal) {
             return not_sent(env, options, &shown, NotSent::ConfirmationRequired, false);
@@ -427,12 +431,13 @@ pub async fn run<T>(
         }
     }
     // Everything again, now that it is approved: a plan is of one state.
-    let same = match plan().await? {
+    let again = plan().await;
+    let same = match again.map_err(|error| error.context("nothing was changed"))? {
         Planned::Change(now, _) => now.digest == shown.digest,
         Planned::NotNeeded(_) => false,
     };
     if !same {
-        return not_sent(env, options, &shown, NotSent::PlanChanged, ask);
+        return not_sent(env, options, &shown, NotSent::PlanChanged, true);
     }
     // From here on, whatever stops the command must say that the change may
     // have been made.
@@ -446,7 +451,14 @@ pub async fn run<T>(
     };
     let started = env.clock.elapsed();
     let found = loop {
-        let found = look(&before).await;
+        // A read has its own, longer, limits and repeats.
+        let left = DEADLINE
+            .saturating_sub(env.clock.elapsed().saturating_sub(started))
+            .max(Duration::from_secs(1));
+        let found = tokio::time::timeout(left, look(&before)).await;
+        let found = found.unwrap_or_else(|_| {
+            Found::Unreadable("the read after the change took too long".to_owned())
+        });
         let settled = match &found {
             Found::AsIntended | Found::SomethingElse { .. } => true,
             // What was refused does not arrive later.
@@ -562,7 +574,9 @@ fn report(
             "plan": plan.document(),
         });
         let error = match answer {
-            Answer::Refused(refusal) => Some(error_value(refusal, &refusal.to_string())),
+            Answer::Refused(refusal) => {
+                Some(error_value(refusal, &refusal.to_string())["error"].take())
+            }
             _ => None,
         };
         return document(options.output, code, results, error);
@@ -592,11 +606,16 @@ fn document(
     results: Value,
     error: Option<Value>,
 ) -> Result<Outcome> {
+    let mut outcome = Completeness::local();
+    if results["write"] == json!(Verdict::Unknown) {
+        outcome.complete = false;
+        outcome.reasons.push(Reason::SourceFailed);
+    }
     let output = OutputOptions {
         results_only: output.results_only && error.is_none(),
         ..output
     };
-    let mut document = output.document(&results, 1, &Completeness::local())?;
+    let mut document = output.document(&results, 1, &outcome)?;
     if let Some(error) = error {
         document.stdout["error"] = error;
     }

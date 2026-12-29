@@ -8,6 +8,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import sys
 import tempfile
 import types
@@ -421,8 +422,34 @@ class Recording(Folder):
         self.assertEqual([], self.killed)
         addon.Recorder(self.folder, False).request(self.flow(PLATFORM, "PATCH"))
         self.assertEqual(["PATCH"], self.killed)
-        addon.Recorder(self.folder, True).request(self.flow(PLATFORM, "PATCH"))
-        self.assertEqual(["PATCH"], self.killed)
+        # One that writes sends only the CHANGES, and only to the flows of the variables.
+        self.killed.clear()
+        named = {f"PAFLOW_LIVE_{name}": VARIABLES[name] for name in ("FLOW_ID", "BARE_FLOW_ID")}
+        row = "/api/data/v9.2/workflows({})"
+        flows = "/providers/Microsoft.ProcessSimple/environments/Default-1/flows/{}"
+        with mock.patch.dict(os.environ, named):
+            for host, method, path, passes in [
+                    (HOST, "PATCH", row.format(SETTINGS.flow_id), True),
+                    (HOST, "PATCH", row.format(STRANGER), False),
+                    (HOST, "DELETE", row.format(SETTINGS.flow_id), False),
+                    (FLOW, "POST", flows.format(SETTINGS.bare_flow_id) + "/stop", True),
+                    (FLOW, "POST", flows.format(SETTINGS.bare_flow_id) + "/start", False),
+                    (FLOW, "POST", flows.format(STRANGER) + "/stop", False),
+                    (PLATFORM, "PATCH", LIST, False)]:
+                request = self.flow(host, method)
+                request.request.path = path + "?x=1"
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual([] if passes else [method], self.killed, path)
+                self.killed.clear()
+
+    def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
+        made_up = clean.MADE_UP + "02"
+        schema = next(iter(tables.DEFINITION["$schema"]))
+        settings = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in
+                                {**VARIABLES, "PRIVATE": "AlphaDefault"}.items()})
+        for text, clear in [(f"Default-{made_up}", True), (f"/environments/Default-{made_up}", True), (schema, True),
+                            (f"AlphaDefault-{made_up}", False), ("a" * 36 + schema, False), (schema + "a" * 40, False)]:
+            self.assertEqual(clear, not list(clean.left({"x": text}, settings)), text)
 
 
 class Sentences(unittest.TestCase):

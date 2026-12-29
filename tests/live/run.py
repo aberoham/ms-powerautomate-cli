@@ -28,7 +28,8 @@ from clean import LIVE, ROOT, UNKNOWN
 class Run:
     """What a scenario uses: `paflow("env", "list")` runs a command and gives its parsed output."""
 
-    def __init__(self, program, raw, env, settings):
+    def __init__(self, program, raw, env, settings, writes=False):
+        self.writes = writes
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name,
@@ -58,7 +59,24 @@ class Run:
         self.good &= good
         # The output holds the tenant's data, so it is not printed.
         print(f"  {'ok ' if good else 'BAD'} exit {done.returncode}, {count} exchanges: paflow {' '.join(args)}")
+        if self.writes and not good:
+            # What was to be true before the next change is not.
+            raise Stopped
+        if self.writes and "--dry-run" in args:
+            self.made_for_tests(shown)
         return shown
+
+    def made_for_tests(self, shown):
+        """Stops unless a plan names a flow that this project made."""
+        name = (shown or {}).get("results", {}).get("plan", {}).get("target", {}).get("name", "")
+        if not name.startswith("paflow-"):
+            print("  BAD the flow was not made for tests")
+            self.good = False
+            raise Stopped
+
+
+class Stopped(Exception):
+    """A scenario that writes goes no further."""
 
 
 def signed_in(program, env, settings):
@@ -112,10 +130,13 @@ def record(name, scenario, program, folder, settings):
             time.sleep(0.2)
         else:
             sys.exit("the proxy did not start, so nothing was run")
-        run = Run(program, raw, environment(port, certificate, settings), settings)
+        run = Run(program, raw, environment(port, certificate, settings), settings, scenario.writes)
         signed_in(program, run.env, settings)
         print(f"{name} ({'WRITES' if scenario.writes else 'reads'})")
-        scenario(run)
+        try:
+            scenario(run)
+        except Stopped:
+            print("  stopped here")
     finally:
         proxy.terminate()
         proxy.wait()

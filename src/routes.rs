@@ -319,6 +319,9 @@ pub struct WriteRoute {
     pub at: Route,
     /// The answers that mean that the service took it.
     pub accepts: &'static [u16],
+    /// The permission that its token must have, where the service has one for
+    /// changes.
+    pub scope: Option<&'static str>,
 }
 
 /// Turns off the flow of a row. The body says so.
@@ -339,6 +342,7 @@ pub static CHANGE_WORKFLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[204],
+    scope: None,
 };
 
 /// Turns off a flow that no database holds.
@@ -359,6 +363,7 @@ pub static STOP_FLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[200],
+    scope: Some("Flows.Manage.All"),
 };
 
 /// Every change that the tool can send.

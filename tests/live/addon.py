@@ -168,12 +168,24 @@ class Recorder:
         if self.ours(flow) and not (self.out / "refused").exists():
             (self.out / "refused").write_text("nothing, but a request had no answer: record it again\n")
 
+    def known_change(self, flow):
+        """A route of CHANGES, and the two flows that the variables name."""
+        path = urllib.parse.unquote(flow.request.path.partition("?")[0])
+        flows = {os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() for name in ("FLOW_ID", "BARE_FLOW_ID")}
+        for change in clean.tables.CHANGES:
+            form = "(?P<id>[0-9A-Za-z-]+)".join(map(re.escape, change.path.rsplit("{id}", 1)))
+            form = form.replace(re.escape("{id}"), "[0-9A-Za-z-]+")
+            found = re.fullmatch(form, path)
+            if change.method == flow.request.method and found and found["id"].lower() in flows:
+                return True
+        return False
+
     def request(self, flow):
         """A scenario that only reads cannot send anything else, whatever `paflow` does."""
-        if not self.ours(flow) or (not self.writes and flow.request.method != "GET"):
+        if not self.ours(flow) or (flow.request.method != "GET" and not (self.writes and self.known_change(flow))):
             # First: whatever fails after this, nothing is sent.
             flow.kill()
-            (self.out / "refused").write_text("a request that is not a GET, or not to a service\n")
+            (self.out / "refused").write_text("a request that is not a GET or a known change to what was made for tests, or not to a service\n")
 
     def response(self, flow):
         if not self.ours(flow):

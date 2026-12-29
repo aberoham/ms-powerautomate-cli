@@ -46,7 +46,7 @@ FLOW_NAME = "Contoso Flow"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
-    "(?:Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
+    r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+",
     r"Made-up name \d+", r"A message of the service, number \d+\."]), re.I)
@@ -535,7 +535,7 @@ def strings(value, at="recording"):
 
 # A long public address, which looks like encoded text.
 # The same words in every definition, which can also be in a string of JSON.
-SCHEMA = re.compile("|".join(map(re.escape, tables.DEFINITION["$schema"])))
+SCHEMA = re.compile(r"(?<![\w+/=-])(?:" + "|".join(map(re.escape, tables.DEFINITION["$schema"])) + r")(?![\w+/=-])")
 
 
 def left(document, settings, replaced=()):
