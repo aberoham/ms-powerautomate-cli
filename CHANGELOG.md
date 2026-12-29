@@ -6,9 +6,9 @@
   again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
   It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
 
-## 0.1.0-rc.1
+## 0.1.0-rc.2
 
-The first release. It only reads.
+The first release. It only reads. `0.1.0-rc.1` was never published.
 
 - `paflow version` and `--help`, with `--json`, `--results-only` and `--plain`.
 - `paflow auth login` signs in with a device code, or with `--browser`, to the Power Automate service, the
