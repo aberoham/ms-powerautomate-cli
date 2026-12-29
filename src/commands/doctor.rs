@@ -12,7 +12,7 @@ use crate::env::Env;
 use crate::environment::{self, Database, OrgBinding, Source};
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Place, Surface};
-use crate::ids::{EnvironmentRef, FlowRef};
+use crate::ids::{EnvironmentRef, FlowRef, RunId};
 use crate::output::Completeness;
 use crate::probe::{Finding, Probe};
 
@@ -38,6 +38,12 @@ pub struct DoctorArgs {
         help = "The flow that a probe looks at, named as in 'flow get'"
     )]
     pub flow: Option<String>,
+    #[arg(
+        long,
+        requires = "probe",
+        help = "The run that a probe looks at, by its id from 'run list'"
+    )]
+    pub run: Option<String>,
 }
 
 struct Check {
@@ -98,7 +104,8 @@ pub async fn run(
     asked: Option<Need>,
 ) -> Result<Outcome> {
     if let Some(which) = args.probe {
-        return probe(env, options, credential, which, args.flow.as_deref()).await;
+        let about = (args.flow.as_deref(), args.run.as_deref());
+        return probe(env, options, credential, which, about).await;
     }
     let mut table = Table::new(options, &["SECTION", "CHECK", "STATUS", "EVIDENCE"])?;
     // The variable is a default for other commands. It does not turn the whole
@@ -181,7 +188,7 @@ async fn probe(
     options: &Options,
     credential: Credential,
     which: Probe,
-    reference: Option<&str>,
+    (reference, run): (Option<&str>, Option<&str>),
 ) -> Result<Outcome> {
     let mut table = Table::new(options, &["ABOUT", "FOUND"])?;
     let default = default_environment(env, &credential)?;
@@ -189,9 +196,19 @@ async fn probe(
     let reference = reference
         .map(|text| FlowRef::parse(&crate::cloud::PUBLIC, text))
         .transpose()?;
+    let run = run.map(RunId::parse).transpose()?;
+    let (one_flow, one_run) = which.wants();
+    if (one_flow && reference.is_none()) || (one_run && run.is_none()) {
+        return Err(PaflowError::message(match one_run {
+            true => "this probe looks at one run of a flow; add --flow and --run",
+            false => "this probe looks at one flow; add --flow",
+        }));
+    }
     let session = Session::of(env, options, credential)?;
     let findings = match Place::find(&session, &target).await {
-        Ok(place) => crate::probe::run(&session, &place, which, reference.as_ref()).await,
+        Ok(place) => {
+            crate::probe::run(&session, &place, which, reference.as_ref(), run.as_ref()).await
+        }
         // Its own words can hold ids and names.
         Err(error) => vec![Finding {
             about: "the environment",

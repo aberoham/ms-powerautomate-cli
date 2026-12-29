@@ -60,6 +60,13 @@ async fn environment(world: &World, database: bool) {
     answer(&world.platform, &at, &[], 200, record).await;
     let caller = json!({"OrganizationId": ORGANISATION, "UserId": USER});
     answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    // Unless a test says otherwise, no run is going.
+    Mock::given(method("GET"))
+        .and(path(format!("{}/runs", flow_path())))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": []})))
+        .with_priority(6)
+        .mount(&world.flow)
+        .await;
     if database {
         // Unless a test says otherwise, the id is a row's alone.
         let body = json!({"error": {"code": "FlowNotFound", "message": "no"}});
@@ -1125,4 +1132,36 @@ async fn w31_only_the_services_own_404_proves_a_deletion() {
     let told = delete(&world, &[], 4).await;
     assert_eq!(told["results"]["write"], "unknown", "{told}");
     assert!(!sent(&world.identity).await.is_empty());
+}
+
+#[tokio::test]
+async fn w33_the_plan_of_a_deletion_says_whether_a_run_is_going() {
+    for database in [true, false] {
+        for (status, code, expected) in [
+            ("Running", 200, "a run of it is going"),
+            ("Waiting", 200, "a run of it is going"),
+            ("", 200, "no run of it was seen going"),
+            ("", 403, "could not be read"),
+        ] {
+            let stored = match database {
+                true => row(0, 1),
+                false => record("Stopped"),
+            };
+            let world = deletes(database, stored, None, "", ResponseTemplate::new(418)).await;
+            let runs = format!("{}/runs", flow_path());
+            if code == 403 {
+                answer(&world.flow, &runs, &[], code, json!({})).await;
+            } else if !status.is_empty() {
+                let run = json!({"name": "1", "properties": {"status": status}});
+                let filter = format!("status eq '{status}'");
+                let query = [("$filter", filter.as_str())];
+                answer(&world.flow, &runs, &query, code, json!({"value": [run]})).await;
+            }
+            let args = [&DELETE[..], &["--dry-run", "--json"]].concat();
+            let told = document(&world.run(&args).await, 0);
+            let warnings = told["results"]["plan"]["warnings"].to_string();
+            assert!(warnings.contains(expected), "{status} {code}: {warnings}");
+            assert!(warnings.contains("cancels"), "{warnings}");
+        }
+    }
 }

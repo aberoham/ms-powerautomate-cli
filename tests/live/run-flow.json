@@ -1,0 +1,169 @@
+{
+ "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+ "contentVersion": "1.0.0.0",
+ "parameters": {
+  "$connections": {
+   "defaultValue": {},
+   "type": "Object"
+  },
+  "$authentication": {
+   "defaultValue": {},
+   "type": "SecureObject"
+  }
+ },
+ "triggers": {
+  "manual": {
+   "type": "Request",
+   "kind": "Button",
+   "inputs": {
+    "schema": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  }
+ },
+ "actions": {
+  "Zebra_first": {
+   "runAfter": {},
+   "type": "Compose",
+   "inputs": "contoso"
+  },
+  "Loop": {
+   "foreach": "@createArray(1,2,3)",
+   "actions": {
+    "Inner": {
+     "runAfter": {},
+     "type": "Compose",
+     "inputs": "@item()"
+    },
+    "Inner_fails_on_two": {
+     "runAfter": {
+      "Inner": [
+       "Succeeded"
+      ]
+     },
+     "type": "Compose",
+     "inputs": "@div(1,sub(item(),2))"
+    }
+   },
+   "runAfter": {
+    "Zebra_first": [
+     "Succeeded"
+    ]
+   },
+   "type": "Foreach"
+  },
+  "After_loop_skipped": {
+   "runAfter": {
+    "Loop": [
+     "Succeeded"
+    ]
+   },
+   "type": "Compose",
+   "inputs": "never"
+  },
+  "Handler": {
+   "actions": {
+    "In_scope": {
+     "runAfter": {},
+     "type": "Compose",
+     "inputs": "handled"
+    }
+   },
+   "runAfter": {
+    "Loop": [
+     "Failed",
+     "TimedOut"
+    ]
+   },
+   "type": "Scope"
+  },
+  "Secure": {
+   "runAfter": {
+    "Handler": [
+     "Succeeded"
+    ]
+   },
+   "type": "Compose",
+   "inputs": "hidden",
+   "runtimeConfiguration": {
+    "secureData": {
+     "properties": [
+      "inputs"
+     ]
+    }
+   }
+  },
+  "Big": {
+   "runAfter": {
+    "Secure": [
+     "Succeeded"
+    ]
+   },
+   "type": "Compose",
+   "inputs": "@range(1,40000)"
+  },
+  "Until_two": {
+   "actions": {
+    "In_until": {
+     "runAfter": {},
+     "type": "Compose",
+     "inputs": "again"
+    }
+   },
+   "runAfter": {
+    "Big": [
+     "Succeeded"
+    ]
+   },
+   "expression": "@equals(iterationIndexes('Until_two'),1)",
+   "limit": {
+    "count": 3,
+    "timeout": "PT5M"
+   },
+   "type": "Until"
+  },
+  "Check": {
+   "actions": {
+    "Yes": {
+     "runAfter": {},
+     "type": "Compose",
+     "inputs": "yes"
+    }
+   },
+   "runAfter": {
+    "Until_two": [
+     "Succeeded"
+    ]
+   },
+   "else": {
+    "actions": {
+     "No": {
+      "runAfter": {},
+      "type": "Compose",
+      "inputs": "no"
+     }
+    }
+   },
+   "expression": {
+    "equals": [
+     1,
+     1
+    ]
+   },
+   "type": "If"
+  },
+  "Alpha_last": {
+   "runAfter": {
+    "Check": [
+     "Succeeded"
+    ]
+   },
+   "type": "Compose",
+   "inputs": "@int('x')"
+  }
+ },
+ "outputs": {}
+}

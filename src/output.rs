@@ -118,6 +118,13 @@ impl Completeness {
         }
     }
 
+    /// With a reason of its own why not all that was asked for can be there.
+    pub fn short_of(mut self, reason: Reason) -> Self {
+        self.complete = false;
+        self.reasons.push(reason);
+        self
+    }
+
     /// With so many records whose links contradict each other.
     pub fn unresolved(mut self, count: u64) -> Self {
         self.unresolved = count;

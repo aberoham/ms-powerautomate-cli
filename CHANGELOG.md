@@ -9,6 +9,12 @@
 - `paflow flow delete` deletes one flow that is off. It first saves a copy of what is stored of the flow. To approve it you
   type the start of the flow's id; `--yes` counts only beside `--expect-digest`.
 
+- `paflow run list`, `run get` and `run actions` show the runs of a flow, why one failed and what each action did, in the
+  order they started. `--repetitions` shows each time that an action in a loop ran. `run list` takes `--status`, `--since`
+  and `--until`. The flow service keeps runs for 30 days, and the output says so.
+- `paflow trigger list` and `trigger history` show what starts a flow, and each time that it looked.
+- The plan of `flow delete` says whether a run is still going.
+- `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`.
 - `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.
 - An empty `flow list` says that it proves nothing. `doctor --env` says when a service answered with no flow. `auth status` says how
   to add Dataverse. The column `KIND` says `not stated` where the flow service was the only source.

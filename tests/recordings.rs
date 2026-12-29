@@ -19,12 +19,14 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 7] = [
+const PLACEHOLDERS: [(&str, &str); 9] = [
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
     ("{flow}", "00000000-0000-4000-8000-000000000032"),
     ("{flow_name}", "Contoso Flow"),
     ("{bare_flow}", "00000000-0000-4000-8000-000000000033"),
+    ("{run_flow}", "00000000-0000-4000-8000-000000000034"),
+    ("{run}", "08580000000000000000000000001CU01"),
     (
         "{default_env}",
         "Default-00000000-0000-4000-8000-000000000002",

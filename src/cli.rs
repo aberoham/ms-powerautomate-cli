@@ -17,6 +17,8 @@ use crate::commands::auth::AuthCommand;
 use crate::commands::doctor::DoctorArgs;
 use crate::commands::env::EnvCommand;
 use crate::commands::flow::FlowCommand;
+use crate::commands::run::RunCommand;
+use crate::commands::trigger::TriggerCommand;
 use crate::commands::{Options, Target};
 use crate::env::{Env, TOKEN_STORE};
 use crate::error::{PaflowError, Result};
@@ -147,6 +149,10 @@ enum Command {
     Env(EnvCommand),
     #[command(subcommand, about = "Cloud flows")]
     Flow(FlowCommand),
+    #[command(subcommand, about = "Runs of a flow, and what each action did")]
+    Run(RunCommand),
+    #[command(subcommand, about = "What starts a flow, and whether it did")]
+    Trigger(TriggerCommand),
     #[command(
         about = "Show what this sign-in can do, and how that is known; --env looks at \
 one environment"
@@ -298,6 +304,8 @@ impl Command {
         match self {
             Self::Env(command) => command.need(target),
             Self::Flow(command) => command.need(target),
+            Self::Run(command) => command.need(target),
+            Self::Trigger(command) => command.need(target),
             Self::Auth(command) => command.need(target),
             Self::Doctor(args) => Ok(args.probe.map_or(Need::Nothing, Probe::need)),
             Self::Version => Ok(Need::Nothing),
@@ -320,6 +328,11 @@ const SAMPLES: &[(&str, &str)] = &[
     ("flow diff", "contoso-dev contoso-flow flow.json"),
     ("flow disable", "contoso-dev contoso-flow"),
     ("flow delete", "contoso-dev contoso-flow"),
+    ("run list", "contoso-dev contoso-flow"),
+    ("run get", "contoso-dev contoso-flow run-1"),
+    ("run actions", "contoso-dev contoso-flow run-1"),
+    ("trigger list", "contoso-dev contoso-flow"),
+    ("trigger history", "contoso-dev contoso-flow manual"),
 ];
 
 fn needs() -> Vec<(String, Need)> {
@@ -428,6 +441,8 @@ async fn dispatch(
         Command::Version => version(env, output),
         Command::Env(command) => crate::commands::env::run(env, &options, command).await,
         Command::Flow(command) => crate::commands::flow::run(env, &options, command).await,
+        Command::Run(command) => crate::commands::run::run(env, &options, command).await,
+        Command::Trigger(command) => crate::commands::trigger::run(env, &options, command).await,
         Command::Doctor(args) => {
             let credential = crate::commands::stored(env, &options)?;
             let asked = match &args.command {

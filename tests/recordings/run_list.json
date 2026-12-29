@@ -1,0 +1,2407 @@
+{
+ "recorded": "2026-12-29",
+ "steps": [
+  {
+   "args": [
+    "run",
+    "list",
+    "{env}",
+    "workflow:{run_flow}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/08580000000000000000000000001CU01",
+        "isMigrationSource": false,
+        "name": "08580000000000000000000000001CU01",
+        "properties": {
+         "code": "ActionFailed",
+         "correlation": {
+          "clientTrackingId": "08580000000000000000000000001CU01"
+         },
+         "endTime": "2026-01-01T00:00:14.0000000Z",
+         "error": {
+          "code": "ActionFailed",
+          "message": "A message of the service, number 1.",
+          "messageTemplate": "A message of the service, number 1."
+         },
+         "isAborted": false,
+         "startTime": "2026-01-01T00:00:11.0000000Z",
+         "status": "Failed",
+         "trigger": {
+          "correlation": {
+           "clientTrackingId": "08580000000000000000000000001CU01"
+          },
+          "endTime": "2026-01-01T00:00:10.0000000Z",
+          "inputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-1"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-1",
+           "uri": "https://service-2.contoso.example/start"
+          },
+          "name": "manual",
+          "originHistoryName": "08580000000000000000000000001CU01",
+          "outputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-2"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-2",
+           "uri": "https://service-3.contoso.example/start"
+          },
+          "startTime": "2026-01-01T00:00:10.0000000Z",
+          "status": "Succeeded"
+         }
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/runs"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/08580000000000000000000000002CU01",
+        "isMigrationSource": false,
+        "name": "08580000000000000000000000002CU01",
+        "properties": {
+         "code": "ActionFailed",
+         "correlation": {
+          "clientTrackingId": "08580000000000000000000000002CU01"
+         },
+         "endTime": "2026-01-01T00:00:15.0000000Z",
+         "error": {
+          "code": "ActionFailed",
+          "message": "A message of the service, number 1.",
+          "messageTemplate": "A message of the service, number 1."
+         },
+         "isAborted": false,
+         "startTime": "2026-01-01T00:00:09.0000000Z",
+         "status": "Failed",
+         "trigger": {
+          "correlation": {
+           "clientTrackingId": "08580000000000000000000000002CU01"
+          },
+          "endTime": "2026-01-01T00:00:08.0000000Z",
+          "inputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-1"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-1",
+           "uri": "https://service-4.contoso.example/start"
+          },
+          "name": "manual",
+          "originHistoryName": "08580000000000000000000000002CU01",
+          "outputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-3"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-3",
+           "uri": "https://service-5.contoso.example/start"
+          },
+          "startTime": "2026-01-01T00:00:08.0000000Z",
+          "status": "Succeeded"
+         }
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/runs"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs?api-version=2016-11-01&$top=250"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 2,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "flow-service": {
+       "covers": "runs that started in the last 30 days, which is how long the flow service keeps them",
+       "items": 2,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "code": "ActionFailed",
+      "duration_ms": 3000,
+      "ended_at": "2026-01-01T00:00:14.0000000Z",
+      "error": {
+       "code": "ActionFailed",
+       "message": "A message of the service, number 1."
+      },
+      "id": "08580000000000000000000000001CU01",
+      "raw_status": "Failed",
+      "started_at": "2026-01-01T00:00:11.0000000Z",
+      "status": "failed",
+      "tracking_id": "08580000000000000000000000001CU01",
+      "trigger": "manual"
+     },
+     {
+      "code": "ActionFailed",
+      "duration_ms": 6000,
+      "ended_at": "2026-01-01T00:00:15.0000000Z",
+      "error": {
+       "code": "ActionFailed",
+       "message": "A message of the service, number 1."
+      },
+      "id": "08580000000000000000000000002CU01",
+      "raw_status": "Failed",
+      "started_at": "2026-01-01T00:00:09.0000000Z",
+      "status": "failed",
+      "tracking_id": "08580000000000000000000000002CU01",
+      "trigger": "manual"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "run",
+    "list",
+    "{env}",
+    "workflow:{run_flow}",
+    "--status",
+    "failed",
+    "--limit",
+    "1",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "nextLink": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs?api-version=2016-11-01&$filter=status%20eq%20%27Failed%27&$top=1&$skiptoken=made-up-token-4&skiptokenSourceIndex=0",
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/08580000000000000000000000001CU01",
+        "isMigrationSource": false,
+        "name": "08580000000000000000000000001CU01",
+        "properties": {
+         "code": "ActionFailed",
+         "correlation": {
+          "clientTrackingId": "08580000000000000000000000001CU01"
+         },
+         "endTime": "2026-01-01T00:00:14.0000000Z",
+         "error": {
+          "code": "ActionFailed",
+          "message": "A message of the service, number 1.",
+          "messageTemplate": "A message of the service, number 1."
+         },
+         "isAborted": false,
+         "startTime": "2026-01-01T00:00:11.0000000Z",
+         "status": "Failed",
+         "trigger": {
+          "correlation": {
+           "clientTrackingId": "08580000000000000000000000001CU01"
+          },
+          "endTime": "2026-01-01T00:00:10.0000000Z",
+          "inputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-1"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-1",
+           "uri": "https://service-2.contoso.example/start"
+          },
+          "name": "manual",
+          "originHistoryName": "08580000000000000000000000001CU01",
+          "outputsLink": {
+           "contentHash": {
+            "algorithm": "md5",
+            "value": "made-up-token-2"
+           },
+           "contentSize": 1,
+           "contentVersion": "made-up-token-2",
+           "uri": "https://service-3.contoso.example/start"
+          },
+          "startTime": "2026-01-01T00:00:10.0000000Z",
+          "status": "Succeeded"
+         }
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/runs"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs?api-version=2016-11-01&$filter=status%20eq%20%27Failed%27&$top=1"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": false,
+     "limited": true,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "flow-service": {
+       "covers": "runs that started in the last 30 days, which is how long the flow service keeps them",
+       "items": 1,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "code": "ActionFailed",
+      "duration_ms": 3000,
+      "ended_at": "2026-01-01T00:00:14.0000000Z",
+      "error": {
+       "code": "ActionFailed",
+       "message": "A message of the service, number 1."
+      },
+      "id": "08580000000000000000000000001CU01",
+      "raw_status": "Failed",
+      "started_at": "2026-01-01T00:00:11.0000000Z",
+      "status": "failed",
+      "tracking_id": "08580000000000000000000000001CU01",
+      "trigger": "manual"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "run",
+    "list",
+    "{env}",
+    "workflow:{run_flow}",
+    "--status",
+    "running",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=250"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 0,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "flow-service": {
+       "covers": "runs that started in the last 30 days, which is how long the flow service keeps them",
+       "items": 0,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": []
+   }
+  },
+  {
+   "args": [
+    "run",
+    "get",
+    "{env}",
+    "workflow:{run_flow}",
+    "{run}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/08580000000000000000000000001CU01",
+      "isMigrationSource": false,
+      "name": "08580000000000000000000000001CU01",
+      "properties": {
+       "code": "ActionFailed",
+       "correlation": {
+        "clientTrackingId": "08580000000000000000000000001CU01"
+       },
+       "endTime": "2026-01-01T00:00:14.0000000Z",
+       "error": {
+        "code": "ActionFailed",
+        "message": "A message of the service, number 1.",
+        "messageTemplate": "A message of the service, number 1."
+       },
+       "isAborted": false,
+       "startTime": "2026-01-01T00:00:11.0000000Z",
+       "status": "Failed",
+       "trigger": {
+        "correlation": {
+         "clientTrackingId": "08580000000000000000000000001CU01"
+        },
+        "endTime": "2026-01-01T00:00:10.0000000Z",
+        "inputsLink": {
+         "contentHash": {
+          "algorithm": "md5",
+          "value": "made-up-token-1"
+         },
+         "contentSize": 1,
+         "contentVersion": "made-up-token-1",
+         "uri": "https://service-2.contoso.example/start"
+        },
+        "name": "manual",
+        "originHistoryName": "08580000000000000000000000001CU01",
+        "outputsLink": {
+         "contentHash": {
+          "algorithm": "md5",
+          "value": "made-up-token-2"
+         },
+         "contentSize": 1,
+         "contentVersion": "made-up-token-2",
+         "uri": "https://service-3.contoso.example/start"
+        },
+        "startTime": "2026-01-01T00:00:10.0000000Z",
+        "status": "Succeeded"
+       }
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows/runs"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/08580000000000000000000000001CU01?api-version=2016-11-01"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "code": "ActionFailed",
+     "duration_ms": 3000,
+     "ended_at": "2026-01-01T00:00:14.0000000Z",
+     "error": {
+      "code": "ActionFailed",
+      "message": "A message of the service, number 1."
+     },
+     "flow": {
+      "name": "Made-up name 3",
+      "reference": "service:00000000-0000-4000-8000-000000000034"
+     },
+     "id": "08580000000000000000000000001CU01",
+     "raw_status": "Failed",
+     "started_at": "2026-01-01T00:00:11.0000000Z",
+     "status": "failed",
+     "tracking_id": "08580000000000000000000000001CU01",
+     "trigger": "manual"
+    }
+   }
+  },
+  {
+   "args": [
+    "run",
+    "get",
+    "{env}",
+    "workflow:{run_flow}",
+    "{unknown}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005a",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005a",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004e",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004f"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "error": {
+       "code": "AzureResourceManagerRequestFailed",
+       "message": "A message of the service, number 2."
+      }
+     },
+     "status": 400,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/runs/00000000-0000-4000-8000-0000000000ff?api-version=2016-11-01"
+    }
+   ],
+   "exit": 1,
+   "stderr": "",
+   "stdout": {
+    "error": {
+     "code": "Unknown",
+     "message": "api.flow.microsoft.com answered HTTP 400 (route: flow-service.run, which Microsoft does not support; code: AzureResourceManagerRequestFailed; the service said: A message of the service, number 2.; x-ms-request-id: 00000000-0000-4000-8000-00000000004e; x-ms-service-request-id: 00000000-0000-4000-8000-00000000004f; x-ms-correlation-id: 00000000-0000-4000-8000-00000000005a; x-ms-correlation-request-id: 00000000-0000-4000-8000-00000000005a)",
+     "request_ids": {
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005a",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005a",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004e",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004f"
+     },
+     "route": "flow-service.run",
+     "service_code": "AzureResourceManagerRequestFailed",
+     "status": 400
+    }
+   }
+  },
+  {
+   "args": [
+    "trigger",
+    "list",
+    "{env}",
+    "workflow:{run_flow}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers/manual",
+        "name": "manual",
+        "properties": {
+         "changedTime": "2026-01-01T00:00:06.0000000Z",
+         "createdTime": "2026-01-01T00:00:05.0000000Z",
+         "provisioningState": "Succeeded",
+         "state": "Enabled"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/triggers"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers?api-version=2016-11-01"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "flow-service": {
+       "covers": "the triggers of the flow while it is on",
+       "items": 1,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "changed_at": "2026-01-01T00:00:06.0000000Z",
+      "created_at": "2026-01-01T00:00:05.0000000Z",
+      "name": "manual",
+      "state": "Enabled"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "trigger",
+    "history",
+    "{env}",
+    "workflow:{run_flow}",
+    "manual",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers/manual/histories/08580000000000000000000000001CU01",
+        "name": "08580000000000000000000000001CU01",
+        "properties": {
+         "correlation": {
+          "clientTrackingId": "08580000000000000000000000001CU01"
+         },
+         "endTime": "2026-01-01T00:00:13.0000000Z",
+         "fired": true,
+         "inputsLink": {
+          "contentHash": {
+           "algorithm": "md5",
+           "value": "made-up-token-1"
+          },
+          "contentSize": 1,
+          "contentVersion": "made-up-token-1",
+          "uri": "https://service-6.contoso.example/start"
+         },
+         "outputsLink": {
+          "contentHash": {
+           "algorithm": "md5",
+           "value": "made-up-token-2"
+          },
+          "contentSize": 1,
+          "contentVersion": "made-up-token-2",
+          "uri": "https://service-7.contoso.example/start"
+         },
+         "run": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-00000000004c/runs/08580000000000000000000000001CU01",
+          "isMigrationSource": false,
+          "name": "08580000000000000000000000001CU01",
+          "type": "Microsoft.ProcessSimple/environments/flows/runs"
+         },
+         "startTime": "2026-01-01T00:00:10.0000000Z",
+         "status": "Succeeded"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/triggers/histories"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers/manual/histories/08580000000000000000000000002CU01",
+        "name": "08580000000000000000000000002CU01",
+        "properties": {
+         "correlation": {
+          "clientTrackingId": "08580000000000000000000000002CU01"
+         },
+         "endTime": "2026-01-01T00:00:12.0000000Z",
+         "fired": true,
+         "inputsLink": {
+          "contentHash": {
+           "algorithm": "md5",
+           "value": "made-up-token-1"
+          },
+          "contentSize": 1,
+          "contentVersion": "made-up-token-1",
+          "uri": "https://service-8.contoso.example/start"
+         },
+         "outputsLink": {
+          "contentHash": {
+           "algorithm": "md5",
+           "value": "made-up-token-3"
+          },
+          "contentSize": 1,
+          "contentVersion": "made-up-token-3",
+          "uri": "https://service-9.contoso.example/start"
+         },
+         "run": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-00000000004c/runs/08580000000000000000000000002CU01",
+          "isMigrationSource": false,
+          "name": "08580000000000000000000000002CU01",
+          "type": "Microsoft.ProcessSimple/environments/flows/runs"
+         },
+         "startTime": "2026-01-01T00:00:08.0000000Z",
+         "status": "Succeeded"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows/triggers/histories"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers/manual/histories?api-version=2016-11-01&$top=250"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 2,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {
+      "flow-service": {
+       "covers": "each time that the trigger looked or was called, as far back as the flow service keeps it",
+       "items": 2,
+       "pages": 1,
+       "status": "read"
+      }
+     },
+     "unresolved": 0
+    },
+    "results": [
+     {
+      "code": null,
+      "duration_ms": 3000,
+      "ended_at": "2026-01-01T00:00:13.0000000Z",
+      "error": null,
+      "fired": true,
+      "id": "08580000000000000000000000001CU01",
+      "raw_status": "Succeeded",
+      "run": "08580000000000000000000000001CU01",
+      "started_at": "2026-01-01T00:00:10.0000000Z",
+      "status": "succeeded",
+      "tracking_id": "08580000000000000000000000001CU01"
+     },
+     {
+      "code": null,
+      "duration_ms": 4000,
+      "ended_at": "2026-01-01T00:00:12.0000000Z",
+      "error": null,
+      "fired": true,
+      "id": "08580000000000000000000000002CU01",
+      "raw_status": "Succeeded",
+      "run": "08580000000000000000000000002CU01",
+      "started_at": "2026-01-01T00:00:08.0000000Z",
+      "status": "succeeded",
+      "tracking_id": "08580000000000000000000000002CU01"
+     }
+    ]
+   }
+  },
+  {
+   "args": [
+    "trigger",
+    "history",
+    "{env}",
+    "workflow:{run_flow}",
+    "nothing",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Made-up name 3",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 1,
+      "statuscode": 2,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000034",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000034)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034",
+      "name": "00000000-0000-4000-8000-000000000034",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {},
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Foreach"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Scope"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Until"
+         },
+         {
+          "type": "If"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         },
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 3",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031",
+        "name": "00000000-0000-4000-8000-000000000031",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "sharingType": "CommonDataService",
+       "state": "Started",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner",
+       "workflowEntityId": "00000000-0000-4000-8000-000000000034"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005d",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005d",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000005b",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005c"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "error": {
+       "code": "AzureResourceManagerRequestFailed",
+       "message": "A message of the service, number 3."
+      }
+     },
+     "status": 404,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000034/triggers/nothing/histories?api-version=2016-11-01&$top=250"
+    }
+   ],
+   "exit": 1,
+   "stderr": "",
+   "stdout": {
+    "error": {
+     "code": "NotFoundOrHidden",
+     "message": "api.flow.microsoft.com answered HTTP 404: it is missing, hidden from this account, or not on this surface (route: flow-service.trigger-history, which Microsoft does not support; code: AzureResourceManagerRequestFailed; the service said: A message of the service, number 3.; x-ms-request-id: 00000000-0000-4000-8000-00000000005b; x-ms-service-request-id: 00000000-0000-4000-8000-00000000005c; x-ms-correlation-id: 00000000-0000-4000-8000-00000000005d; x-ms-correlation-request-id: 00000000-0000-4000-8000-00000000005d)",
+     "request_ids": {
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005d",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005d",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000005b",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005c"
+     },
+     "route": "flow-service.trigger-history",
+     "service_code": "AzureResourceManagerRequestFailed",
+     "status": 404
+    }
+   }
+  }
+ ],
+ "synthetic": false
+}

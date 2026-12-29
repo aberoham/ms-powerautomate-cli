@@ -13,9 +13,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004a"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -30,7 +28,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -60,9 +58,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000004c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -73,18 +69,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000004f",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004f"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -96,28 +90,26 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000005b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005b"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -128,18 +120,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000005c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -151,23 +141,53 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
       "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 0,
@@ -202,13 +222,13 @@
        "managed": "false",
        "name": "Contoso Flow",
        "organisation": "00000000-0000-4000-8000-000000000021",
-       "owner": "00000000-0000-4000-8000-00000000004e",
+       "owner": "00000000-0000-4000-8000-00000000004b",
        "state": "off"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
@@ -228,9 +248,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005e",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005d"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -245,7 +263,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -275,9 +293,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000005f",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005f"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -288,18 +304,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000006a",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000006a"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -311,28 +325,26 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000006b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000006b"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -343,18 +355,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000006c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000006c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -366,23 +376,53 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
       "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 3,
@@ -422,13 +462,13 @@
        "managed": "false",
        "name": "Contoso Flow",
        "organisation": "00000000-0000-4000-8000-000000000021",
-       "owner": "00000000-0000-4000-8000-00000000004e",
+       "owner": "00000000-0000-4000-8000-00000000004b",
        "state": "off"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
@@ -449,9 +489,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000006e",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000006d"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -466,7 +504,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -496,9 +534,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000006f",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000006f"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -509,18 +545,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000007a",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000007a"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -532,28 +566,26 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000007b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000007b"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -564,18 +596,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000007c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000007c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -587,23 +617,53 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
       "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 3,
@@ -643,13 +703,13 @@
        "managed": "false",
        "name": "Contoso Flow",
        "organisation": "00000000-0000-4000-8000-000000000021",
-       "owner": "00000000-0000-4000-8000-00000000004e",
+       "owner": "00000000-0000-4000-8000-00000000004b",
        "state": "off"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
@@ -672,9 +732,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000007e",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000007d"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -689,7 +747,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -719,9 +777,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000007f",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000007f"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -732,18 +788,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000008a",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000008a"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -755,28 +809,26 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000008b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000008b"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -787,18 +839,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000008c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000008c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -810,29 +860,57 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
       "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000008e",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000008d"
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/00000000-0000-4000-8000-000000000031/flows/00000000-0000-4000-8000-000000000032/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -847,7 +925,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -877,9 +955,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000008f",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000008f"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -890,18 +966,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000009a",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009a"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -913,28 +987,26 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000009b",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009b"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -945,18 +1017,16 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000009c",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009c"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -968,29 +1038,27 @@
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
       "@odata.etag": "W/\"1\"",
-      "_ownerid_value": "00000000-0000-4000-8000-00000000004e",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
       "category": 5,
       "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
-      "createdon": "2026-01-01T00:00:03Z",
+      "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:03Z",
+      "modifiedon": "2026-01-01T00:00:05Z",
       "name": "Contoso Flow",
       "resourceid": null,
       "statecode": 0,
       "statuscode": 1,
       "type": 1,
       "workflowid": "00000000-0000-4000-8000-000000000032",
-      "workflowidunique": "00000000-0000-4000-8000-00000000005a"
+      "workflowidunique": "00000000-0000-4000-8000-00000000004c"
      },
      "status": 200,
      "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
     },
     {
      "headers": {
-      "content-type": "text/html; charset=utf-8",
-      "req_id": "00000000-0000-4000-8000-00000000009d",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009d"
+      "content-type": "text/html; charset=utf-8"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "DELETE",
@@ -1006,8 +1074,8 @@
     {
      "headers": {
       "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-00000000009e",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009e"
+      "req_id": "00000000-0000-4000-8000-00000000004d",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004d"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -1063,13 +1131,13 @@
        "managed": "false",
        "name": "Contoso Flow",
        "organisation": "00000000-0000-4000-8000-000000000021",
-       "owner": "00000000-0000-4000-8000-00000000004e",
+       "owner": "00000000-0000-4000-8000-00000000004b",
        "state": "off"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
@@ -1092,9 +1160,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000a0",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000009f"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -1109,7 +1175,7 @@
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
       },
-      "createdDateTime": "2026-01-01T00:00:01.00000Z",
+      "createdDateTime": "2026-01-01T00:00:04.00000Z",
       "createdFor": {
        "id": "00000000-0000-4000-8000-000000000011",
        "type": "User"
@@ -1139,9 +1205,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-0000000000a1",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a1"
+      "content-type": "application/json; odata.metadata=minimal"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -1152,9 +1216,9 @@
      },
      "response": {
       "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
-      "BusinessUnitId": "00000000-0000-4000-8000-00000000004d",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
       "OrganizationId": "00000000-0000-4000-8000-000000000021",
-      "UserId": "00000000-0000-4000-8000-00000000004e"
+      "UserId": "00000000-0000-4000-8000-00000000004b"
      },
      "status": 200,
      "target": "/api/data/v9.2/WhoAmI"
@@ -1162,8 +1226,8 @@
     {
      "headers": {
       "content-type": "application/json; odata.metadata=minimal",
-      "req_id": "00000000-0000-4000-8000-0000000000a2",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a2"
+      "req_id": "00000000-0000-4000-8000-00000000004e",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004e"
      },
      "host": "contoso.crm.dynamics.com",
      "method": "GET",
@@ -1187,10 +1251,10 @@
    "stdout": {
     "error": {
      "code": "NotFoundOrHidden",
-     "message": "contoso.crm.dynamics.com answered HTTP 404: it is missing, hidden from this account, or not on this surface (route: dataverse.workflow; code: 0x80040217; the service said: A message of the service, number 1.; x-ms-service-request-id: 00000000-0000-4000-8000-0000000000a2; req_id: 00000000-0000-4000-8000-0000000000a2)",
+     "message": "contoso.crm.dynamics.com answered HTTP 404: it is missing, hidden from this account, or not on this surface (route: dataverse.workflow; code: 0x80040217; the service said: A message of the service, number 1.; x-ms-service-request-id: 00000000-0000-4000-8000-00000000004e; req_id: 00000000-0000-4000-8000-00000000004e)",
      "request_ids": {
-      "req_id": "00000000-0000-4000-8000-0000000000a2",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a2"
+      "req_id": "00000000-0000-4000-8000-00000000004e",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004e"
      },
      "route": "dataverse.workflow",
      "service_code": "0x80040217",
@@ -1210,9 +1274,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000a4",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a3"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -1227,7 +1289,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -1246,11 +1308,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000a7",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000a7",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000a5",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a6"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1263,7 +1321,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1348,11 +1406,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000aa",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000aa",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000a8",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000a9"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1365,7 +1419,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1447,6 +1501,36 @@
      },
      "status": 200,
      "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 0,
@@ -1486,7 +1570,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -1507,9 +1591,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000ac",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000ab"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -1524,7 +1606,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -1543,11 +1625,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000af",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000af",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000ad",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000ae"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1560,7 +1638,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1645,11 +1723,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000b2",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000b2",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000b0",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000b1"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1662,7 +1736,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1744,6 +1818,36 @@
      },
      "status": 200,
      "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 3,
@@ -1788,7 +1892,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -1810,9 +1914,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000b4",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000b3"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -1827,7 +1929,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -1846,11 +1948,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000b7",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000b7",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000b5",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000b6"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1863,7 +1961,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1948,11 +2046,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000ba",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000ba",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000b8",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000b9"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -1965,7 +2059,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2047,6 +2141,36 @@
      },
      "status": 200,
      "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
     }
    ],
    "exit": 3,
@@ -2091,7 +2215,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -2116,9 +2240,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000bc",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000bb"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -2133,7 +2255,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -2152,11 +2274,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000bf",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000bf",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000bd",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000be"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2169,7 +2287,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2254,11 +2372,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000c2",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000c2",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000c0",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000c1"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2271,7 +2385,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2356,9 +2470,37 @@
     },
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000c4",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000c3"
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -2373,7 +2515,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -2392,11 +2534,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000c7",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000c7",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000c5",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000c6"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2409,7 +2547,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2494,11 +2632,7 @@
     },
     {
      "headers": {
-      "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000ca",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000ca",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000c8",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000c9"
+      "content-type": "application/json; charset=utf-8"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2511,7 +2645,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:07.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2595,12 +2729,7 @@
      "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
     },
     {
-     "headers": {
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000cd",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000cd",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000cb",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000cc"
-     },
+     "headers": {},
      "host": "api.flow.microsoft.com",
      "method": "DELETE",
      "requestHeaders": {
@@ -2612,10 +2741,10 @@
     {
      "headers": {
       "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000d0",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000d0",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000ce",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000cf"
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005b",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005b",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004f",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005a"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2674,7 +2803,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
-       "whether a run is still going was not checked. Deleting a flow cancels its runs",
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -2698,9 +2827,7 @@
    "exchanges": [
     {
      "headers": {
-      "content-type": "application/json; odata.metadata=none; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000d2",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000d1"
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
      },
      "host": "api.powerplatform.com",
      "method": "GET",
@@ -2715,7 +2842,7 @@
        "id": "SYSTEM",
        "type": "NotSpecified"
       },
-      "createdDateTime": "2026-01-01T00:00:04.0000000Z",
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
       "deletedDateTime": "2026-01-01T00:00:02Z",
       "geo": "region-1",
       "id": "Default-00000000-0000-4000-8000-000000000002",
@@ -2735,10 +2862,10 @@
     {
      "headers": {
       "content-type": "application/json; charset=utf-8",
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000d5",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000d5",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000d3",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000d4"
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005e",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005e",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000005c",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005d"
      },
      "host": "api.flow.microsoft.com",
      "method": "GET",
@@ -2760,12 +2887,12 @@
    "stdout": {
     "error": {
      "code": "NotFoundOrHidden",
-     "message": "api.flow.microsoft.com answered HTTP 404: it is missing, hidden from this account, or not on this surface (route: flow-service.flow, which Microsoft does not support; code: FlowSoftDeleted; the service said: A message of the service, number 2.; x-ms-request-id: 00000000-0000-4000-8000-0000000000d3; x-ms-service-request-id: 00000000-0000-4000-8000-0000000000d4; x-ms-correlation-id: 00000000-0000-4000-8000-0000000000d5; x-ms-correlation-request-id: 00000000-0000-4000-8000-0000000000d5)",
+     "message": "api.flow.microsoft.com answered HTTP 404: it is missing, hidden from this account, or not on this surface (route: flow-service.flow, which Microsoft does not support; code: FlowSoftDeleted; the service said: A message of the service, number 2.; x-ms-request-id: 00000000-0000-4000-8000-00000000005c; x-ms-service-request-id: 00000000-0000-4000-8000-00000000005d; x-ms-correlation-id: 00000000-0000-4000-8000-00000000005e; x-ms-correlation-request-id: 00000000-0000-4000-8000-00000000005e)",
      "request_ids": {
-      "x-ms-correlation-id": "00000000-0000-4000-8000-0000000000d5",
-      "x-ms-correlation-request-id": "00000000-0000-4000-8000-0000000000d5",
-      "x-ms-request-id": "00000000-0000-4000-8000-0000000000d3",
-      "x-ms-service-request-id": "00000000-0000-4000-8000-0000000000d4"
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000005e",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000005e",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000005c",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000005d"
      },
      "route": "flow-service.flow",
      "service_code": "FlowSoftDeleted",

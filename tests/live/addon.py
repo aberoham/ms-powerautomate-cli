@@ -121,10 +121,12 @@ def permit_text(command, service):
 
 
 class Recorder:
-    def __init__(self, out, writes, ours=""):
+    def __init__(self, out, writes, ours="", runs=""):
         self.out, self.writes, self.count = Path(out), writes, 0
         # The id of the environment made for tests.
         self.environment, self.kinds = ours.lower(), {}
+        # The id of the flow whose runs are recorded.
+        self.runs = runs
 
     def running(self):
         """`run.py` waits for this, so that no command runs without the rules above."""
@@ -148,6 +150,9 @@ class Recorder:
             return
         # Another filter is another list. Another page is not.
         path, _, query = flow.request.path.partition("?")
+        # Whatever is below this flow was made for tests, and nothing of it is in another list.
+        if self.runs and re.search(f"/flows/{re.escape(self.runs)}/", path, re.I):
+            return
         asked = sorted(pair for pair in query.split("&") if "token" not in pair.partition("=")[0].lower())
         seen = self.kinds.setdefault((step, path, *asked), set())
         kept = []
@@ -258,4 +263,4 @@ class Recorder:
 
 if "PAFLOW_LIVE_RAW" in os.environ:
     addons = [Recorder(os.environ["PAFLOW_LIVE_RAW"], os.environ.get("PAFLOW_LIVE_MAY_WRITE") == "yes",
-                       os.environ.get("PAFLOW_LIVE_ENV_ID", ""))]
+                       os.environ.get("PAFLOW_LIVE_ENV_ID", ""), os.environ.get("PAFLOW_LIVE_RUN_FLOW_ID", ""))]

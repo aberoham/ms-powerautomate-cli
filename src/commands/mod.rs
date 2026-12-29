@@ -15,12 +15,15 @@ use crate::error::{PaflowError, Result};
 use crate::http::{HttpClient, Settings, Transport};
 use crate::ids::EnvironmentRef;
 use crate::output::{sanitize, Completeness, OutputFormat, OutputOptions};
+use crate::redact::Redactor;
 use crate::token::TokenProvider;
 
 pub mod auth;
 pub mod doctor;
 pub mod env;
 pub mod flow;
+pub mod run;
+pub mod trigger;
 
 /// The global options a command reads, once flags and variables are joined.
 #[derive(Debug, Clone)]
@@ -255,7 +258,8 @@ pub fn finish(
         .max()
         .unwrap_or(0);
     for (name, value) in lines {
-        let (name, value) = (sanitize(name), sanitize(value));
+        let value = env.redactor.redact_encoded(&sanitize(value));
+        let name = env.redactor.redact_encoded(&sanitize(name));
         match plain {
             true => writeln!(env.stdout, "{name}\t{value}")?,
             false => writeln!(env.stdout, "{name:width$}  {value}")?,
@@ -316,9 +320,12 @@ impl Table {
             .push(row.iter().map(|cell| sanitize(cell)).collect());
     }
 
-    fn write(&self, out: &mut dyn Write, plain: bool) -> Result<()> {
+    /// Every output finds a secret as it is written. One that is encoded is
+    /// looked for here, as in JSON.
+    fn write(&self, out: &mut dyn Write, plain: bool, redactor: &Redactor) -> Result<()> {
         let pick = |row: &[String]| -> Vec<String> {
-            self.columns.iter().map(|at| row[*at].clone()).collect()
+            let cells = self.columns.iter().map(|at| &row[*at]);
+            cells.map(|cell| redactor.redact_encoded(cell)).collect()
         };
         let mut lines: Vec<Vec<String>> = self.rows.iter().map(|row| pick(row)).collect();
         if plain {
@@ -373,8 +380,9 @@ pub fn finish_table(
     }
     let plain = options.output.format == OutputFormat::Plain;
     if !plain {
-        writeln!(env.stdout, "{}", sanitize(title))?;
+        let title = env.redactor.redact_encoded(&sanitize(title));
+        writeln!(env.stdout, "{title}")?;
     }
-    table.write(&mut env.stdout, plain)?;
+    table.write(&mut env.stdout, plain, &env.redactor)?;
     Ok(Outcome::finished(code, None))
 }

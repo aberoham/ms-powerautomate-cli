@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -52,6 +52,30 @@ def flow_get(paflow):
 def doctor(paflow):
     paflow("doctor")
     paflow("doctor", "--env", "{env}")
+
+
+@scenario(writes=False)
+def run_list(paflow):
+    """The names of the actions and of the trigger are those of `run-flow.json`."""
+    flow = ("{env}", "workflow:{run_flow}")
+    paflow("run", "list", *flow)
+    paflow("run", "list", *flow, "--status", "failed", "--limit", "1")
+    paflow("run", "list", *flow, "--status", "running")
+    paflow("run", "get", *flow, "{run}")
+    paflow("run", "get", *flow, "{unknown}", expect=1)
+    paflow("trigger", "list", *flow)
+    paflow("trigger", "history", *flow, "manual")
+    paflow("trigger", "history", *flow, "nothing", expect=1)
+
+
+@scenario(writes=False)
+def run_actions(paflow):
+    flow = ("{env}", "workflow:{run_flow}", "{run}")
+    paflow("run", "actions", *flow)
+    paflow("run", "actions", *flow, "--repetitions", "Loop")
+    paflow("run", "actions", *flow, "--repetitions", "Inner_fails_on_two")
+    paflow("run", "actions", *flow, "--repetitions", "Big", expect=1)
+    paflow("run", "actions", *flow, "--repetitions", "nothing", expect=1)
 
 
 @scenario(writes=True)
