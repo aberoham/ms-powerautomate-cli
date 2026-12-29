@@ -293,6 +293,18 @@
       "status": "have"
      },
      {
+      "check": "flow connections",
+      "evidence": "would use flow-service and power-platform-api",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "flow owners",
+      "evidence": "would use power-platform-api and flow-service and dataverse",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
       "check": "flow diff",
       "evidence": "would use power-platform-api and flow-service",
       "section": "Commands",
@@ -309,24 +321,6 @@
       "evidence": "needs the access level write, and this sign-in has read",
       "section": "Commands",
       "status": "missing"
-     },
-     {
-      "check": "flow connections",
-      "evidence": "would use flow-service and power-platform-api",
-      "section": "Commands",
-      "status": "have"
-     },
-     {
-      "check": "flow owners",
-      "evidence": "would use power-platform-api and flow-service and dataverse",
-      "section": "Commands",
-      "status": "have"
-     },
-     {
-      "check": "connection list",
-      "evidence": "would use power-platform-api",
-      "section": "Commands",
-      "status": "have"
      },
      {
       "check": "run list",
@@ -361,6 +355,12 @@
      {
       "check": "trigger history",
       "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "connection list",
+      "evidence": "would use power-platform-api",
       "section": "Commands",
       "status": "have"
      },

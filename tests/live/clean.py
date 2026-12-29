@@ -250,7 +250,7 @@ class Cleaner:
 
     def kind_icon(self, text, at):
         """A picture on Microsoft's own host. The path has numbers of versions."""
-        known = text.startswith("https://static.powerapps.com/resource/")
+        known = re.match(r"https:/{2}static\.powerapps\.com/resource/", text)
         return self.note(text, "https://static.contoso.example/icon.png") if known else self.stop(at, "a picture from elsewhere")
 
     def kind_environment(self, text, at):
