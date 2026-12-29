@@ -211,7 +211,8 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
 }
 
 /// The files whose text in git's index is not their text here. Git names them
-/// from the top of the repository, so `root` must be that.
+/// from the top of the repository, so `root` must be that. A file that someone
+/// marked `assume-unchanged` is not among them.
 fn staged_and_changed(root: &Path) -> Vec<String> {
     let output = Command::new("git")
         .args(["diff-files", "--name-only", "--diff-filter=AMT", "-z"])
@@ -956,7 +957,8 @@ fn holds_credential(url: &str, rest: &str) -> bool {
         .is_some_and(|(host, _)| host == "example" || host.ends_with(".example"));
     let end = rest
         .find(|character: char| {
-            character.is_whitespace() || matches!(character, '"' | '\'' | '<' | '>' | '`')
+            // An apostrophe may stand in an address, so it does not end one.
+            character.is_whitespace() || matches!(character, '"' | '<' | '>' | '`')
         })
         .unwrap_or(rest.len());
     let query = rest[..end]
@@ -1616,6 +1618,7 @@ fn a_url_with_a_credential_is_found_however_it_is_written() {
         "localhost/callback?state=(ok)&code=value",
         "localhost/callback?%63ode=value",
         "localhost/callback?state=a%20b&%63ode=value",
+        "localhost/callback?state=it's&%63ode=value",
         "localhost/callback?%252563ode=value",
         "claude.com/claude-code?access_token=value",
         "claude.com/claude-code?anything=value",
@@ -1646,6 +1649,10 @@ fn staged_text_is_scanned_when_the_file_was_changed_after() {
         let done = Command::new("git")
             .args(args)
             .current_dir(dir.path())
+            // A hook sets these, and they would name another repository.
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
             .output()
             .unwrap();
         assert!(done.status.success(), "{args:?}");
