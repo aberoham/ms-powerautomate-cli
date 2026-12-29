@@ -1,6 +1,6 @@
 # Request to an administrator
 
-Copy the text below, fill in the two gaps, and send it to whoever manages Microsoft Entra ID in your
+Copy the text below, fill in the gaps, which stand in brackets, and send it to whoever manages Microsoft Entra ID in your
 organisation. A Cloud Application Administrator, Application Administrator or Global Administrator can
 do it.
 
@@ -14,8 +14,8 @@ I would like to use `paflow`, an open-source command-line tool for reading Power
 (<https://github.com/aberoham/ms-powerautomate-cli>). It has no app registration of its own, so each
 organisation creates one. Could you create it and assign me to it?
 
-The tool is still being built. Today it cannot sign in, so the registration will not be used until a later
-version. The uses below are what is planned, and nobody has tried these permissions with it yet.
+The tool is new. With the permissions below it only reads. It has been tried with these permissions on one tenant made
+for tests, and some of the uses below come in a later version.
 
 My sign-in name is **[your sign-in name]**. I need it for **[one sentence on what you will do]**.
 
@@ -49,8 +49,8 @@ permission to change flows through the Power Automate service.
 
 **Safeguards you can set.** Single tenant; assignment required, with only me assigned; and your
 Conditional Access policies apply to it as to any other app. The tool signs in with a device code by
-default, so a policy that blocks device codes will stop that; it will also be able to sign in through a
-browser.
+default, so a policy that blocks device codes will stop that; it can also sign in through a browser
+(`--browser`).
 
 **How.** Either run the script in the repository, which prints its plan and changes nothing until it is
 given `--apply`:

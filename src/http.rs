@@ -511,14 +511,28 @@ impl Transport {
     ///
     /// A 4xx is a refusal, but for 408. Whatever else is no success leaves
     /// open whether it was carried out.
-    pub async fn send(&self, write: ApprovedWrite) -> Result<(WritePlan, Answer)> {
+    pub async fn send(&self, write: ApprovedWrite) -> (WritePlan, Result<Answer>) {
         let plan = write.into_plan();
-        let request = plan.change();
+        let answer = self.deliver(plan.change()).await;
+        (plan, answer)
+    }
+
+    async fn deliver(&self, request: &WriteRequest) -> Result<Answer> {
         let (route, url) = (&request.route.at, request.url());
         self.admit(route, request.resource(), url)?;
         let host = host_of(url);
         // Nobody waits here: the plan was read a moment ago.
         let token = self.token(request.resource()).await?;
+        // Whether a change is allowed is never found out by trying it.
+        if let Some(needed) = request.route.scope {
+            let has = |scope: &str| scope.rsplit('/').next() == Some(needed);
+            if !token.scope.split_whitespace().any(has) {
+                return Err(PaflowError::NotSent(format!(
+                    "the saved sign-in has no {needed}. 'paflow auth login --access write' asks \
+                     for it"
+                )));
+            }
+        }
         let sent = self
             .recorded(route, url, token, None, Some(request), 1)
             .await;
@@ -533,14 +547,18 @@ impl Transport {
             }
             Err(Failure::Transient(reason)) => Answer::None(reason.to_owned()),
             Ok(reply) => {
-                let body: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
-                let refused = body.get("error").is_some_and(|error| !error.is_null());
+                // Nothing, or an object without an error: a web page that a
+                // proxy put in its place says nothing of the change.
+                let taken = reply.body.is_empty()
+                    || serde_json::from_slice::<Value>(&reply.body).is_ok_and(|body| {
+                        body.is_object() && body.get("error").is_none_or(Value::is_null)
+                    });
                 let refusal = || {
                     let refusal = self.refusal(route, &host, &reply, Duration::ZERO);
                     PaflowError::Api(Box::new(refusal))
                 };
                 match reply.status {
-                    status if request.route.accepts.contains(&status) && !refused => {
+                    status if request.route.accepts.contains(&status) && taken => {
                         Answer::Accepted(status)
                     }
                     408 => Answer::None("HTTP 408".to_owned()),
@@ -549,7 +567,7 @@ impl Transport {
                 }
             }
         };
-        Ok((plan, answer))
+        Ok(answer)
     }
 
     /// Only the exact origin of the route's service, and only the callers that
@@ -707,13 +725,16 @@ impl Transport {
         })?;
         let status = response.status().as_u16();
         let headers = response.headers().clone();
-        // The status of a refusal is known without its body, and so is that of
-        // a change.
-        let success = (200..300).contains(&status) && change.is_none();
+        // The status of a refusal is known without its body.
+        let success = (200..300).contains(&status);
         let mut body = Vec::new();
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) if body.len() + chunk.len() > route.largest_answer => {
+                    // A change was carried out, or not, whatever its answer is.
+                    if success && change.is_some() {
+                        return Err(Failure::Transient("the answer was too long to read"));
+                    }
                     if success {
                         return Err(Failure::Final(PaflowError::message(format!(
                             "{} sent more than the {} bytes this tool reads as \

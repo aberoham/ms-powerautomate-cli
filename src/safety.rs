@@ -22,7 +22,7 @@ use crate::commands::{Options, Session};
 use crate::credential::Access;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions};
+use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
 use crate::redact::Redactor;
 use crate::routes::WriteRequest;
 
@@ -469,6 +469,10 @@ pub async fn run<T>(
         }
     }
     let ask = !approval.yes;
+    if !ask && options.output.format != OutputFormat::Json {
+        let redactor = env.redactor.clone();
+        shown.write_text(&mut env.stderr, &redactor)?;
+    }
     if ask {
         if options.no_input || !(env.stdin_is_terminal && env.stderr_is_terminal) {
             return not_sent(env, options, &shown, NotSent::ConfirmationRequired, false);
@@ -477,32 +481,45 @@ pub async fn run<T>(
             return not_sent(env, options, &shown, NotSent::Declined, true);
         }
     }
-    let kept = keep(env, &before)?;
+    let kept = match keep(env, &before) {
+        Ok(kept) => kept,
+        Err(error) => return refused(env, options, &shown, &error),
+    };
     if let Some(path) = &kept {
         let path = sanitize(&path.to_string_lossy());
         writeln!(env.stderr, "note: what is stored of it was saved to {path}")?;
     }
     // Everything again, now that it is approved: a plan is of one state.
-    let same = match plan().await? {
-        Planned::Change(now, _) => now.digest == shown.digest,
-        Planned::NotNeeded(_) => false,
+    let again = plan().await;
+    let same = match again {
+        Ok(Planned::Change(now, _)) => now.digest == shown.digest,
+        Ok(Planned::NotNeeded(_)) => false,
+        Err(error) => return refused(env, options, &shown, &error),
     };
     if !same {
-        return not_sent(env, options, &shown, NotSent::PlanChanged, ask);
+        return not_sent(env, options, &shown, NotSent::PlanChanged, true);
     }
     // From here on, whatever stops the command must say that the change may
     // have been made.
     env.sent_write = true;
-    let (plan, answer) = match session.transport.send(ApprovedWrite(shown)).await {
-        Ok(sent) => sent,
+    let (plan, answer) = session.transport.send(ApprovedWrite(shown)).await;
+    let answer = match answer {
+        Ok(answer) => answer,
         Err(error) => {
             env.sent_write = false;
-            return Err(error.context("nothing was changed"));
+            return refused(env, options, &plan, &error);
         }
     };
     let started = env.clock.elapsed();
     let found = loop {
-        let found = look(&before, &answer).await;
+        // A read has its own, longer, limits and repeats.
+        let left = DEADLINE
+            .saturating_sub(env.clock.elapsed().saturating_sub(started))
+            .max(Duration::from_secs(1));
+        let found = tokio::time::timeout(left, look(&before, &answer)).await;
+        let found = found.unwrap_or_else(|_| {
+            Found::Unreadable("the read after the change took too long".to_owned())
+        });
         let settled = match &found {
             Found::AsIntended | Found::SomethingElse { .. } => true,
             // What was refused does not arrive later.
@@ -578,7 +595,8 @@ fn not_needed(env: &mut Env, options: &Options, why: &str) -> Result<Outcome> {
         let results = json!({"write": verdict, "why": why});
         return document(options.output, 0, results, None);
     }
-    writeln!(env.stdout, "{}: {}", verdict.as_str(), sanitize(why))?;
+    let why = env.redactor.redact_encoded(why);
+    writeln!(env.stdout, "{}: {}", verdict.as_str(), sanitize(&why))?;
     Ok(Outcome::finished(0, None))
 }
 
@@ -600,6 +618,26 @@ fn not_sent(
     }
     writeln!(env.stderr, "{}: {}", why.code(), why.message())?;
     Ok(Outcome::finished(why.exit_code(), None))
+}
+
+/// An approved plan that a reason of this computer or a failed read stopped.
+/// The plan was shown already.
+fn refused(
+    env: &mut Env,
+    options: &Options,
+    plan: &WritePlan,
+    error: &PaflowError,
+) -> Result<Outcome> {
+    let verdict = Verdict::NotSent;
+    let message = format!("nothing was changed: {error}");
+    if options.output.format == OutputFormat::Json {
+        let results = json!({"write": verdict, "plan": plan.document()});
+        let error = error_value(error, &message)["error"].take();
+        return document(options.output, verdict.exit_code(), results, Some(error));
+    }
+    let message = env.redactor.redact_encoded(&message);
+    writeln!(env.stderr, "{}: {}", error.metadata().0, sanitize(&message))?;
+    Ok(Outcome::finished(verdict.exit_code(), None))
 }
 
 fn report(
@@ -634,23 +672,27 @@ fn report(
             results["saved_copy"] = json!(path.to_string_lossy());
         }
         let error = match answer {
-            Answer::Refused(refusal) => Some(error_value(refusal, &refusal.to_string())),
+            Answer::Refused(refusal) => {
+                Some(error_value(refusal, &refusal.to_string())["error"].take())
+            }
             _ => None,
         };
         return document(options.output, code, results, error);
     }
+    let redactor = env.redactor.clone();
+    let clean = |text: &str| sanitize(&redactor.redact_encoded(text));
     if code != 0 {
         let answered = match answer {
             Answer::Accepted(status) => format!("accepted, with HTTP {status}"),
             Answer::Refused(refusal) => refusal.to_string(),
             Answer::None(why) => format!("none that says so: {why}"),
         };
-        writeln!(env.stderr, "answer: {}", sanitize(&answered))?;
+        writeln!(env.stderr, "answer: {}", clean(&answered))?;
         let why = why.map_or(String::new(), |why| format!(": {why}"));
-        writeln!(env.stderr, "read after it: {read}{}", sanitize(&why))?;
+        writeln!(env.stderr, "read after it: {read}{}", clean(&why))?;
     }
     for effect in &plan.effects {
-        writeln!(env.stdout, "{}", sanitize(effect))?;
+        writeln!(env.stdout, "{}", clean(effect))?;
     }
     writeln!(env.stdout, "{}: {}", verdict.as_str(), verdict.sentence())?;
     Ok(Outcome::finished(code, None))
@@ -664,11 +706,16 @@ fn document(
     results: Value,
     error: Option<Value>,
 ) -> Result<Outcome> {
+    let mut outcome = Completeness::local();
+    if results["write"] == json!(Verdict::Unknown) {
+        outcome.complete = false;
+        outcome.reasons.push(Reason::SourceFailed);
+    }
     let output = OutputOptions {
         results_only: output.results_only && error.is_none(),
         ..output
     };
-    let mut document = output.document(&results, 1, &Completeness::local())?;
+    let mut document = output.document(&results, 1, &outcome)?;
     if let Some(error) = error {
         document.stdout["error"] = error;
     }

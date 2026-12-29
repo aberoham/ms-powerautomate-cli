@@ -35,8 +35,7 @@ use crate::probe::Probe;
     name = "paflow",
     // Fixed, so usage reads `paflow` and not `paflow.exe` on Windows.
     bin_name = "paflow",
-    about = "Power Automate cloud flows from the terminal. Under construction: so far it reads flows \
-and turns one off",
+    about = "Power Automate cloud flows from the terminal",
     // `--version` and `-V` print what `paflow version` prints (version_line).
     version = VERSION,
     propagate_version = true,

@@ -642,6 +642,7 @@ Power Platform API documents no body for 401, 403 or 500.
 | `Unauthorized` | 401 without a claims challenge | the token was refused: sign in again, or the identity is not a user of this environment | |
 | `Throttled` | 429; Dataverse `0x80072322`, `0x80072321`, `0x80072326`, `0x80072327`, `0x80072329` | how long was waited | Docs |
 | `SolutionBusy` | 503 with `0x80071151` | another solution operation is running in this environment | Docs |
+| `VersionChanged` | Dataverse 412 with `0x80060882` | the row has changed since it was read | Observed 2026-12-29 |
 | `ConsentRequired` | `AADSTS65001` | which resource, and who can consent | Community |
 | `ResourceNotOnRegistration` | `AADSTS650057` | the app registration lacks a permission on that resource | Community (rcb#4) |
 | `ResourceNotInTenant` | `AADSTS650052` | the tenant has no service principal for that resource; the command that creates one | Community (rcb#13) |
@@ -1156,11 +1157,15 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   for a delete the approval must acknowledge that sentence (`--accept-unconditional` beside
   `--yes`). A stop could turn off a flow someone had just turned on again; a delete could remove
   an edit newer than the saved copy.
+- **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
+  is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, waits for
+  phase 4.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
-  Fields the service changes by itself (throttling and licence data, estimates) are left out, so
-  that a digest from `--dry-run` still matches a moment later.
+  Fields the service changes by itself (`licenseData` and `throttleData`) are left out, and so is the trigger's address, so
+  that a digest from `--dry-run` still matches a moment later. Every other field counts, also one that this version
+  does not know.
 - **Each operation defines its own proof**: the statuses that mean accepted, the read that
   reconciles, the predicate for success, the deadline, and what stays ambiguous. A row whose
   `statecode` is 1 is not a trigger that registered; a 404 after a delete may be a hidden row.
@@ -1477,6 +1482,14 @@ not be dropped without editing this table.
 | `w12`, `w13` | The access level, `--no-write`, and that no default says where |
 | `w14` | An interrupt after the request says that it was sent |
 | `w15` | What is kept of a change names no flow |
+| `w22` | A reference means what it means to `flow get`, and is refused where that refuses it (R-18) |
+| `w23` | Only the caller's own flow is changed (section 5.2) |
+| `w24` | On the flow service, missing evidence is a refusal, an unknown field is part of the fingerprint, and a web page is no answer |
+| `w25` | A changed row is told from other refusals |
+| `w26` | A token without the write permission is not tried |
+| `w27` | A secret in the definition is not printed with the plan or the result |
+| `w28` | A suspension that only the flow service reports is a refusal |
+| `w29` | A success whose answer is too long to read is reconciled, and not called a failure |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1539,7 +1552,7 @@ generated from the route table with each row's support and evidence.
 
 **CI and release** are copied from `spo`: Linux, macOS and Windows; `clippy -D warnings`;
 `cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions stay
-pre-releases until the first live session is done.
+pre-releases until the read commands have been used on a tenant that was not made for tests.
 
 **New dependencies** beyond `spo`'s: none expected.
 
@@ -1592,7 +1605,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.8 The combined inventory**, whose gate Q12 passed (section 8). Built: `inventory.rs`. Translation between surfaces. R-15 across surfaces,
   R-37.
 
-**Release v0.1.0**, read-only.
+**Release v0.1.0**, read-only. `0.1.0-rc.1` comes first; `docs/releasing.md` says how one is made.
 
 ### Phase W: the clean-up writes
 

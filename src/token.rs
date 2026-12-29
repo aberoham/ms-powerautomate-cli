@@ -79,6 +79,8 @@ impl fmt::Debug for SecretString {
 pub struct AccessToken {
     pub resource: Resource,
     pub secret: SecretString,
+    /// The scopes that were given with it.
+    pub scope: String,
 }
 
 /// Supplies tokens to the transport, which never holds one of its own.

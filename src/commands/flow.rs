@@ -444,6 +444,13 @@ fn need_to_change((place, flow): &(EnvironmentRef, FlowRef)) -> Result<Need> {
         need_of_one(place, flow, Some(Surface::Dataverse))?;
         return Ok(Need::Change(&[&[ResourceName::Dataverse]]));
     }
+    match flow::native(flow) {
+        Some(Surface::Service) => {
+            return Ok(Need::Change(&[ENVIRONMENTS, &[ResourceName::FlowService]]))
+        }
+        Some(_) => return Ok(Need::Change(&[ENVIRONMENTS, &[ResourceName::Dataverse]])),
+        None => {}
+    }
     Ok(Need::Change(&[
         ENVIRONMENTS,
         &[ResourceName::Dataverse, ResourceName::FlowService],
@@ -459,6 +466,7 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
     let plan = async || {
         let subject = Subject::find(&session, &target, &reference).await?;
         subject.ordinary()?;
+        subject.own()?;
         match subject.flow.state {
             State::On => {}
             State::Off => {
@@ -544,6 +552,7 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
     let plan = async || {
         let subject = Subject::find(&session, &target, &reference).await?;
         subject.ordinary()?;
+        subject.own()?;
         let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
         match subject.flow.managed {
             Some(false) => {}

@@ -554,6 +554,7 @@ impl TokenProvider for StoredTokens {
             (fresh && current.refused.get(&key) != Some(&token.secret)).then(|| AccessToken {
                 resource: resource.clone(),
                 secret: token.secret.clone(),
+                scope: token.scope.clone(),
             })
         };
         if let Some(token) = usable(&current) {
@@ -604,6 +605,7 @@ impl TokenProvider for NewTokens {
             .map(|token| AccessToken {
                 resource: resource.clone(),
                 secret: token.secret.clone(),
+                scope: token.scope.clone(),
             })
             .ok_or_else(|| PaflowError::message("internal error: no token for this service"))
     }

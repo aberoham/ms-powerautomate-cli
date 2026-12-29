@@ -168,12 +168,40 @@ class Recorder:
         if self.ours(flow) and not (self.out / "refused").exists():
             (self.out / "refused").write_text("nothing, but a request had no answer: record it again\n")
 
+    def known_change(self, flow):
+        """A route of CHANGES on the host, in the environment and for the flow that the variables name."""
+        def named(name):
+            # A variable that is not set fits no path.
+            return os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() or "?"
+
+        # The flow without a row is in the default environment, which is named after the tenant.
+        places = {"dataverse": (named("ORG_HOST"), [named("FLOW_ID")]),
+                  "flow-service": (clean.tables.HOSTS["flow-service"],
+                                   [f"default-{named('TENANT_ID')}", named("BARE_FLOW_ID")])}
+        path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
+        for change in clean.tables.CHANGES:
+            host, ids = places[change.service]
+            if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
+                continue
+            if path == change.path.lower().replace("{id}", "{}").format(*ids):
+                return self.fields(flow.request.content) == set(change.body or {})
+        return False
+
+    @staticmethod
+    def fields(content):
+        """The names in a JSON object. No content has none, and what is no object gives None."""
+        try:
+            body = json.loads(content or b"{}")
+        except ValueError:
+            return None
+        return set(body) if isinstance(body, dict) else None
+
     def request(self, flow):
         """A scenario that only reads cannot send anything else, whatever `paflow` does."""
-        if not self.ours(flow) or (not self.writes and flow.request.method != "GET"):
+        if not self.ours(flow) or (flow.request.method != "GET" and not (self.writes and self.known_change(flow))):
             # First: whatever fails after this, nothing is sent.
             flow.kill()
-            (self.out / "refused").write_text("a request that is not a GET, or not to a service\n")
+            (self.out / "refused").write_text("a request that is not a GET or a known change to what was made for tests, or not to a service\n")
 
     def response(self, flow):
         if not self.ours(flow):

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `paflow flow disable` turns one flow off. It shows a plan, asks, sends one request and reads the flow
+  again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
+  It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
+
+## 0.1.0-rc.1
+
+The first release. It only reads.
+
 - `paflow version` and `--help`, with `--json`, `--results-only` and `--plain`.
 - `paflow auth login` signs in with a device code, or with `--browser`, to the Power Automate service, the
   Power Platform API and Dataverse. Each is optional, and what was refused is named with its code.
@@ -16,9 +24,8 @@
   it. `flow diff` compares a saved one with the flow as it is now.
 - `paflow doctor --probe` prints the shape of what the services answer, with nothing of the tenant in it, so
   that the output can be shown to others.
-- `paflow flow disable` turns one flow off. It shows a plan, asks, sends one request and reads the flow
-  again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
-  It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
+- Signed and notarized programs for macOS, and programs for Linux and Windows, with a record of where each was
+  built. `brew install aberoham/tap/paflow` installs them.
 - `--env` names an environment, and `--select` picks the columns of a table.
 - Credentials are kept in the system's credential store. `PAFLOW_TOKEN_STORE=file` keeps them in files that
   are not encrypted instead, and `auth status` says so.

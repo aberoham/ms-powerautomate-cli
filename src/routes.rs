@@ -321,6 +321,9 @@ pub struct WriteRoute {
     pub at: Route,
     /// The answers that mean that the service took it.
     pub accepts: &'static [u16],
+    /// The permission that its token must have, where the service has one for
+    /// changes.
+    pub scope: Option<&'static str>,
 }
 
 /// Turns off the flow of a row. The body says so.
@@ -341,6 +344,7 @@ pub static CHANGE_WORKFLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[204],
+    scope: None,
 };
 
 /// Turns off a flow that no database holds.
@@ -361,6 +365,7 @@ pub static STOP_FLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[200],
+    scope: Some("Flows.Manage.All"),
 };
 
 /// Deletes the row of a flow, and the flow with it.
@@ -381,6 +386,7 @@ pub static DELETE_WORKFLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[204],
+    scope: None,
 };
 
 /// Deletes a flow that no database holds. It answers 204 when the flow was
@@ -402,6 +408,7 @@ pub static DELETE_FLOW: WriteRoute = WriteRoute {
         evidence: Evidence::Observed("2026-12-29"),
     },
     accepts: &[200],
+    scope: Some("Flows.Manage.All"),
 };
 
 /// Every change that the tool can send.

@@ -8,6 +8,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import sys
 import tempfile
 import types
@@ -421,8 +422,44 @@ class Recording(Folder):
         self.assertEqual([], self.killed)
         addon.Recorder(self.folder, False).request(self.flow(PLATFORM, "PATCH"))
         self.assertEqual(["PATCH"], self.killed)
-        addon.Recorder(self.folder, True).request(self.flow(PLATFORM, "PATCH"))
-        self.assertEqual(["PATCH"], self.killed)
+        # One that writes sends only the CHANGES, and only to the flows of the variables.
+        self.killed.clear()
+        named = {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}
+        row = "/api/data/v9.2/workflows({})"
+        flows = "/providers/Microsoft.ProcessSimple/environments/{}/flows/{}"
+        with mock.patch.dict(os.environ, named):
+            home, off = f"Default-{SETTINGS.tenant_id}", {"statecode": 0, "statuscode": 1}
+            stop, own = flows + "/stop", row.format(SETTINGS.flow_id)
+            for host, method, path, body, passes in [
+                    (HOST, "PATCH", own, off, True),
+                    (HOST, "PATCH", own, {**off, "name": "x"}, False),
+                    (HOST, "PATCH", own, None, False),
+                    (HOST, "PATCH", row.format(SETTINGS.bare_flow_id), off, False),
+                    (HOST, "PATCH", row.format(STRANGER), off, False),
+                    ("contoso.crm4.dynamics.com", "PATCH", own, off, False),
+                    (HOST, "DELETE", own, None, False),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, True),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, False),
+                    (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, False),
+                    (FLOW, "POST", stop.format(home, STRANGER), None, False),
+                    (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, False),
+                    (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, False),
+                    (PLATFORM, "PATCH", LIST, None, False)]:
+                request = self.flow(host, method)
+                request.request.path = path + "?x=1"
+                request.request.content = json.dumps(body).encode() if body else b""
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual([] if passes else [method], self.killed, path)
+                self.killed.clear()
+
+    def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
+        made_up = clean.MADE_UP + "02"
+        schema = next(iter(tables.DEFINITION["$schema"]))
+        settings = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in
+                                {**VARIABLES, "PRIVATE": "AlphaDefault"}.items()})
+        for text, clear in [(f"Default-{made_up}", True), (f"/environments/Default-{made_up}", True), (schema, True),
+                            (f"AlphaDefault-{made_up}", False), ("a" * 36 + schema, False), (schema + "a" * 40, False)]:
+            self.assertEqual(clear, not list(clean.left({"x": text}, settings)), text)
 
 
 class Sentences(unittest.TestCase):

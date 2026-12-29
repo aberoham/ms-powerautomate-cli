@@ -8,7 +8,7 @@ tenant.** This page says what stands between typing that command and the change.
 1. **It looks first.** It reads the environment, finds out which service holds the flow, and reads everything
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
-   `--dry-run` it stops here.
+   `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
 3. **It asks.** Answer `y`, or give `--yes` beforehand. Without either, nothing is changed and the exit code is 3.
    It asks only in a terminal, so a `y` from a pipe approves nothing.
 4. **It looks again,** and stops if anything it read has changed since the plan.
@@ -33,6 +33,10 @@ tenant.** This page says what stands between typing that command and the change.
 | `partially_applied` | only a part was done | 4 |
 | `unknown` | it cannot be told. **Look before you repeat it** | 4 |
 
+A refusal before there is a plan, such as for a flow that is suspended or not yours, has no `results.write`: it
+is an ordinary `error`, with exit code 1. Whatever stops a plan after that is a `not_sent`, with the plan and the
+`error` beside it.
+
 If you press Ctrl-C after the request was sent, `paflow` says that the change may have been made.
 
 ## A script that changes only what somebody has read
@@ -49,8 +53,12 @@ itself.**
   registration that has the permission.
 - Everything, with `--no-write` or `PAFLOW_NO_WRITE=1`. No variable can approve a change.
 - A change without the environment typed beside it. A stored default and `PAFLOW_ENV` count for reads alone.
+- **A flow that somebody else owns,** whatever your role allows. An administrator's own commands come later.
+- An id or a name that `paflow flow get` would refuse, such as an id that means one flow on the flow service and
+  another in Dataverse. When it is not clear, give `workflow:<id>` or `service:<id>`.
 - A flow that a service suspended, one that is not an ordinary cloud flow, and one of which something is not
-  known: its owner, whether it is managed, its version.
+  known: its owner, whether it is managed, its definition, its
+  version or, on the flow service, when it was last changed.
 
 **An access level and `--no-write` are safety catches inside `paflow`.** Another program that reads the saved sign-in is not
 held by them. [auth.md](auth.md) says what is.

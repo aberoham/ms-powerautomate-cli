@@ -6,34 +6,23 @@
 //! row in Dataverse is changed there. The flow service is used only where the
 //! environment has no database.
 
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::commands::Session;
-use crate::definition::Definition;
+use crate::definition::{self, Definition};
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
-use crate::flow::{self, Flow, Place, Surface};
+use crate::flow::{self, Flow, Place, State, Surface};
 use crate::http::Transport;
 use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
-use crate::routes::{Request, FLOW, WORKFLOW};
+use crate::routes::{is_one_version, Request, FLOW, WORKFLOW};
 use crate::safety::digest;
 use crate::token::Resource;
 
-/// What of a record of the flow service a person or the service decided. The
-/// other fields are estimates, addresses and data on licences, some of which
-/// change by themselves.
-const STORED: &[&str] = &[
-    "displayName",
-    "description",
-    "definition",
-    "connectionReferences",
-    "state",
-    "flowSuspensionReason",
-    "isManaged",
-    "creator",
-    "lastModifiedTime",
-    "workflowEntityId",
-];
+/// What of a record of the flow service is left out of the fingerprint: an
+/// address that can hold a signature, and what the service counts and judges by
+/// itself. Everything else is in it, known to this version or not.
+const PASSING: [&str; 3] = ["flowTriggerUri", "licenseData", "throttleData"];
 
 /// Where a flow is and what it is called there.
 #[derive(Debug, Clone)]
@@ -43,6 +32,8 @@ pub struct At {
     pub id: String,
     pub environment: Option<String>,
     pub organisation: Option<String>,
+    /// Who the caller is there, by the id that an owner has.
+    caller: Guid,
 }
 
 #[derive(Debug, Clone)]
@@ -65,10 +56,12 @@ impl Subject {
         reference: &FlowRef,
     ) -> Result<Self> {
         let place = Place::find(session, target).await?;
-        let surface =
+        let source =
             match place.environment.as_ref().map(|found| &found.database) {
-                None | Some(Database::Organisation { .. }) => Surface::Dataverse,
-                Some(Database::None) => Surface::Service,
+                // The reference means what it means to `flow get`. Only then is
+                // the row looked for that this flow states.
+                None | Some(Database::Organisation { .. }) => None,
+                Some(Database::None) => Some(Surface::Service),
                 Some(Database::Unreadable) => return Err(PaflowError::NotSent(
                     "the environment's record does not say clearly whether it has a database, so \
                      it is not known where the flow is stored"
@@ -76,26 +69,35 @@ impl Subject {
                 )),
             };
         let transport = &session.transport;
-        let found = flow::find(session, &place, reference, Some(surface)).await?;
+        let found = flow::find(session, &place, reference, source).await?;
+        // The row does not always say what the flow service says of it.
+        let mut states = found.states.iter().map(|(_, state, _)| *state);
+        if states.any(|state| state == State::Suspended) {
+            return Err(PaflowError::NotSent(
+                "the service suspended the flow, and a change could hide why".to_owned(),
+            ));
+        }
         let environment = place.environment.as_ref();
         let environment = environment.map(|found| found.id.as_str().to_owned());
-        let at = if surface == Surface::Dataverse {
+        let at = if source.is_none() {
             let organisation = place.organisation(transport).await?;
             At {
-                surface,
+                surface: Surface::Dataverse,
                 id: found
                     .workflow
                     .as_ref()
                     .map(WorkflowId::as_str)
-                    .ok_or(PaflowError::FlowNotFound)?
+                    .ok_or_else(|| missing("which row in Dataverse is that flow"))?
                     .to_owned(),
+                caller: organisation.user_id.clone(),
                 resource: Resource::Dataverse(organisation.host),
                 environment,
                 organisation: Some(organisation.organisation_id.as_str().to_owned()),
             }
         } else {
             At {
-                surface,
+                surface: Surface::Service,
+                caller: session.credential.oid.clone(),
                 id: found
                     .service
                     .as_ref()
@@ -127,7 +129,7 @@ impl Subject {
         };
         let (record, raw) = transport.get_with_bytes(&request).await?;
         flow::hide(transport, &record);
-        let (flow, content, version) = match at.surface {
+        let (flow, version) = match at.surface {
             Surface::Service => {
                 let found = Flow::read(at.surface, &record)?;
                 if found.workflow.is_some() {
@@ -137,33 +139,37 @@ impl Subject {
                 if !name.is_some_and(|name| name.eq_ignore_ascii_case(&at.id)) {
                     return Err(another());
                 }
-                let stored = |name: &&str| {
-                    let value = record["properties"].get(*name).cloned();
-                    ((*name).to_owned(), value.unwrap_or_default())
-                };
-                let content: serde_json::Map<String, Value> = STORED.iter().map(stored).collect();
-                if !content["definition"].is_object() {
-                    return Err(missing("its definition"));
+                // An owner that cannot be read is not the creator.
+                let stated = record.pointer("/properties/owningUser");
+                if stated.is_some_and(|owner| !owner.is_null()) && found.owner_in_entra.is_none() {
+                    return Err(missing("its owner"));
                 }
-                (found, Value::Object(content).to_string(), None)
+                // This service guards nothing, so the time is all there is.
+                if found.modified.is_none() {
+                    return Err(missing("when it was last changed"));
+                }
+                (found, None)
             }
             _ => {
                 let found = flow::cloud_flow(&record)?;
                 if found.workflow.as_ref().map(WorkflowId::as_str) != Some(at.id.as_str()) {
                     return Err(another());
                 }
-                let content = record["clientdata"].as_str();
-                let content = content.ok_or_else(|| missing("its definition"))?.to_owned();
                 let tag = record["@odata.etag"].as_str();
                 let tag = tag.ok_or_else(|| missing("its version"))?.to_owned();
-                (found, content, Some(tag))
+                if !is_one_version(&tag) {
+                    return Err(missing("its version in a form that names one"));
+                }
+                (found, Some(tag))
             }
         };
-        let id = |id: Option<&Guid>| id.map(Guid::as_str).map(str::to_owned);
-        let owner = match at.surface {
-            Surface::Service => id(flow.creator_in_entra.as_ref()),
-            _ => id(flow.owner.as_ref()),
-        };
+        let mut content = definition::content(at.surface, &raw)?;
+        // What is in it is not printed, wherever else it stands.
+        definition::secrets(&content, transport.redactor());
+        if let (Surface::Service, Some(fields)) = (at.surface, content.as_object_mut()) {
+            fields.retain(|name, _| !PASSING.contains(&name.as_str()));
+        }
+        let owner = owner(at.surface, &flow).ok_or_else(|| missing("its owner"))?;
         let whole = json!({
             "surface": at.surface.name(),
             "id": at.id,
@@ -171,7 +177,7 @@ impl Subject {
             "organisation": at.organisation,
             "unique": flow.unique,
             "resource": flow.resource,
-            "owner": owner.ok_or_else(|| missing("its owner"))?,
+            "owner": owner,
             "managed": flow.managed.ok_or_else(|| missing("whether it is managed"))?,
             "kind": flow.modern_flow_type,
             "name": flow.name,
@@ -179,7 +185,7 @@ impl Subject {
             "modified": flow.modified,
             "version": version,
         });
-        let fingerprint = digest(&[whole.to_string().as_bytes(), content.as_bytes()]);
+        let fingerprint = digest(&[whole.to_string().as_bytes(), content.to_string().as_bytes()]);
         Ok(Self {
             at,
             flow,
@@ -203,6 +209,17 @@ impl Subject {
             place.collect(),
             self.raw.clone(),
         )
+    }
+
+    /// Only the caller's own flow, whatever else their role allows
+    /// (`docs/SPEC.md` section 5.2).
+    pub fn own(&self) -> Result<()> {
+        if owner(self.at.surface, &self.flow) == Some(&self.at.caller) {
+            return Ok(());
+        }
+        Err(PaflowError::NotSent(
+            "somebody else owns the flow, and only your own are changed".to_owned(),
+        ))
     }
 
     /// Only an ordinary cloud flow is changed, and one that says so where its
@@ -229,10 +246,6 @@ impl Subject {
 
     /// Which flow it is, for the plan.
     pub fn target(&self) -> Vec<(&'static str, String)> {
-        let owner = match self.at.surface {
-            Surface::Service => ("creator", self.flow.creator_in_entra.as_ref()),
-            _ => ("owner", self.flow.owner.as_ref()),
-        };
         let evidence = match self.at.surface {
             Surface::Service => "flow-service, because the environment has no database",
             _ => "dataverse, where its row was read",
@@ -243,7 +256,10 @@ impl Subject {
             ("organisation", self.at.organisation.clone()),
             ("flow", Some(self.at.id.clone())),
             ("name", self.flow.name.clone()),
-            (owner.0, owner.1.map(|id| id.as_str().to_owned())),
+            (
+                "owner",
+                owner(self.at.surface, &self.flow).map(|id| id.as_str().to_owned()),
+            ),
             ("managed", managed),
             ("state", Some(self.flow.state.as_str().to_owned())),
             ("changed on", Some(evidence.to_owned())),
@@ -251,6 +267,17 @@ impl Subject {
         .into_iter()
         .filter_map(|(name, value)| Some((name, value?)))
         .collect()
+    }
+}
+
+/// The flow service names an owner beside the creator in some records only.
+fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
+    match surface {
+        Surface::Service => flow
+            .owner_in_entra
+            .as_ref()
+            .or(flow.creator_in_entra.as_ref()),
+        _ => flow.owner.as_ref(),
     }
 }
 

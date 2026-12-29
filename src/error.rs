@@ -381,6 +381,8 @@ pub enum ErrorKind {
     ClaimsChallenge,
     Throttled,
     SolutionBusy,
+    /// `If-Match` named a version that is no longer there.
+    VersionChanged,
     /// Nothing known fits, or the evidence contradicts itself.
     Unknown,
 }
@@ -388,6 +390,7 @@ pub enum ErrorKind {
 /// Dataverse's codes that the tool acts on (Docs).
 mod dataverse {
     pub const PRIVILEGE_DENIED: u32 = 0x8004_0220;
+    pub const VERSION_CHANGED: u32 = 0x8006_0882;
     pub const SOLUTION_BUSY: u32 = 0x8007_1151;
     pub const THROTTLED: [u32; 5] = [
         0x8007_2321,
@@ -418,6 +421,7 @@ impl ErrorKind {
         let known = match (service, code, number) {
             (Service::Dataverse, "PrincipalPrivilegeDenied", _)
             | (_, _, Some(dataverse::PRIVILEGE_DENIED)) => Some((Self::PrivilegeDenied, 403)),
+            (_, _, Some(dataverse::VERSION_CHANGED)) => Some((Self::VersionChanged, 412)),
             (_, _, Some(dataverse::SOLUTION_BUSY)) => Some((Self::SolutionBusy, 503)),
             (_, _, Some(number)) if dataverse::THROTTLED.contains(&number) => {
                 Some((Self::Throttled, 429))
@@ -453,6 +457,7 @@ impl ErrorKind {
             Self::ClaimsChallenge => "ClaimsChallenge",
             Self::Throttled => "Throttled",
             Self::SolutionBusy => "SolutionBusy",
+            Self::VersionChanged => "VersionChanged",
             Self::Unknown => "Unknown",
         }
     }
@@ -476,6 +481,7 @@ impl ErrorKind {
             Self::ClaimsChallenge => "Conditional Access wants a new sign-in",
             Self::Throttled => "too many requests",
             Self::SolutionBusy => "another solution operation is running in this environment",
+            Self::VersionChanged => "it has changed since it was read",
             Self::Unknown => "",
         }
     }
