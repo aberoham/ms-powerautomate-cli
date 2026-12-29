@@ -20,8 +20,8 @@ use crate::ids::{ActionName, FlowName, RepetitionName, RunId, TriggerName, Workf
 use crate::output::{Completeness, Reason};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{
-    Request, Route, REPETITION, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS,
-    TRIGGERS, TRIGGER_HISTORY,
+    Request, Route, ADMIN_RUNS, REPETITION, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS,
+    SCOPE_REPETITIONS, TRIGGERS, TRIGGER_HISTORY,
 };
 use crate::token::{Resource, SecretString};
 
@@ -548,6 +548,8 @@ pub struct Runs<'a> {
     session: &'a Session,
     environment: String,
     flow: String,
+    /// The route of the list, which has an administrative form.
+    list: &'static Route,
 }
 
 pub struct Rows<T> {
@@ -567,6 +569,7 @@ pub async fn any_going(session: &Session, environment: &str, flow: &str) -> Opti
         session,
         environment: environment.to_owned(),
         flow: flow.to_owned(),
+        list: &RUNS,
     };
     for status in [Status::Running, Status::Waiting] {
         let wanted = Wanted {
@@ -600,7 +603,16 @@ impl<'a> Runs<'a> {
             session,
             environment,
             flow: id.to_owned(),
+            list: &RUNS,
         })
+    }
+
+    /// The same flow, whoever owns it. For the list alone.
+    pub fn as_administrator(self) -> Self {
+        Self {
+            list: &ADMIN_RUNS,
+            ..self
+        }
     }
 
     fn request(
@@ -689,7 +701,7 @@ impl<'a> Runs<'a> {
     pub async fn list(&self, wanted: &Wanted, now: Timestamp) -> Result<Rows<Run>> {
         let filter = wanted.filter();
         let query: Vec<(&str, &str)> = filter.iter().map(|text| ("$filter", &**text)).collect();
-        let mut listing = self.once(&RUNS, &[], &query, wanted.limit).await?;
+        let mut listing = self.once(self.list, &[], &query, wanted.limit).await?;
         let rows = listing.read(|record| {
             let run = Run::read(record)?;
             match wanted.admits(&run.course) {

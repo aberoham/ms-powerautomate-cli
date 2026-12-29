@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::flow::{open_any, OnlyFlow};
+use crate::commands::flow::{open_admin, open_any, OnlyFlow};
 use crate::commands::solution::{open, yes, In};
 use crate::commands::{finish_table, Options, Session, Table, Target};
 use crate::connection::{self, Connection, Owner, Use};
@@ -115,7 +115,12 @@ pub async fn of_flow(env: &mut Env, options: &Options, args: OnlyFlow) -> Result
     )
 }
 
-pub async fn owners(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome> {
+pub async fn owners(
+    env: &mut Env,
+    options: &Options,
+    args: OnlyFlow,
+    as_administrator: bool,
+) -> Result<Outcome> {
     let mut table = Table::new(
         options,
         &[
@@ -123,8 +128,11 @@ pub async fn owners(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<
         ],
     )?;
     let session = Session::open(env, options)?;
-    let (place, reference) = open_any(env, options, &session, &args).await?;
-    let (flow, found) = connection::owners(&session, &place, &reference).await?;
+    let (place, reference) = match as_administrator {
+        true => open_admin(env, options, &session, &args).await?,
+        false => open_any(env, options, &session, &args).await?,
+    };
+    let (flow, found) = connection::owners(&session, &place, &reference, as_administrator).await?;
     for row in &found.rows {
         let seen: Vec<&str> = row.seen_on.iter().map(|on| on.name().as_str()).collect();
         table.push(vec![

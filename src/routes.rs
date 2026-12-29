@@ -345,6 +345,96 @@ pub static REPETITION: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// Every flow of an environment, for an administrator. An option that it does not
+/// know is ignored without a word.
+pub static ADMIN_FLOWS: Route = Route {
+    name: "flow-service.admin-flows",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows",
+    api_version: Some("2016-11-01"),
+    form: Form::Admin,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// One flow, without its definition. It takes each id that a flow has.
+pub static ADMIN_FLOW: Route = Route {
+    name: "flow-service.admin-flow",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}",
+    api_version: Some("2016-11-01"),
+    form: Form::Admin,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Who has a flow. As for its owner, a share in Dataverse is not there.
+pub static ADMIN_FLOW_PERMISSIONS: Route = Route {
+    name: "flow-service.admin-flow-permissions",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/permissions",
+    api_version: Some("2016-11-01"),
+    form: Form::Admin,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// The runs of a flow. One run by itself has no administrative form.
+pub static ADMIN_RUNS: Route = Route {
+    name: "flow-service.admin-runs",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/runs",
+    api_version: Some("2016-11-01"),
+    form: Form::Admin,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// The actions and triggers of the flows with a row in Dataverse, found by their
+/// connector. The answer can hold values that a maker typed.
+pub static FLOW_ACTIONS: Route = Route {
+    name: "power-platform-api.flow-actions",
+    service: Service::PowerPlatformApi,
+    path: "/powerautomate/environments/{env}/flowActions",
+    api_version: Some("2024-10-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: true,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// What went into an action or came out of it. The service gives the whole
 /// address, so this path only stands for one, in a trace and in messages.
 pub static RUN_CONTENT: Route = Route {

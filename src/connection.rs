@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{json, Value};
 
+use crate::admin;
 use crate::commands::Session;
 use crate::definition;
 use crate::environment::Database;
@@ -14,7 +15,7 @@ use crate::ids::FlowRef;
 use crate::inventory::unread;
 use crate::output::{Completeness, Source, SourceStatus};
 use crate::redact::{message_for_people, Redactor};
-use crate::routes::{Request, CONNECTIONS, FLOW_PERMISSIONS};
+use crate::routes::{Request, ADMIN_FLOW_PERMISSIONS, CONNECTIONS, FLOW_PERMISSIONS};
 use crate::run::Rows;
 use crate::solution::{Organisation, Principal};
 use crate::token::Resource;
@@ -396,8 +397,12 @@ pub async fn owners(
     session: &Session,
     place: &Place,
     reference: &FlowRef,
+    as_administrator: bool,
 ) -> Result<(Flow, Rows<Owner>)> {
-    let found = flow::find(session, place, reference, None).await?;
+    let found = match as_administrator {
+        true => admin::find(session, place, reference).await?.0,
+        false => flow::find(session, place, reference, None).await?,
+    };
     let has_database = |place: &Place| {
         let environment = place.environment.as_ref();
         environment.is_none_or(|environment| environment.database != Database::None)
@@ -415,7 +420,7 @@ pub async fn owners(
         let why = "org:<host> has Dataverse alone";
         (Vec::new(), plain(SourceStatus::NotRequested, why))
     } else {
-        let read = on_service(session, place, &found).await;
+        let read = on_service(session, place, &found, as_administrator).await;
         attempt(Surface::Service, read)
     };
     let (others, dataverse) = if !has_database(place) {
@@ -479,6 +484,7 @@ async fn on_service(
     session: &Session,
     place: &Place,
     found: &Flow,
+    as_administrator: bool,
 ) -> Result<(Vec<Owner>, Source)> {
     Surface::Service.is_had(&session.credential)?;
     let transport = &session.transport;
@@ -496,7 +502,11 @@ async fn on_service(
     let environment = place.environment(Surface::Service)?.id.as_str();
     let ids = [environment, id];
     let resource = Resource::FlowService;
-    let request = Request::new(transport.cloud(), &FLOW_PERMISSIONS, resource, &ids, &[])?;
+    let route = match as_administrator {
+        true => &ADMIN_FLOW_PERMISSIONS,
+        false => &FLOW_PERMISSIONS,
+    };
+    let request = Request::new(transport.cloud(), route, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
     let mut rows = listing.read(Owner::on_service)?;
     let mut seen = std::collections::HashSet::new();

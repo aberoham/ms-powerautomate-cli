@@ -74,6 +74,13 @@ pub enum Access {
 }
 
 impl Access {
+    /// Whether the administrative reads are used.
+    pub fn reads_as_administrator(self) -> bool {
+        self == Self::AdminRead
+    }
+}
+
+impl Access {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Read => "read",

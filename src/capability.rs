@@ -14,6 +14,8 @@ pub enum Need {
     Nothing,
     /// One of each group: the first that the sign-in has.
     All(&'static [&'static [ResourceName]]),
+    /// The same, for a command that uses an administrative route.
+    Admin(&'static [&'static [ResourceName]]),
     /// The same, for a command that changes something.
     Change(&'static [&'static [ResourceName]]),
 }
@@ -62,7 +64,14 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
-            Self::All(groups) | Self::Change(groups) => groups,
+            Self::Admin(_) if !credential.access.reads_as_administrator() => {
+                let why = format!(
+                    "needs the access level admin-read, and this sign-in has {}",
+                    credential.access.as_str()
+                );
+                return (Status::Missing, why);
+            }
+            Self::All(groups) | Self::Change(groups) | Self::Admin(groups) => groups,
         };
         let mut worst = Status::Have;
         let mut uses: Vec<String> = Vec::new();
