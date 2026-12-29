@@ -2,8 +2,9 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Step 0.1 of phase 0 is built:** a skeleton that builds, tests and lints. `paflow
-version` is its only command. It has no network code and no sign-in.
+how to read it. **Phase 0 is built:** a skeleton that builds, tests and lints, and the script and
+request for an app registration. `paflow version` is the only command. There is no network code and no
+sign-in.
 
 ## Rules that hold now
 
@@ -54,6 +55,8 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 
 - `tests/regressions.rs` has named tests for the rules of `docs/SPEC.md` section 9.2 that are built.
   Do not drop one without editing that table.
+- `tests/scripts/create-paflow-app-test.sh` runs the registration script against a fake `az`. Never run
+  that script against the real one: even its dry run reads a tenant.
 - Tests never use the real credential store. `Env::in_memory()` has one of its own.
 
 ## Before you finish
@@ -63,7 +66,8 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 cargo build --release
-shellcheck contrib/*.sh                          # after changing a script
+shellcheck contrib/*.sh tests/scripts/*.sh       # after changing a script
+tests/scripts/create-paflow-app-test.sh          # the same
 actionlint && zizmor --offline .github/workflows # after changing a workflow
 ```
 
@@ -71,7 +75,6 @@ The toolchain is pinned in `rust-toolchain.toml`. Add user-visible changes to `C
 
 ## What comes next
 
-Step 0.2 is the script and the request for an app registration. Phase 1 needs the maintainer's
-go-ahead. When network code begins, the rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
+Phase 1 needs the maintainer's go-ahead. When network code begins, the rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
 through one module that plans, asks, sends once and reads back; every request is a named route; the
 route decides the host and the host decides the token; errors are classified by code.
