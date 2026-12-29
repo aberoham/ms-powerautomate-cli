@@ -382,8 +382,10 @@ prints the **shape** of the answers and nothing that belongs to the tenant:
 - quantities only as `none`, `one` or `several`, never a count;
 - values only of fields whose vocabulary the service defines (a status, a `type`, a
   `modernflowtype`), never free text, a name or an id;
-- a comparison only as `equal`, `subset` or `differs`;
-- the host of a link with every identifier in it replaced by a placeholder.
+- a comparison only as `equal`, `subset` or `differs`, or that a record without an id prevents it;
+- in a stored definition, only keys that the tool knows. Another is told as `<another key>`, without what is
+  below it;
+- of a failure, its kind, its status and the service's code.
 
 A probe that looks at one flow or one run takes `--flow` or `--run`, and prints neither.
 

@@ -26,6 +26,7 @@ use crate::output::{
     error_value, escape_invisible, sanitize, sanitize_multiline, Completeness, Document,
     OutputFormat, OutputOptions,
 };
+use crate::probe::Probe;
 
 /// The command line. Clap never reads the process environment here: flag
 /// defaults come from `Env::vars` (see `FlagDefaults`).
@@ -289,7 +290,8 @@ impl Command {
             Self::Env(command) => command.need(target),
             Self::Flow(command) => command.need(target),
             Self::Auth(command) => command.need(target),
-            Self::Version | Self::Doctor(_) => Ok(Need::Nothing),
+            Self::Doctor(args) => Ok(args.probe.map_or(Need::Nothing, Probe::need)),
+            Self::Version => Ok(Need::Nothing),
         }
     }
 }

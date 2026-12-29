@@ -132,3 +132,32 @@ async fn a_refusal_is_a_finding_without_the_words_of_the_service() {
     );
     assert!(!shown.contains(PLANTED));
 }
+
+#[tokio::test]
+async fn an_environment_that_is_not_found_is_a_finding_without_ids() {
+    let world = World::new().await;
+    let twice = |id: &str| json!({"id": id, "displayName": "planted"});
+    let list = json!({"value": [twice(ENVIRONMENT), twice(ONE)]});
+    answer(
+        &world.platform,
+        "/environmentmanagement/environments",
+        &[],
+        200,
+        list,
+    )
+    .await;
+    let args = [
+        "doctor",
+        "--probe",
+        "ppapi-flows",
+        "--env",
+        "planted",
+        "--json",
+    ];
+    let run = world.run(&args).await;
+    let (out, err) = (run.captured.stdout.text(), run.captured.stderr.text());
+    assert!(out.contains("failed: "), "{out}{err}");
+    for text in [out, err] {
+        assert!(!text.contains(PLANTED) && !text.contains("0000-"), "{text}");
+    }
+}

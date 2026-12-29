@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{json, Value};
 
+use crate::capability::Need;
 use crate::commands::Session;
+use crate::credential::ResourceName;
 use crate::environment::OrgBinding;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Place};
@@ -34,6 +36,23 @@ pub enum Probe {
     PpapiFlows,
     /// What the two services give of an environment.
     EnvironmentRecord,
+}
+
+impl Probe {
+    pub fn need(self) -> Need {
+        use ResourceName::{Dataverse, FlowService, PowerPlatformApi};
+        const ENVIRONMENTS: &[ResourceName] = &[PowerPlatformApi, FlowService];
+        Need::All(match self {
+            Self::FlowListVariants => &[ENVIRONMENTS, &[FlowService]],
+            Self::FlowLinkFields => &[ENVIRONMENTS, &[FlowService], &[Dataverse]],
+            Self::WorkflowKinds | Self::WorkflowEtag | Self::ClientdataShape => {
+                &[ENVIRONMENTS, &[Dataverse]]
+            }
+            // The comparison with Dataverse can be left out.
+            Self::PpapiFlows => &[ENVIRONMENTS, &[PowerPlatformApi]],
+            Self::EnvironmentRecord => &[ENVIRONMENTS, &[FlowService], &[PowerPlatformApi]],
+        })
+    }
 }
 
 /// What was looked at, and its shape.
@@ -106,13 +125,70 @@ const VOCABULARY: &[&str] = &[
     "environmentSku",
 ];
 
+/// The keys of a stored definition that this tool knows (Docs). Any other could
+/// be a maker's, wherever it stands, and is not printed.
+const OF_DEFINITIONS: &[&str] = &[
+    "$schema",
+    "actions",
+    "allowedValues",
+    "api",
+    "apiName",
+    "authentication",
+    "cases",
+    "conditions",
+    "connection",
+    "connectionName",
+    "connectionReferenceLogicalName",
+    "connectionReferences",
+    "contentVersion",
+    "default",
+    "defaultValue",
+    "definition",
+    "description",
+    "else",
+    "expression",
+    "foreach",
+    "host",
+    "id",
+    "impersonation",
+    "inputs",
+    "kind",
+    "limit",
+    "metadata",
+    "name",
+    "operationMetadataId",
+    "operationOptions",
+    "outputs",
+    "parameterReferences",
+    "parameters",
+    "properties",
+    "recurrence",
+    "runAfter",
+    "runtimeConfiguration",
+    "runtimeSource",
+    "schema",
+    "schemaVersion",
+    "source",
+    "splitOn",
+    "state",
+    "staticResults",
+    "templateName",
+    "tier",
+    "trackedProperties",
+    "triggers",
+    "type",
+];
+
 /// A key of the service's own looks like one. Anything else is not printed.
 fn key(name: &str) -> &str {
     let letters = name.chars().filter(char::is_ascii_alphabetic).count();
     let digits = name.chars().filter(char::is_ascii_digit).count();
+    // `@odata.etag`, and no address of a person.
     let plain = name
+        .strip_prefix("@odata")
+        .unwrap_or(name)
         .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '@' | '.'));
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '.'));
     match plain && letters > 0 && digits <= 2 && name.len() <= 60 {
         true => name,
         false => "<key>",
@@ -149,9 +225,22 @@ struct Seen {
 /// The fields of some JSON, by path: their types, and whether each was always
 /// there.
 #[derive(Debug, Default)]
-struct Shape(BTreeMap<String, Seen>);
+struct Shape {
+    fields: BTreeMap<String, Seen>,
+    /// It is a definition, so a key that is not known ends the walk.
+    definition: bool,
+}
 
 impl Shape {
+    fn of_definition(value: &Value) -> Self {
+        let mut shape = Self {
+            definition: true,
+            ..Self::default()
+        };
+        shape.walk(value, "", "");
+        shape
+    }
+
     fn of<'a>(values: impl IntoIterator<Item = &'a Value>) -> Self {
         let mut shape = Self::default();
         for value in values {
@@ -161,7 +250,7 @@ impl Shape {
     }
 
     fn walk(&mut self, value: &Value, path: &str, name: &str) {
-        let seen = self.0.entry(path.to_owned()).or_default();
+        let seen = self.fields.entry(path.to_owned()).or_default();
         seen.times += 1;
         seen.objects += usize::from(value.is_object());
         seen.kinds.insert(match value {
@@ -193,6 +282,16 @@ impl Shape {
                 for (field, value) in fields {
                     // A maker can call an action `state`, or `inputs`.
                     let chosen = NAMED_BY_MAKERS.contains(&name);
+                    let unknown = self.definition && !OF_DEFINITIONS.contains(&field.as_str());
+                    if unknown && !chosen {
+                        let below = format!("{path}.<another key>");
+                        self.fields
+                            .entry(below)
+                            .or_default()
+                            .kinds
+                            .insert("not shown");
+                        continue;
+                    }
                     let shown = if chosen { "<key>" } else { key(field) };
                     let below = match path {
                         "" => shown.to_owned(),
@@ -208,9 +307,9 @@ impl Shape {
 
     fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
-        for (path, seen) in &self.0 {
+        for (path, seen) in &self.fields {
             let parent = path.rsplit_once('.').map_or("", |(parent, _)| parent);
-            let objects = self.0.get(parent).map_or(0, |parent| parent.objects);
+            let objects = self.fields.get(parent).map_or(0, |parent| parent.objects);
             let mut line = format!(
                 "{}: {}",
                 if path.is_empty() { "<record>" } else { path },
@@ -234,7 +333,10 @@ impl Shape {
 }
 
 /// How two sets of ids compare: `equal`, `subset` or `differs`.
-fn compare(left: &HashSet<String>, right: &HashSet<String>) -> &'static str {
+fn compare(left: &Option<HashSet<String>>, right: &Option<HashSet<String>>) -> &'static str {
+    let (Some(left), Some(right)) = (left, right) else {
+        return "not known, because a record has no id";
+    };
     if left == right {
         "equal"
     } else if left.is_subset(right) || right.is_subset(left) {
@@ -244,15 +346,15 @@ fn compare(left: &HashSet<String>, right: &HashSet<String>) -> &'static str {
     }
 }
 
-fn ids(rows: &[Value], pointer: &str) -> HashSet<String> {
+/// The id of each row, or `None` when one row has none.
+fn ids(rows: &[Value], pointer: &str) -> Option<HashSet<String>> {
     rows.iter()
-        .filter_map(|row| row.pointer(pointer)?.as_str())
-        .map(str::to_ascii_lowercase)
+        .map(|row| Some(row.pointer(pointer)?.as_str()?.to_ascii_lowercase()))
         .collect()
 }
 
 /// A failed read is a finding too: its kind, its status and the service's code.
-fn failed(error: &PaflowError) -> String {
+pub fn failed(error: &PaflowError) -> String {
     let (kind, status) = error.metadata();
     match error.api() {
         Some(api) if !api.code.is_empty() => {
@@ -334,11 +436,18 @@ impl Reader<'_> {
         let included = of(self.flows(&[WITH]).await?);
         let personal = of(self.flows(&[WITH, PERSONAL]).await?);
         let shared = of(self.flows(&[WITH, SHARED]).await?);
-        let both = personal.union(&shared).cloned().collect();
+        let both = match (&personal, &shared) {
+            (Some(personal), Some(shared)) => Some(personal.union(shared).cloned().collect()),
+            _ => None,
+        };
+        let quantity = |ids: &Option<HashSet<String>>| match ids {
+            Some(ids) => quantity(ids.len()),
+            None => "a record without an id",
+        };
         Ok(vec![
-            format!("plain list: {}", quantity(plain.len())),
-            format!("personal list: {}", quantity(personal.len())),
-            format!("shared list: {}", quantity(shared.len())),
+            format!("plain list: {}", quantity(&plain)),
+            format!("personal list: {}", quantity(&personal)),
+            format!("shared list: {}", quantity(&shared)),
             format!(
                 "plain against plain with solution flows: {}",
                 compare(&plain, &included)
@@ -459,7 +568,7 @@ impl Reader<'_> {
             return Ok(vec!["clientdata: missing".to_owned()]);
         };
         match serde_json::from_str::<Value>(text) {
-            Ok(content) => Ok(Shape::of([&content]).lines()),
+            Ok(content) => Ok(Shape::of_definition(&content).lines()),
             Err(_) => Ok(vec!["clientdata: text that is not JSON".to_owned()]),
         }
     }
@@ -547,6 +656,7 @@ mod tests {
             "planted key": 1,
             "planted-key": 1,
             "url": "https://planted.example/",
+            "planted@contoso.example": 1,
             "definition": {
                 "actions": {
                     "planted_action": {
@@ -562,18 +672,14 @@ mod tests {
             },
             "connectionReferences": {"planted_reference": {"id": "planted"}},
         });
-        let lines = Shape::of([&planted, &json!({"state": "Stopped"})]).lines();
+        let lines = Shape::of_definition(&planted).lines();
         let text = lines.join("\n");
-        // One line has the word in a key of the service's own form, which a
-        // maker's action cannot have: it stands below `actions`.
         for line in &lines {
-            let only = line.contains("<key>.planted");
-            assert!(only || !line.contains("planted"), "{line}");
+            assert!(!line.contains("planted"), "{line}");
         }
         assert!(!text.contains("48151") && !text.contains("0000"), "{text}");
         for expected in [
-            "state: string (Started, Stopped)",
-            "displayName: string, not always there",
+            "state: string (Started)",
             "definition.actions.<key>.type: string (Compose)",
             "definition.actions.<key>.actions.<key>.type: string (Http)",
             "connectionReferences.<key>.id: string",
@@ -586,8 +692,25 @@ mod tests {
     }
 
     #[test]
+    fn a_shape_of_records_says_what_is_not_always_there() {
+        let records = [
+            json!({"state": "Started", "name": "planted", "a@contoso.example": 1}),
+            json!({"state": "Stopped"}),
+        ];
+        let lines = Shape::of(&records).lines();
+        for expected in [
+            "state: string (Started, Stopped)",
+            "name: string, not always there",
+            "<key>: number",
+        ] {
+            assert!(lines.iter().any(|line| line == expected), "{lines:?}");
+        }
+    }
+
+    #[test]
     fn sets_are_compared_without_their_members() {
-        let set = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+        let set = |ids: &[&str]| Some(ids.iter().map(|id| (*id).to_owned()).collect());
+        assert!(compare(&set(&["a"]), &None).contains("not known"));
         assert_eq!(compare(&set(&["a", "b"]), &set(&["b", "a"])), "equal");
         assert_eq!(compare(&set(&["a", "b"]), &set(&["a"])), "subset");
         assert_eq!(compare(&set(&["a", "b"]), &set(&["a", "c"])), "differs");

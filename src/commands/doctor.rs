@@ -190,8 +190,14 @@ async fn probe(
         .map(|text| FlowRef::parse(&crate::cloud::PUBLIC, text))
         .transpose()?;
     let session = Session::of(env, options, credential)?;
-    let place = Place::find(&session, &target).await?;
-    let findings = crate::probe::run(&session, &place, which, reference.as_ref()).await;
+    let findings = match Place::find(&session, &target).await {
+        Ok(place) => crate::probe::run(&session, &place, which, reference.as_ref()).await,
+        // Its own words can hold ids and names.
+        Err(error) => vec![Finding {
+            about: "the environment",
+            lines: vec![crate::probe::failed(&error)],
+        }],
+    };
     for finding in &findings {
         for line in &finding.lines {
             table.push(vec![finding.about.to_owned(), line.clone()]);
