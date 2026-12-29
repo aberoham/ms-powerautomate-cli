@@ -387,7 +387,8 @@ fn needs(application: bool) -> Vec<(String, Need)> {
         Some((name.to_owned(), cli.command.need(Target::default()).ok()?))
     };
     let alone = |name: &str, rest: &str| {
-        let rest = rest.replacen("contoso-dev", "org:contoso.crm.dynamics.com", 1);
+        let host = crate::cloud::EXAMPLE_ORGANISATION.trim_start_matches("https://");
+        let rest = rest.replacen("contoso-dev", &format!("org:{host}"), 1);
         need(name, &rest).or_else(|| need(&format!("{name} --source dataverse"), &rest))
     };
     SAMPLES
