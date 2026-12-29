@@ -70,8 +70,8 @@ nothing else from your tenant.
 
 ## 2. What each resource gives
 
-Today `paflow` reads environments, flows and their definitions. Runs, trigger history, connections and what is
-in a solution come in later versions.
+`paflow` reads environments, flows, their definitions, runs and trigger history, what is in a solution, connections and
+owners. What an administrator sees of other people's flows comes in a later version.
 
 | Resource | What it gives, now or later | Without it |
 |---|---|---|

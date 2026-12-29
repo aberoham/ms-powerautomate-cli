@@ -133,7 +133,7 @@ fn source(status: SourceStatus, reason: &str) -> Source {
 }
 
 /// What became of a source that gave nothing.
-fn unread(surface: Surface, session: &Session, error: &PaflowError) -> Source {
+pub(crate) fn unread(surface: Surface, session: &Session, error: &PaflowError) -> Source {
     let stored = session.credential.state(surface.name());
     let state = match error {
         PaflowError::SignInNeeded { state, .. } => Some(*state),

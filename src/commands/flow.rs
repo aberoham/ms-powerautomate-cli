@@ -36,6 +36,12 @@ pub enum FlowCommand {
     Get(OneFlow),
     #[command(about = "Save the definition of a flow to a file")]
     Definition(DefinitionArgs),
+    #[command(
+        about = "List the connections that a flow uses, and whether each is there and works"
+    )]
+    Connections(OnlyFlow),
+    #[command(about = "List who has a flow: its owner, and whomever it is shared with")]
+    Owners(OnlyFlow),
     #[command(about = "Compare a saved definition with the flow as it is now")]
     Diff(DiffArgs),
     #[command(about = "Turn a flow off, once its plan is approved")]
@@ -81,6 +87,18 @@ pub struct OneFlow {
     target: Vec<String>,
     #[arg(long, value_enum, help = "Who is asked")]
     source: Option<OneSource>,
+}
+
+/// A flow that more than one service is asked about.
+#[derive(Debug, Clone, Args)]
+pub struct OnlyFlow {
+    #[arg(
+        num_args = 1..=2,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW"],
+        help = "The environment, which can be left out, and the flow as in 'flow get'"
+    )]
+    target: Vec<String>,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -398,6 +416,21 @@ pub async fn open_on_copy(
     Ok((place, flow))
 }
 
+/// The place and the reference, for a command that asks more than one service.
+pub async fn open_any(
+    env: &mut Env,
+    options: &Options,
+    session: &Session,
+    args: &OnlyFlow,
+) -> Result<(Place, FlowRef)> {
+    let default = default_environment(env, &session.credential)?;
+    let target = options.target(default.as_deref());
+    let (target, reference) = read_flow(&args.target, target, Target::place)?;
+    // What cannot be asked is refused before anything is sent.
+    need_of_one(&target, &reference, None)?;
+    Ok((Place::find(session, &target).await?, reference))
+}
+
 /// The place and the flow, as the flow service shows it.
 pub async fn open_on_service(
     env: &mut Env,
@@ -421,6 +454,31 @@ impl FlowCommand {
             Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => {
                 flow.need(target, flow.source(), matches!(self, Self::Get(_)))
             }
+            Self::Connections(args) => {
+                let (place, flow) = read_flow(&args.target, target, Target::place)?;
+                Ok(match (&place, flow::native(&flow)) {
+                    (EnvironmentRef::Organisation(_), native) => return need(&place, native),
+                    (_, Some(Surface::Service)) => Need::All(&[
+                        &[ResourceName::FlowService],
+                        &[ResourceName::PowerPlatformApi],
+                    ]),
+                    (_, Some(_)) => Need::All(&[
+                        &[ResourceName::Dataverse],
+                        &[ResourceName::PowerPlatformApi],
+                    ]),
+                    (_, None) => Need::All(&[
+                        &[ResourceName::FlowService, ResourceName::Dataverse],
+                        &[ResourceName::PowerPlatformApi],
+                    ]),
+                })
+            }
+            Self::Owners(args) => {
+                let (place, flow) = read_flow(&args.target, target, Target::place)?;
+                match place {
+                    EnvironmentRef::Organisation(_) => need(&place, flow::native(&flow)),
+                    _ => need_both(&place),
+                }
+            }
             Self::Diff(args) => {
                 let (flow, file) = args.read()?;
                 // The file names the service. One that is not there yet leaves
@@ -441,6 +499,10 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         FlowCommand::Get(args) => get(env, options, args).await,
         FlowCommand::Definition(args) => definition(env, options, args).await,
         FlowCommand::Diff(args) => diff(env, options, args).await,
+        FlowCommand::Connections(args) => {
+            crate::commands::connection::of_flow(env, options, args).await
+        }
+        FlowCommand::Owners(args) => crate::commands::connection::owners(env, options, args).await,
         FlowCommand::Disable(args) => disable(env, options, args).await,
         FlowCommand::Delete(args) => delete(env, options, args).await,
     }

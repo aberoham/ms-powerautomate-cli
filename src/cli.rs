@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::commands::auth::AuthCommand;
+use crate::commands::connection::ConnectionCommand;
 use crate::commands::doctor::DoctorArgs;
 use crate::commands::env::EnvCommand;
 use crate::commands::flow::FlowCommand;
@@ -154,6 +155,8 @@ enum Command {
     Run(RunCommand),
     #[command(subcommand, about = "What starts a flow, and whether it did")]
     Trigger(TriggerCommand),
+    #[command(subcommand, about = "Connections to other services")]
+    Connection(ConnectionCommand),
     #[command(subcommand, about = "Solutions, and the flows in them")]
     Solution(SolutionCommand),
     #[command(subcommand, about = "Connection references of solutions")]
@@ -313,6 +316,7 @@ impl Command {
             Self::Flow(command) => command.need(target),
             Self::Run(command) => command.need(target),
             Self::Trigger(command) => command.need(target),
+            Self::Connection(command) => command.need(target),
             Self::Solution(command) => command.need(target),
             Self::Connref(command) => command.need(target),
             Self::Envvar(command) => command.need(target),
@@ -335,6 +339,8 @@ const SAMPLES: &[(&str, &str)] = &[
         "flow definition",
         "contoso-dev contoso-flow --out flow.json",
     ),
+    ("flow connections", "contoso-dev contoso-flow"),
+    ("flow owners", "contoso-dev contoso-flow"),
     ("flow diff", "contoso-dev contoso-flow flow.json"),
     ("flow disable", "contoso-dev contoso-flow"),
     ("flow delete", "contoso-dev contoso-flow"),
@@ -347,6 +353,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("trigger list", "contoso-dev contoso-flow"),
     ("trigger history", "contoso-dev contoso-flow manual"),
+    ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),
     ("solution flows", "contoso-dev contoso_core"),
     ("connref list", "contoso-dev"),
@@ -461,6 +468,9 @@ async fn dispatch(
         Command::Flow(command) => crate::commands::flow::run(env, &options, command).await,
         Command::Run(command) => crate::commands::run::run(env, &options, command).await,
         Command::Trigger(command) => crate::commands::trigger::run(env, &options, command).await,
+        Command::Connection(command) => {
+            crate::commands::connection::run(env, &options, command).await
+        }
         Command::Solution(command) => {
             crate::commands::solution::solution(env, &options, command).await
         }

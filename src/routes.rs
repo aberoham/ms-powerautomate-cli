@@ -642,6 +642,95 @@ pub static VARIABLE_VALUES: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// People and applications that Dataverse knows.
+pub static USERS: Route = Route {
+    name: "dataverse.users",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/systemusers",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Teams, which can own a flow or be given one.
+pub static TEAMS: Route = Route {
+    name: "dataverse.teams",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/teams",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Prefer,
+        usual: 500,
+        largest: 5000,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Whom a row is shared with, except its owner.
+pub static FLOW_SHARES: Route = Route {
+    name: "dataverse.flow-shares",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Who has a flow, and in which role. A share that was made in Dataverse is not
+/// there (Observed 2026-12-29).
+pub static FLOW_PERMISSIONS: Route = Route {
+    name: "flow-service.flow-permissions",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/permissions",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// It takes `$top` and `$filter`, and does as if they were not there.
+pub static CONNECTIONS: Route = Route {
+    name: "power-platform-api.connections",
+    service: Service::PowerPlatformApi,
+    path: "/connectivity/environments/{env}/connections",
+    api_version: Some("2024-10-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// Every read that the tool can send.
 pub static ALL: &[&Route] = &[
     &FLOW_ENVIRONMENTS,
@@ -674,6 +763,11 @@ pub static ALL: &[&Route] = &[
     &CONNECTION_REFERENCES,
     &VARIABLES,
     &VARIABLE_VALUES,
+    &USERS,
+    &TEAMS,
+    &FLOW_SHARES,
+    &FLOW_PERMISSIONS,
+    &CONNECTIONS,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -32,6 +32,8 @@ class Tenant:
     # Has the definition in `run-flow.json`, and this run of it ended.
     run_flow_id: str
     run_id: str
+    # Uses a connection by a reference, and is shared with a team in Dataverse.
+    bound_flow_id: str
     org_id: str
     org_host: str
     # Words that must never be left, such as the names of the organisation and of people.
@@ -43,7 +45,7 @@ class Tenant:
         domain = self.account.split("@")[1]
         return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
                 self.env_id, self.env_name, self.flow_id, self.flow_name, self.solution_name,
-                self.bare_flow_id, self.run_flow_id, self.run_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
+                self.bare_flow_id, self.run_flow_id, self.run_id, self.bound_flow_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
 
 
 def read(variables=os.environ):
@@ -65,6 +67,7 @@ def read(variables=os.environ):
         solution_name=one("SOLUTION_NAME", re.compile(r"paflow-.+")),
         bare_flow_id=one("BARE_FLOW_ID", GUID).lower(),
         run_flow_id=one("RUN_FLOW_ID", GUID).lower(), run_id=one("RUN_ID", RUN),
+        bound_flow_id=one("BOUND_FLOW_ID", GUID).lower(),
         org_id=one("ORG_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),
         private=tuple(word.strip() for word in one("PRIVATE").split(";") if word.strip()))
     if not found.private or any(len(word) < 3 for word in found.private):

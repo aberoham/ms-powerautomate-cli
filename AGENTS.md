@@ -4,8 +4,8 @@
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
 how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an app
 registration, the transport, signing in, environments, `doctor`, the `flow`
-commands that read, `flow disable` and `flow delete`. **Phase 2 is built** but for step 2.7: runs, their
-actions and contents, and triggers, and the two copies of the runs.
+commands that read, `flow disable` and `flow delete`. **Phases 2 and 3 are built:** runs, their
+actions and contents, triggers, the two copies of the runs, solutions, connections and owners.
 
 ## Rules that hold now
 
@@ -68,6 +68,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `run.rs` | runs, actions, repetitions and triggers, from the flow service |
 | `run_copy.rs` | the copy of the runs that Dataverse keeps |
 | `solution.rs` | solutions, connection references and environment variables |
+| `connection.rs` | connections, what a flow uses them for, and who has a flow |
 | `commands/` | one file for each noun, tables, and what the commands share |
 
 ## Tests

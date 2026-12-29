@@ -41,7 +41,7 @@ VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
     "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
-    "RUN_FLOW_ID": planted("run flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
+    "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -326,6 +326,9 @@ class Searching(unittest.TestCase):
         for text in [STRANGER, uuid.UUID(STRANGER).hex, base64.b64encode(STRANGER.encode()).decode(), "eyJ" + "hbGciOiJub25lIn0",
                      "someone" + "@" + "northwind.test", OTHER_HOST, "Zm9v" * 12]:
             self.assertTrue(list(clean.left([text], SETTINGS)), text[:3])
+        for name in clean.tables.LONG_NAMES:
+            self.assertEqual([], list(clean.left([name], SETTINGS)))
+            self.assertTrue(list(clean.left(["abc" + name.strip("/_") + "x" * 40], SETTINGS)), name)
         self.assertTrue(list(clean.left(["Payroll"], SETTINGS, ["payroll"])))
         self.assertTrue(list(clean.left(["for Dana."], SETTINGS)))
         self.assertEqual([], list(clean.left(["Danaide", "Contoso Dev", "alex@contoso.example", "Default"], SETTINGS, ["default"])))

@@ -8,6 +8,7 @@ pub mod cli;
 pub mod cloud;
 pub mod commands;
 pub mod config;
+pub mod connection;
 pub mod credential;
 pub mod definition;
 pub mod env;

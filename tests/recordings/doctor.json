@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 22,
+    "count": 25,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -293,6 +293,18 @@
       "status": "have"
      },
      {
+      "check": "flow connections",
+      "evidence": "would use flow-service and power-platform-api",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "flow owners",
+      "evidence": "would use power-platform-api and flow-service and dataverse",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
       "check": "flow diff",
       "evidence": "would use power-platform-api and flow-service",
       "section": "Commands",
@@ -343,6 +355,12 @@
      {
       "check": "trigger history",
       "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "connection list",
+      "evidence": "would use power-platform-api",
       "section": "Commands",
       "status": "have"
      },

@@ -42,7 +42,7 @@ pub struct In {
         help = "The environment, by id or exact display name, or org:<host> for a Dataverse \
                   organisation; --env and the default stand in for it"
     )]
-    environment: Option<String>,
+    pub environment: Option<String>,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -108,20 +108,21 @@ impl EnvvarCommand {
     }
 }
 
-async fn open(
+pub async fn open(
     env: &mut Env,
     options: &Options,
     session: &Session,
-    environment: Option<&str>,
+    place: &In,
+    surface: Surface,
 ) -> Result<Place> {
     // Before anything is sent.
-    Surface::Dataverse.is_had(&session.credential)?;
+    surface.is_had(&session.credential)?;
     let default = default_environment(env, &session.credential)?;
     let target = options.target(default.as_deref());
-    Place::find(session, &target.place(environment)?).await
+    Place::find(session, &target.place(place.environment.as_deref())?).await
 }
 
-fn yes(known: Option<bool>) -> String {
+pub fn yes(known: Option<bool>) -> String {
     match known {
         Some(true) => "yes",
         Some(false) => "no",
@@ -147,7 +148,7 @@ async fn list(env: &mut Env, options: &Options, place: In) -> Result<Outcome> {
         &["NAME", "TITLE", "VERSION", "MANAGED", "INSTALLED"],
     )?;
     let session = Session::open(env, options)?;
-    let place = open(env, options, &session, place.environment.as_deref()).await?;
+    let place = open(env, options, &session, &place, Surface::Dataverse).await?;
     let found = Organisation::of(&session, &place)
         .await?
         .solutions()
@@ -177,7 +178,10 @@ async fn flows(env: &mut Env, options: &Options, args: FlowsArgs) -> Result<Outc
     let mut table = Table::new(options, &["NAME", "STATE", "MODIFIED", "FLOW"])?;
     let (environment, wanted) = args.read()?;
     let session = Session::open(env, options)?;
-    let place = open(env, options, &session, environment).await?;
+    let place = In {
+        environment: environment.map(str::to_owned),
+    };
+    let place = open(env, options, &session, &place, Surface::Dataverse).await?;
     let organisation = Organisation::of(&session, &place).await?;
     let solution = organisation.solution(wanted).await?;
     let Rows { rows, outcome } = organisation.flows(&solution).await?;
@@ -211,7 +215,7 @@ pub async fn connref(env: &mut Env, options: &Options, command: ConnrefCommand) 
     let ConnrefCommand::List(place) = command;
     let mut table = Table::new(options, &["NAME", "TITLE", "CONNECTOR", "BOUND", "MANAGED"])?;
     let session = Session::open(env, options)?;
-    let place = open(env, options, &session, place.environment.as_deref()).await?;
+    let place = open(env, options, &session, &place, Surface::Dataverse).await?;
     let found = Organisation::of(&session, &place)
         .await?
         .references()
@@ -249,7 +253,7 @@ pub async fn envvar(env: &mut Env, options: &Options, command: EnvvarCommand) ->
     };
     let mut table = Table::new(options, headers)?;
     let session = Session::open(env, options)?;
-    let place = open(env, options, &session, args.place.environment.as_deref()).await?;
+    let place = open(env, options, &session, &args.place, Surface::Dataverse).await?;
     let found = Organisation::of(&session, &place)
         .await?
         .variables()

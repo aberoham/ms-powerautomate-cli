@@ -47,6 +47,8 @@ paflow run actions <environment> <flow> <run>      # what each step did, in the 
 paflow run content <environment> <flow> <run> <action> --output --out result.json   # save what came out of one step
 paflow trigger history <environment> <flow> <trigger>    # did it look at all, and why did it not start a run
 paflow solution flows <environment> <solution>
+paflow flow connections <environment> <flow>        # which connections it uses, and whether they work
+paflow flow owners <environment> <flow>
 paflow connref list <environment>                  # which references no connection is bound to
 ```
 
