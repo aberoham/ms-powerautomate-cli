@@ -209,7 +209,8 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds"
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
      "write": "planned"
@@ -428,7 +429,8 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds"
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
      "write": "not_sent"
@@ -648,7 +650,8 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds"
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
      "write": "not_sent"
@@ -1067,7 +1070,8 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds"
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
      "read": "as-intended",
@@ -1484,6 +1488,7 @@
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -1785,6 +1790,7 @@
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2087,6 +2093,7 @@
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2669,6 +2676,7 @@
       "warnings": [
        "whether a run is still going was not checked. Deleting a flow cancels its runs",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },

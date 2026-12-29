@@ -578,6 +578,10 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
             State::Deleted | State::Unknown => return Err(state_unknown()),
         }
         let at = &subject.at;
+        let typed: String = at.id.chars().take(8).collect();
+        if typed.chars().count() < 8 {
+            return refused("the flow's id is too short to be typed as an approval");
+        }
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
         let mut warnings = vec![
@@ -589,10 +593,19 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
         ];
         let on_service = at.surface == Surface::Service;
         let request = if on_service {
+            warnings.push(
+                "its run history, its id and its owner cannot be brought back by making the flow \
+                 again"
+                    .to_owned(),
+            );
             warnings.push(UNGUARDED.to_owned());
             let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
             WriteRequest::new(cloud, &DELETE_FLOW, resource, &ids, None, None)?
         } else {
+            warnings.push(
+                "whether a flow deleted through Dataverse can be restored has not been tried"
+                    .to_owned(),
+            );
             let tag = subject.e_tag.clone();
             WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
         };
@@ -612,7 +625,7 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
             )],
             warnings,
             consequence: Consequence::Permanent {
-                typed: at.id.chars().take(8).collect(),
+                typed,
                 unguarded: on_service && !args.accept_unconditional,
             },
         };
@@ -629,7 +642,8 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
             Err(error) => error,
         };
         let accepted = matches!(answer, Answer::Accepted(_));
-        if error.metadata().1 != 404 {
+        // The 404 of the service itself: signing in can fail with one too.
+        if error.api().map(|refusal| refusal.status) != Some(404) {
             return Found::Unreadable(error.to_string());
         }
         match (accepted, error.service_code()) {

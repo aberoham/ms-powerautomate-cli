@@ -192,7 +192,13 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         for name in ["digest", "fingerprint"] {
             let made = plan[name].as_str().unwrap();
             assert_eq!(made.len(), 64, "{name}");
-            if name == "digest" {
+            // As `tests/live/run.py` does.
+            if name == "digest"
+                && step["args"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&"--dry-run".into())
+            {
                 *digest = made.to_owned();
             }
             plan[name] = "(hash)".into();

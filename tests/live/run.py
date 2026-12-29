@@ -50,8 +50,8 @@ class Run:
         number = len(self.steps) + 1
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
-        if self.writes and "--yes" in args and args[:4] in self.checked:
-            (self.raw / addon.PERMIT).write_text(args[1])
+        if self.writes and "--yes" in args and expect == 0 and args[:4] in self.checked:
+            (self.raw / addon.PERMIT).write_text(addon.permit_text(args[1], SURFACES[args[3].partition(":")[0]]))
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)
@@ -82,6 +82,10 @@ class Run:
             print("  BAD the flow was not made for tests")
             self.good = False
             raise Stopped
+
+
+# Where the flow of a reference is changed, and so which of the two flows of the variables it is.
+SURFACES = {"workflow": "dataverse", "service": "flow-service"}
 
 
 class Stopped(Exception):

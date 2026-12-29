@@ -469,15 +469,20 @@ class Recording(Folder):
                     addon.Recorder(self.folder, True).request(request)
                     return not self.killed
                 permit = self.folder / addon.PERMIT
+                service = "flow-service" if host == FLOW else "dataverse"
+                # The permit for the other flow does not count.
+                other = {"flow-service": "dataverse", "dataverse": "flow-service"}[service]
+                permit.write_text(addon.permit_text((command or ["disable"])[0], other))
+                self.assertFalse(send(), path)
                 # A request that goes elsewhere than it says is not one of them.
-                permit.write_text(*command or ["disable"])
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
                 self.elsewhere = True
                 self.assertFalse(send(), path)
                 self.elsewhere = False
                 permit.unlink()
                 # Nothing without the permit, and one change with it.
                 self.assertFalse(send(), path)
-                permit.write_text(*command or ["disable"])
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
                 self.assertEqual(passes, send(), (path, body, tag))
                 self.assertFalse(send(), path)
                 permit.unlink(missing_ok=True)

@@ -1496,6 +1496,8 @@ not be dropped without editing this table.
 | `w27` | A secret in the definition is not printed with the plan or the result |
 | `w28` | A suspension that only the flow service reports is a refusal, and so is a state in unknown words |
 | `w29` | A success whose answer is too long to read is reconciled, and not called a failure |
+| `w30` | A flow that changed after its copy was saved is left alone, and the result names the copy |
+| `w31` | Only the service's own 404 proves a deletion, and not that of a failed token renewal |
 
 ### 9.3 Defects that look present in those projects today
 

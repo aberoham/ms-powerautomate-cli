@@ -460,7 +460,7 @@ pub async fn run<T>(
         return planned(env, options, shown, mismatch);
     }
     if mismatch {
-        return not_sent(env, options, &shown, NotSent::DigestMismatch, false);
+        return not_sent(env, options, &shown, NotSent::DigestMismatch, false, None);
     }
     if approval.yes {
         if let Consequence::Permanent { unguarded, .. } = shown.consequence {
@@ -470,7 +470,7 @@ pub async fn run<T>(
                 (Some(_), false) => None,
             };
             if let Some(missing) = missing {
-                return not_sent(env, options, &shown, missing, false);
+                return not_sent(env, options, &shown, missing, false, None);
             }
         }
     }
@@ -481,15 +481,22 @@ pub async fn run<T>(
     }
     if ask {
         if options.no_input || !(env.stdin_is_terminal && env.stderr_is_terminal) {
-            return not_sent(env, options, &shown, NotSent::ConfirmationRequired, false);
+            return not_sent(
+                env,
+                options,
+                &shown,
+                NotSent::ConfirmationRequired,
+                false,
+                None,
+            );
         }
         if !asked(env, &shown).await? {
-            return not_sent(env, options, &shown, NotSent::Declined, true);
+            return not_sent(env, options, &shown, NotSent::Declined, true, None);
         }
     }
     let kept = match keep(env, &before) {
         Ok(kept) => kept,
-        Err(error) => return refused(env, options, &shown, &error),
+        Err(error) => return refused(env, options, &shown, &error, None),
     };
     if let Some(path) = &kept {
         let path = sanitize(&path.to_string_lossy());
@@ -500,10 +507,17 @@ pub async fn run<T>(
     let same = match again {
         Ok(Planned::Change(now, _)) => now.digest == shown.digest,
         Ok(Planned::NotNeeded(_)) => false,
-        Err(error) => return refused(env, options, &shown, &error),
+        Err(error) => return refused(env, options, &shown, &error, kept.as_deref()),
     };
     if !same {
-        return not_sent(env, options, &shown, NotSent::PlanChanged, true);
+        return not_sent(
+            env,
+            options,
+            &shown,
+            NotSent::PlanChanged,
+            true,
+            kept.as_deref(),
+        );
     }
     // From here on, whatever stops the command must say that the change may
     // have been made.
@@ -513,7 +527,7 @@ pub async fn run<T>(
         Ok(answer) => answer,
         Err(error) => {
             env.sent_write = false;
-            return refused(env, options, &plan, &error);
+            return refused(env, options, &plan, &error, kept.as_deref());
         }
     };
     let started = env.clock.elapsed();
@@ -543,6 +557,14 @@ pub async fn run<T>(
         env.sent_write = false;
     }
     report(env, options, &plan, &answer, &found, kept.as_deref())
+}
+
+/// The copy stays whatever becomes of the change, so every result after it says where it is.
+fn with_copy(mut results: Value, kept: Option<&Path>) -> Value {
+    if let Some(path) = kept {
+        results["saved_copy"] = json!(path.to_string_lossy());
+    }
+    results
 }
 
 async fn asked(env: &mut Env, plan: &WritePlan) -> Result<bool> {
@@ -612,9 +634,11 @@ fn not_sent(
     plan: &WritePlan,
     why: NotSent,
     was_shown: bool,
+    kept: Option<&Path>,
 ) -> Result<Outcome> {
     if options.output.format == OutputFormat::Json {
         let results = json!({"write": Verdict::NotSent, "plan": plan.document()});
+        let results = with_copy(results, kept);
         let error = json!({"code": why.code(), "status": 0, "message": why.message()});
         return document(options.output, why.exit_code(), results, Some(error));
     }
@@ -633,11 +657,12 @@ fn refused(
     options: &Options,
     plan: &WritePlan,
     error: &PaflowError,
+    kept: Option<&Path>,
 ) -> Result<Outcome> {
     let verdict = Verdict::NotSent;
     let message = format!("nothing was changed: {error}");
     if options.output.format == OutputFormat::Json {
-        let results = json!({"write": verdict, "plan": plan.document()});
+        let results = with_copy(json!({"write": verdict, "plan": plan.document()}), kept);
         let error = error_value(error, &message)["error"].take();
         return document(options.output, verdict.exit_code(), results, Some(error));
     }
@@ -663,7 +688,7 @@ fn report(
         Found::Unreadable(why) => ("unreadable", Some(why)),
     };
     if options.output.format == OutputFormat::Json {
-        let mut results = json!({
+        let results = json!({
             "write": verdict,
             "delivered": match answer {
                 Answer::None(_) => "not-known",
@@ -674,9 +699,7 @@ fn report(
             "why": why,
             "plan": plan.document(),
         });
-        if let Some(path) = kept {
-            results["saved_copy"] = json!(path.to_string_lossy());
-        }
+        let results = with_copy(results, kept);
         let error = match answer {
             Answer::Refused(refusal) => {
                 Some(error_value(refusal, &refusal.to_string())["error"].take())

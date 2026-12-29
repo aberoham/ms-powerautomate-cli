@@ -115,6 +115,11 @@ def kind(row):
     return json.dumps([sorted(row), sorted(inner), words], sort_keys=True)
 
 
+def permit_text(command, service):
+    """Each service has one of the two flows of the variables, so this names one change of one flow."""
+    return f"{command} {service}"
+
+
 class Recorder:
     def __init__(self, out, writes, ours=""):
         self.out, self.writes, self.count = Path(out), writes, 0
@@ -208,10 +213,10 @@ class Recorder:
             return False
 
     def permitted(self, flow):
-        """One change in a step that approves one. `run.py` writes the command to a file, and its change takes that."""
+        """One change in a step that approves one. `run.py` writes to a file which, and that change takes it."""
         change = self.writes and self.known_change(flow)
         permit = self.out / PERMIT
-        if not change or not permit.exists() or permit.read_text() != change.command:
+        if not change or not permit.exists() or permit.read_text() != permit_text(change.command, change.service):
             return False
         permit.unlink()
         return True

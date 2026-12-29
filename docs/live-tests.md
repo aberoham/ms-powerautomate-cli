@@ -53,7 +53,7 @@ them for that run.
 
 In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
 flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES` for that command, with that body, that kind of
-`If-Match`, and one of the two flows of the variables. The first step that does not end as expected ends the scenario.
+`If-Match`, and that flow. A step that should be refused gets no permission. The first step that does not end as expected ends the scenario.
 
 `clean.py` knows what a recording may hold, from `tests/live/tables.py`. Anything else stops it, and it says where. Then
 look at the field with `--show`, in your own terminal, because a name can be private too. Add the field to its table

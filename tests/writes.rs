@@ -1047,3 +1047,46 @@ async fn w21_without_a_copy_nothing_is_deleted() {
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
     assert!(copies(&world).is_empty());
 }
+
+/// The copy is there already when the last look shows another flow, so the result says where.
+#[tokio::test]
+async fn w30_a_flow_that_changed_after_the_copy_is_left_and_the_copy_named() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut rows = vec![Some(row(0, 7)); BEFORE];
+    rows.push(Some(row(0, 8)));
+    reads(&world.dataverse, &row_path(), rows).await;
+    let told = delete(&world, &[], 1).await;
+    assert_eq!(told["error"]["code"], "PlanChanged", "{told}");
+    assert!(changes(&world.dataverse).await.is_empty());
+    let kept = copies(&world);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(told["results"]["saved_copy"], kept[0].to_str().unwrap());
+}
+
+/// Renewing a token can end in a 404 as well, which says nothing of the flow.
+#[tokio::test]
+async fn w31_only_the_services_own_404_proves_a_deletion() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| match count.fetch_add(1, Ordering::SeqCst) {
+        turn if turn < 2 + BEFORE => ResponseTemplate::new(200).set_body_json(row(0, 7)),
+        _ => ResponseTemplate::new(401),
+    };
+    Mock::given(method("GET"))
+        .and(path(row_path().as_str()))
+        .respond_with(next)
+        .mount(&world.dataverse)
+        .await;
+    let taken = ResponseTemplate::new(204);
+    takes(&world.dataverse, "DELETE", &row_path(), taken).await;
+    world.identity.reset().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({"error": "not_found"})))
+        .mount(&world.identity)
+        .await;
+    let told = delete(&world, &[], 4).await;
+    assert_eq!(told["results"]["write"], "unknown", "{told}");
+    assert!(!sent(&world.identity).await.is_empty());
+}

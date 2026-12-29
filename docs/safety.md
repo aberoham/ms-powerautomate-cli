@@ -92,9 +92,12 @@ environment can restore a flow for 21 days (Docs). Nobody has tried that with a 
 - **A copy is saved first,** in `backups` in the configuration folder, or in the folder that `--backup-dir` names. If that
   fails, nothing is deleted. The copy holds the definition and the service's whole answer, **with any secret in them**,
   and is never overwritten or removed. It is a record: no command turns it back into a flow. It stays when the
-  deletion is not carried out after all.
+  deletion is not carried out after all, and the result names it. **Choose a folder for `--backup-dir` that only you can
+  open:** on Windows the copy takes the access rules of its folder, and anyone who may change a folder can remove what is
+  in it.
 - **Runs that are still going are cancelled** (Docs). `paflow` does not check whether there are any, and the plan says so.
 - A managed flow is refused. It goes when its solution is uninstalled.
 
 `applied` means that the service accepted the deletion **and** no longer finds the flow. If the answer was lost and the
-flow is not found, the result is `unknown`, because a flow that is hidden from you looks the same.
+flow is not found, the result is `unknown`, because a flow that is hidden from you looks the same. If the flow service says that it was
+deleted, but not in answer to this request, the result is `changed_by_other`.
