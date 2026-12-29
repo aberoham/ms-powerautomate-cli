@@ -27,10 +27,10 @@ pub fn encode(text: &str) -> String {
 
 /// Text that stands for one thing on a service and has no form of its own
 /// that the tool relies on. `.` and `..` are refused: an address drops them,
-/// encoded or not, and the request would go somewhere else.
+/// encoded or not, and the request would go somewhere else. Spaces at the ends
+/// are kept, because a name can have them.
 fn opaque(text: &str, what: &str) -> Result<String> {
-    let text = text.trim();
-    if text.is_empty() {
+    if text.trim().is_empty() {
         return Err(PaflowError::message(format!("{what} is empty")));
     }
     if matches!(text, "." | "..") || text.chars().any(char::is_control) {
@@ -182,7 +182,6 @@ pub enum FlowRef {
 
 impl FlowRef {
     pub fn parse(cloud: &Cloud, text: &str) -> Result<Self> {
-        let text = text.trim();
         let guid = |value: &str| {
             Guid::parse(value.trim()).ok_or_else(|| {
                 PaflowError::message(
@@ -197,11 +196,15 @@ impl FlowRef {
                 "workflow" => return guid(value).map(|id| Self::Workflow(WorkflowId::new(id))),
                 "unique" => return guid(value).map(|id| Self::Unique(WorkflowUniqueId::new(id))),
                 "resource" => return guid(value).map(|id| Self::Resource(ResourceId::new(id))),
-                "http" | "https" if value.starts_with("//") => return portal(cloud, text),
-                _ => {}
+                _ => {
+                    let scheme = kind.trim_start().to_ascii_lowercase();
+                    if value.starts_with("//") && matches!(scheme.as_str(), "http" | "https") {
+                        return portal(cloud, text.trim());
+                    }
+                }
             }
         }
-        if let Some(id) = Guid::parse(text) {
+        if let Some(id) = Guid::parse(text.trim()) {
             return Ok(Self::Bare(id));
         }
         opaque(text, "the flow").map(Self::Name)
@@ -218,6 +221,15 @@ fn portal(cloud: &Cloud, text: &str) -> Result<FlowRef> {
             "{why}. Give the flow as service:<id> or workflow:<id>, or by its name"
         )))
     };
+    // Reading an address resolves these, so another flow would be meant than
+    // the one that a person sees.
+    let steps = text
+        .split(['/', '\\', '?', '#'])
+        .map(|part| part.to_ascii_lowercase().replace("%2e", "."))
+        .any(|part| part == "." || part == "..");
+    if steps || text.chars().any(char::is_control) {
+        return refuse("that address cannot be read");
+    }
     let Ok(url) = Url::parse(text) else {
         return refuse("that address cannot be read");
     };
@@ -274,7 +286,14 @@ mod tests {
 
     #[test]
     fn a_name_may_hold_a_colon_or_look_like_almost_anything() {
-        for text in ["Weekly: report", "Service desk", "a/b?c#d", "https", "50%"] {
+        for text in [
+            "Weekly: report",
+            " Weekly ",
+            "Service desk",
+            "a/b?c#d",
+            "https",
+            "50%",
+        ] {
             assert_eq!(flow(text).unwrap(), FlowRef::Name(text.into()), "{text}");
         }
     }
@@ -324,6 +343,9 @@ mod tests {
             format!("https://make.powerautomate.com/environments/{ID}/flows/a%2Fb"),
             format!("https://files.contoso.example/environments/{ID}/flows/{ID}"),
             format!("http://make.powerautomate.com/environments/{ID}/flows/{ID}"),
+            format!("HTTPS://make.powerautomate.com/environments/{ID}/solutions/{ID}/flows/{ID}"),
+            format!("https://make.powerautomate.com/environments/{ID}/flows/first/%2e%2E/{ID}"),
+            format!("https://make.powerautomate.com/environments/{ID}/flows/first/../{ID}"),
             "https://".into(),
         ] {
             assert!(flow(&address).is_err(), "{address}");

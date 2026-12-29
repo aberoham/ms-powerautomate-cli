@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use ms_powerautomate_cli::cloud::{OrgHost, PUBLIC};
 use ms_powerautomate_cli::error::PaflowError;
 use ms_powerautomate_cli::files::{Existing, NewFile};
-use ms_powerautomate_cli::ids::{EnvironmentId, EnvironmentRef, FlowRef, Guid, RunId, WorkflowId};
+use ms_powerautomate_cli::ids::{
+    EnvironmentId, EnvironmentRef, FlowName, FlowRef, Guid, ResourceId, RunId, WorkflowId,
+    WorkflowUniqueId,
+};
 use ms_powerautomate_cli::odata::ODataLiteral;
 use ms_powerautomate_cli::output::{
     Completeness, OutputFormat, OutputOptions, Reason, Source, SourceStatus,
@@ -377,14 +380,12 @@ fn r07_no_host_is_built_from_an_identifier() {
     assert!(found.len() > 10);
     for path in found {
         let text = fs::read_to_string(&path).unwrap();
-        let code = text.split("#[cfg(test)]").next().unwrap();
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
         for host in ["dynamics.com", "powerplatform.com", "flow.microsoft.com"] {
-            for before in ["}.", "}"] {
-                assert!(
-                    !code.contains(&format!("{before}{host}")),
-                    "{} builds a host",
-                    path.display()
-                );
+            for (at, _) in code.match_indices(host) {
+                // What stands before the host in the same string.
+                let before = code[..at].rsplit(['"', '\n']).next().unwrap();
+                assert!(!before.contains('}'), "{} builds a host", path.display());
             }
         }
     }
@@ -435,6 +436,18 @@ fn r18_a_flow_reference_keeps_the_kind_of_id_it_was_given() {
         parse(&format!("workflow:{FLOW}")),
         FlowRef::Workflow(WorkflowId::new(id.clone()))
     );
+    assert_eq!(
+        parse(&format!("unique:{FLOW}")),
+        FlowRef::Unique(WorkflowUniqueId::new(id.clone()))
+    );
+    assert_eq!(
+        parse(&format!("resource:{FLOW}")),
+        FlowRef::Resource(ResourceId::new(id.clone()))
+    );
+    assert_eq!(
+        parse(&format!("service:{FLOW}")),
+        FlowRef::Service(FlowName::parse(FLOW).unwrap())
+    );
     assert_eq!(parse(FLOW), FlowRef::Bare(id));
     let all: Vec<FlowRef> = ["", "service:", "workflow:", "unique:", "resource:"]
         .iter()
@@ -452,16 +465,19 @@ fn r19_an_id_that_is_not_a_guid_is_accepted_and_cannot_change_a_path() {
     assert_eq!(RunId::parse(run).unwrap().segment(), run);
     let default = format!("Default-{FLOW}");
     assert_eq!(EnvironmentId::parse(&default).unwrap().segment(), default);
-    for text in [
-        "a/b",
-        "a?b=1",
-        "a#b",
-        "a/../../b",
-        "a%2Fb",
-        "%2e%2e",
-        "\\..\\b",
+    for (text, expected) in [
+        ("a/b", "a%2Fb"),
+        ("a?b=1", "a%3Fb%3D1"),
+        ("a#b", "a%23b"),
+        ("a/../../b", "a%2F..%2F..%2Fb"),
+        ("a%2Fb", "a%252Fb"),
+        ("%2e%2e", "%252e%252e"),
+        ("\\..\\b", "%5C..%5Cb"),
     ] {
         let segment = EnvironmentId::parse(text).unwrap().segment();
+        assert_eq!(segment, expected);
+        assert_eq!(RunId::parse(text).unwrap().segment(), expected);
+        assert_eq!(FlowName::parse(text).unwrap().segment(), expected);
         let address = format!("https://api.flow.microsoft.com/environments/{segment}/flows");
         let url = Url::parse(&address).unwrap();
         assert_eq!(url.path_segments().unwrap().count(), 3, "{text}");
