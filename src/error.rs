@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+use crate::credential::{ResourceName, State};
 use crate::routes::{Route, Service, Support};
 
 /// A command that fails returns `Err(PaflowError)`; the top-level printer in
@@ -80,6 +81,21 @@ pub enum PaflowError {
         route: &'static str,
     },
 
+    /// The sign-in service refused.
+    #[error("{0}")]
+    OAuth(Box<OAuthError>),
+
+    /// This sign-in has no token for a service, and only a person can change
+    /// that.
+    #[error(
+        "this sign-in does not cover {}: {}. Run 'paflow auth add-resource {}'",
+        name.as_str(), state.explanation(), name.as_str()
+    )]
+    SignInNeeded { name: ResourceName, state: State },
+
+    #[error("nobody is signed in; run 'paflow auth login'")]
+    NotSignedIn,
+
     #[error("interrupted")]
     Interrupted,
 
@@ -136,6 +152,9 @@ impl PaflowError {
             Self::NotJson { status, .. } => ("NotJson", *status),
             Self::ForeignOrigin(_) => ("ForeignOrigin", 0),
             Self::CallerNotAccepted { .. } => ("CallerNotAccepted", 0),
+            Self::OAuth(error) => (error.kind().name(), error.status),
+            Self::SignInNeeded { .. } => ("SignInNeeded", 0),
+            Self::NotSignedIn => ("NotSignedIn", 0),
             Self::Interrupted => ("Interrupted", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),
             Self::CredentialLockFailed { .. } => ("CredentialLockFailed", 0),
@@ -152,6 +171,14 @@ impl PaflowError {
         match self {
             Self::Api(error) => Some(error),
             Self::Context { source, .. } => source.api(),
+            _ => None,
+        }
+    }
+
+    pub fn oauth(&self) -> Option<&OAuthError> {
+        match self {
+            Self::OAuth(error) => Some(error),
+            Self::Context { source, .. } => source.oauth(),
             _ => None,
         }
     }
@@ -190,6 +217,101 @@ impl PaflowError {
 impl From<keyring::Error> for PaflowError {
     fn from(error: keyring::Error) -> Self {
         Self::Keyring(error.to_string())
+    }
+}
+
+/// A refusal of the identity platform. Its texts have been cleaned.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OAuthError {
+    pub step: String,
+    /// 0 when the browser brought the refusal.
+    pub status: u16,
+    pub error: String,
+    /// The numbers of `AADSTS…`.
+    pub codes: Vec<u32>,
+    pub description: String,
+    pub trace_id: String,
+    pub correlation_id: String,
+    /// It asks for a sign-in with claims.
+    pub challenge: bool,
+}
+
+/// What such a refusal means, by its number and never by its words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OAuthKind {
+    ConsentRequired,
+    ResourceNotOnRegistration,
+    ResourceNotInTenant,
+    ClaimsChallenge,
+    /// Anything else, a sign-in that was cancelled included.
+    Refused,
+}
+
+impl OAuthKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ConsentRequired => "ConsentRequired",
+            Self::ResourceNotOnRegistration => "ResourceNotOnRegistration",
+            Self::ResourceNotInTenant => "ResourceNotInTenant",
+            Self::ClaimsChallenge => "ClaimsChallenge",
+            Self::Refused => "SignInFailed",
+        }
+    }
+}
+
+impl OAuthError {
+    pub fn kind(&self) -> OAuthKind {
+        self.codes
+            .iter()
+            .find_map(|code| match code {
+                // No consent, and consent that only an administrator can give.
+                65001 | 90094 => Some(OAuthKind::ConsentRequired),
+                650_057 => Some(OAuthKind::ResourceNotOnRegistration),
+                // The second is for a resource named by its address.
+                650_052 | 500_011 => Some(OAuthKind::ResourceNotInTenant),
+                // Multi-factor authentication, and the Conditional Access
+                // refusals that a new sign-in can answer.
+                50076 | 50079 | 50158 | 53000 | 53003 => Some(OAuthKind::ClaimsChallenge),
+                _ => None,
+            })
+            .unwrap_or(match self.challenge {
+                true => OAuthKind::ClaimsChallenge,
+                false => OAuthKind::Refused,
+            })
+    }
+
+    /// `AADSTS65001`, or the protocol's own word for it.
+    pub fn code(&self) -> Option<String> {
+        match self.codes.first() {
+            Some(code) => Some(format!("AADSTS{code}")),
+            None if is_plain_code(&self.error) => Some(self.error.clone()),
+            None => None,
+        }
+    }
+}
+
+impl std::fmt::Display for OAuthError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} failed", self.step)?;
+        if self.status != 0 {
+            write!(formatter, " with HTTP {}", self.status)?;
+        }
+        if let Some(code) = self.code() {
+            write!(formatter, " ({code})")?;
+        }
+        if !self.description.is_empty() {
+            write!(formatter, ": {}", self.description)?;
+        }
+        for (name, id) in [
+            ("trace id", &self.trace_id),
+            ("correlation id", &self.correlation_id),
+        ] {
+            // The description usually holds them already.
+            if !id.is_empty() && !self.description.contains(id.as_str()) {
+                write!(formatter, "; {name} {id}")?;
+            }
+        }
+        Ok(())
     }
 }
 

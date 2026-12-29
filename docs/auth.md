@@ -1,10 +1,10 @@
 # Signing in
 
-> **`paflow` cannot sign in yet.** That arrives with step 1.3 of [the specification](SPEC.md). What you can do
-> now is ask for the app registration it will need. Of this page, only the script has been tried on a
-> live tenant. Labels such as (Docs) say where a claim came from; `SPEC.md` explains them.
+> **Under construction.** Signing in is built and tested against a stand-in for Microsoft's sign-in service,
+> not yet on a live tenant. So far there is nothing to do once you are signed in. Labels such as (Docs) say
+> where a claim came from; [the specification](SPEC.md) explains them.
 
-`paflow` will sign in as a person, through an app registration that belongs to your organisation. It ships
+`paflow` signs in as a person, through an app registration that belongs to your organisation. It ships
 no client id. Do not reuse the registration of another tool: it would widen what that tool may do.
 
 ## 1. Get an app registration
@@ -94,3 +94,32 @@ other programs calling it** (Docs). It can change without notice.
 **To give an agent read-only access,** give it a new registration that never had `Flows.Manage.All`, and an
 account whose Dataverse role only reads. Running the script again without `--with-writes` is not enough,
 because earlier consent stays.
+
+## 4. Sign in
+
+```bash
+paflow auth login --client-id <client id> --tenant-id <tenant id>
+```
+
+It prints an address and a code to type there. With `--browser` it opens the browser of this computer
+instead, which is what to use where your organisation blocks device codes. You may be asked more than once
+if a service still needs consent. `paflow auth status` then shows which services you have.
+
+- `--resources flow-service,power-platform-api` leaves a service out.
+- Dataverse needs to know which organisation: add `--dataverse-org https://contoso.crm.dynamics.com`, now
+  or later with `paflow auth add-resource dataverse`.
+- Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input` they refuse.
+
+## 5. Where the sign-in is kept
+
+In the credential store of your system: the keychain on macOS, the Credential Manager on Windows, the
+Secret Service on Linux. `config.json` holds account names and ids, and no secret. On Windows that file
+relies on the access list of your user profile.
+
+On a computer without such a store, `PAFLOW_TOKEN_STORE=file` keeps the credential in a file under the
+configuration folder. **It is not encrypted.** Only your user can read it on macOS and Linux. Set the
+variable for every command, or `paflow` looks in the system's store. `paflow auth status` says which one
+is in use.
+
+`paflow auth logout` removes the sign-in from this computer. It does not end it at Microsoft: an
+administrator can revoke the sessions of a user in Entra.

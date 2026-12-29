@@ -43,6 +43,10 @@ const CHUNK_BYTES: Option<usize> = Some(2560);
 const CHUNK_BYTES: Option<usize> = None;
 
 pub trait CredentialStore: Send + Sync {
+    /// What a person is told about where credentials are.
+    fn kind(&self) -> &'static str {
+        "the system's credential store"
+    }
     fn get_password(&self, key: &str) -> Result<Option<String>>;
     fn set_password(&self, key: &str, value: &str) -> Result<()>;
     fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>>;
@@ -297,6 +301,96 @@ struct ChunkHeader {
 }
 
 const SLOTS: [u8; 2] = [0, 1];
+
+/// One file for each key, with mode 0600 in a folder with mode 0700, and not
+/// encrypted. Used only where `PAFLOW_TOKEN_STORE=file` asks for it (D8). On
+/// Windows the files rely on the access list of the user's profile.
+#[derive(Debug, Clone)]
+pub struct FileStore(std::path::PathBuf);
+
+impl FileStore {
+    pub fn new(folder: std::path::PathBuf) -> Self {
+        Self(folder)
+    }
+
+    fn path(&self, key: &str) -> Result<std::path::PathBuf> {
+        let plain = !key.is_empty()
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+        if !plain {
+            return Err(PaflowError::message(
+                "internal error: this credential key cannot be a file name",
+            ));
+        }
+        Ok(self.0.join(format!("{key}.json")))
+    }
+
+    /// The file's metadata, or `None` when there is no file. A link, or a file
+    /// that others can read, is refused.
+    fn found(path: &Path) -> Result<Option<std::fs::Metadata>> {
+        let found = match std::fs::symlink_metadata(path) {
+            Ok(found) => found,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if crate::files::is_link_like(&found) || !found.is_file() {
+            return Err(crate::files::refusal(path, "is not a plain file"));
+        }
+        #[cfg(unix)]
+        if std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o077 != 0 {
+            return Err(crate::files::refusal(
+                path,
+                "can be read by others; it holds a credential, so run chmod 600 on it, or sign in \
+                 again if somebody may have read it",
+            ));
+        }
+        Ok(Some(found))
+    }
+}
+
+impl CredentialStore for FileStore {
+    fn kind(&self) -> &'static str {
+        "files that are not encrypted (PAFLOW_TOKEN_STORE=file)"
+    }
+
+    fn get_password(&self, key: &str) -> Result<Option<String>> {
+        self.get_secret(key)?
+            .map(|bytes| {
+                String::from_utf8(bytes)
+                    .map_err(|_| PaflowError::CredentialEncoding("the file is not text".to_owned()))
+            })
+            .transpose()
+    }
+
+    fn set_password(&self, key: &str, value: &str) -> Result<()> {
+        self.set_secret(key, value.as_bytes())
+    }
+
+    fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        crate::files::check_dir_kind(&self.0)?;
+        let path = self.path(key)?;
+        match Self::found(&path)? {
+            None => Ok(None),
+            Some(_) => Ok(Some(std::fs::read(path)?)),
+        }
+    }
+
+    fn set_secret(&self, key: &str, value: &[u8]) -> Result<()> {
+        let path = self.path(key)?;
+        crate::files::ensure_private_dir(&self.0)?;
+        crate::files::replace_own_file(&path, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<bool> {
+        crate::files::check_dir_kind(&self.0)?;
+        match std::fs::remove_file(self.path(key)?) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
 
 pub fn store_value(store: &dyn CredentialStore, key: &str, value: &str) -> Result<()> {
     let _lock = store.lock()?;

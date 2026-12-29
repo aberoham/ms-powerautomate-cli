@@ -17,9 +17,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
+use url::Url;
 
+use crate::credential::StateLock;
+use crate::http::ExchangeLog;
 use crate::redact::{RedactingWriter, Redactor};
-use crate::secrets::{CredentialStore, KeyringStore, MemoryStore};
+use crate::secrets::{CredentialStore, FileStore, KeyringStore, MemoryStore};
 
 /// A request to stop, injected so that tests can interrupt a command.
 #[async_trait]
@@ -91,6 +94,82 @@ impl Interrupt for ManualInterrupt {
             return;
         }
         notified.await;
+    }
+}
+
+/// Opens an address in a web browser, for `auth login --browser`.
+pub trait BrowserOpener: Send + Sync {
+    fn open(&self, url: &Url) -> io::Result<()>;
+}
+
+/// The system's default browser, through the platform's own opener:
+/// `open` on macOS, the URL protocol handler on Windows, `xdg-open`
+/// elsewhere.
+#[derive(Debug, Default)]
+pub struct SystemBrowser;
+
+impl BrowserOpener for SystemBrowser {
+    /// Opens only an `https` address. The program is a fixed one and the
+    /// address goes to it as a single argument, never through a shell; the
+    /// scheme check keeps a handler that also opens files (Windows'
+    /// `FileProtocolHandler`) from being given a path.
+    fn open(&self, url: &Url) -> io::Result<()> {
+        if url.scheme() != "https" {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "only an https address is opened in the browser",
+            ));
+        }
+        let (program, args) = browser_command(url.as_str());
+        launch(program, &args)
+    }
+}
+
+fn browser_command(url: &str) -> (&'static str, Vec<String>) {
+    if cfg!(target_os = "macos") {
+        ("/usr/bin/open", vec![url.to_owned()])
+    } else if cfg!(windows) {
+        // The address goes to the handler as one argument, with no shell to
+        // read the `&` in its query.
+        (
+            "rundll32.exe",
+            vec!["url.dll,FileProtocolHandler".to_owned(), url.to_owned()],
+        )
+    } else {
+        ("xdg-open", vec![url.to_owned()])
+    }
+}
+
+/// Runs an opener and waits for it to exit. The program is a literal from
+/// `browser_command` (or a test), never a value read at run time. It gets none of this process's
+/// standard streams, so nothing it or a browser it starts prints can reach
+/// the command's output: under `--json`, stdout must hold one document.
+fn launch(program: &'static str, args: &[String]) -> io::Result<()> {
+    let status = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{program} exited with {status}")))
+    }
+}
+
+/// The opener of an in-memory `Env`: it opens nothing and fails, until a
+/// test replaces it with one that plays the browser's part.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct NoBrowser;
+
+impl BrowserOpener for NoBrowser {
+    fn open(&self, _url: &Url) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no browser in this environment",
+        ))
     }
 }
 
@@ -230,13 +309,37 @@ pub struct Env {
     /// `MemoryStore` in tests.
     pub credentials: Arc<dyn CredentialStore>,
     pub clock: Arc<dyn Clock>,
+    /// Taken around each change of `config.json` or of a credential. `None`
+    /// where this account has no folder for it.
+    pub state_lock: Option<StateLock>,
+    /// Opens the page of a browser sign-in: `NoBrowser` in tests.
+    pub browser: Arc<dyn BrowserOpener>,
+    /// What was sent, for `--verbose` and `--trace`.
+    pub exchanges: Arc<ExchangeLog>,
+    /// See `http::Settings`. `None` in production.
+    pub host_map: Option<BTreeMap<String, Url>>,
     /// What stops a command: the process's signals in production, a
     /// `ManualInterrupt` that never fires in `in_memory()`.
     pub interrupt: Arc<dyn Interrupt>,
 }
 
 /// The environment variables that give flags their defaults.
-pub const FLAG_VARIABLES: &[&str] = &["PAFLOW_JSON", "PAFLOW_RESULTS_ONLY", "PAFLOW_PLAIN"];
+pub const FLAG_VARIABLES: &[&str] = &[
+    "PAFLOW_JSON",
+    "PAFLOW_RESULTS_ONLY",
+    "PAFLOW_PLAIN",
+    "PAFLOW_ACCOUNT",
+    "PAFLOW_VERBOSE",
+    "PAFLOW_TIMEOUT",
+    "PAFLOW_NO_INPUT",
+    "PAFLOW_TRACE",
+    "PAFLOW_CA_BUNDLE",
+    TOKEN_STORE,
+];
+
+/// `file` keeps credentials in files under the configuration directory, which
+/// are not encrypted (D8). Nothing falls back to that by itself.
+pub const TOKEN_STORE: &str = "PAFLOW_TOKEN_STORE";
 
 impl fmt::Debug for Env {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -254,19 +357,31 @@ impl Env {
     /// The process's own streams, variables and credential store.
     pub fn production() -> Self {
         let redactor = Arc::new(Redactor::new());
+        let config_dir = std::env::var_os("PAFLOW_CONFIG_DIR")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        // Any other value is refused before a command runs (`cli`).
+        let in_files = std::env::var_os(TOKEN_STORE).is_some_and(|value| value == "file");
+        let folder = crate::config::config_dir(config_dir.as_deref());
+        let credentials: Arc<dyn CredentialStore> = match folder {
+            Ok(folder) if in_files => Arc::new(FileStore::new(folder.join("credentials"))),
+            _ => Arc::new(KeyringStore),
+        };
         Self {
             stdout: RedactingWriter::new(Box::new(io::stdout()), redactor.clone()),
             stderr: RedactingWriter::new(Box::new(io::stderr()), redactor.clone()),
             redactor,
-            config_dir: std::env::var_os("PAFLOW_CONFIG_DIR")
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from),
+            config_dir,
             vars: FLAG_VARIABLES
                 .iter()
                 .filter_map(|name| std::env::var_os(name).map(|value| ((*name).to_owned(), value)))
                 .collect(),
-            credentials: Arc::new(KeyringStore),
+            credentials,
             clock: Arc::new(SystemClock::default()),
+            state_lock: StateLock::production(),
+            browser: Arc::new(SystemBrowser),
+            exchanges: Arc::default(),
+            host_map: None,
             interrupt: Arc::new(Signals),
         }
     }
@@ -296,6 +411,11 @@ impl Env {
             vars: BTreeMap::new(),
             credentials: Arc::new(MemoryStore::default()),
             clock: Arc::new(ManualClock::new(test_epoch())),
+            state_lock: None,
+            browser: Arc::new(NoBrowser),
+            exchanges: Arc::default(),
+            // Empty and not `None`: a test reaches no host by accident.
+            host_map: Some(BTreeMap::new()),
             interrupt: Arc::new(ManualInterrupt::default()),
         }
     }

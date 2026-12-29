@@ -89,8 +89,18 @@ opaque_id!(
 /// `8-4-4-4-12` hexadecimal digits and nothing stricter: Microsoft makes ids
 /// whose version and variant digits no standard allows (m365#7678). Kept in
 /// lower case, so that two spellings are equal.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String")]
 pub struct Guid(String);
+
+impl TryFrom<String> for Guid {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> std::result::Result<Self, Self::Error> {
+        // The text is not quoted: it could be anything.
+        Self::parse(&text).ok_or("not an id of the form 8-4-4-4-12")
+    }
+}
 
 impl Guid {
     pub fn parse(text: &str) -> Option<Self> {

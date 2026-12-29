@@ -7,6 +7,7 @@ suit Power Automate and maintained separately:
 - `src/origin.rs` and `src/secrets.rs`: origins and the credential store;
 - `encode` in `src/ids.rs`, from its `src/path.rs`, and `src/odata.rs`;
 - `src/http.rs` and `src/token.rs`: the transport and what a token is for;
+- `src/auth.rs`: the device code and browser sign-in, with its tests;
 - `src/cli.rs`, `src/config.rs`, `src/env.rs`, `src/error.rs`,
   `src/redact.rs`, and the terminal sanitiser in `src/output.rs`;
 - the checks on folders and links in `src/files.rs`, from its `src/config.rs`;

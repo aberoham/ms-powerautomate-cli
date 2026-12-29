@@ -93,6 +93,55 @@ pub struct Route {
     pub evidence: Evidence,
 }
 
+/// The environments of a caller. Their records name the Dataverse
+/// organisation of each.
+pub static FLOW_ENVIRONMENTS: Route = Route {
+    name: "flow-service.environments",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+pub static PLATFORM_ENVIRONMENTS: Route = Route {
+    name: "power-platform-api.environments",
+    service: Service::PowerPlatformApi,
+    path: "/environmentmanagement/environments",
+    // Marked preview (Docs).
+    api_version: Some("2022-03-01-preview"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// The caller and the organisation, by Dataverse's own ids.
+pub static WHO_AM_I: Route = Route {
+    name: "dataverse.who-am-i",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/WhoAmI",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Every request that the tool can send.
+pub static ALL: &[&Route] = &[&FLOW_ENVIRONMENTS, &PLATFORM_ENVIRONMENTS, &WHO_AM_I];
+
 /// A route with its identifiers and query filled in.
 #[derive(Debug, Clone)]
 pub struct Request {

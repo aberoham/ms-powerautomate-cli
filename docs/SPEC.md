@@ -947,8 +947,7 @@ shows the certificate's expiry. **The tool never registers a management applicat
   account is named by its sign-in name, or for an application by its client id. The
   keyring service name is `paflow`. **Nothing falls back to a file by itself.** Where no store is available
   (a headless Linux host), sign-in fails and says which package provides one (rcb#2, #5).
-- **A file store is an explicit choice, built when unattended agents need it** (D8), in the form
-  `ms-teams-cli` already has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
+- **A file store is an explicit choice** (D8), in the form `ms-teams-cli` has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
   configuration directory, directory 0700 and files 0600, unencrypted, and `auth status` and
   `doctor` say that it is in use.
 - `config.json` holds no secret: accounts, the default account, a default environment per account,
@@ -957,6 +956,16 @@ shows the certificate's expiry. **The tool never registers a management applicat
   and `oid`.
 - Precedence: a flag, then a `PAFLOW_` variable, then the configuration.
 - `auth logout` removes the credential and that account's defaults.
+- **One lock covers `config.json` and the credentials.** Each change reads, changes and writes under
+  it, and nothing is sent to a service while it is held. It is not under `PAFLOW_CONFIG_DIR`, which
+  can differ between two processes that share a credential store.
+- **A sign-in saves `config.json` first and the credential last,** and puts `config.json` back if the
+  credential cannot be saved. `logout` removes the credential first, reads that it is gone (macOS can
+  refuse a deletion without saying so), and then removes the name. A save that reports a failure
+  counts as done if the stored value reads back equal.
+- **A credential's key is a hash of a fixed length,** so no key can look like a chunk of another.
+- Each `auth login` marks its credential with a random value that renewals keep. A command still
+  running from an earlier sign-in cannot write over a later one.
 
 ---
 
@@ -1520,14 +1529,12 @@ could not answer stays a gate on that work: it is not built on a guess.
   R-18 for the types, R-19, R-20.
 - **1.2 Transport.** Built. Routes as data, retries, `paging.rs`, the classifier, the exit rule of
   the result envelope, what `--verbose` and a trace may hold. R-04, R-05, R-08, R-11 to R-14,
-  R-16, R-17, R-24 for the wording, R-27, R-29, R-30, R-35 for the exit code. No command sends a request yet, so the
-  table of routes, the manifest test and the flags `--verbose`, `--trace`, `--select`, `--timeout`
-  and `--ca-bundle` come with the first command that does, in step 1.4.
-- **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01
-  to R-03, R-39, R-40. The storage code copied in 0.1 has no caller yet. Settle these before it gets
-  one: two processes that save `config.json` at once; a delete that macOS refuses without saying so;
-  a failure after the new credential is already stored; and a key that looks like another key's
-  chunk.
+  R-16, R-17, R-24 for the wording, R-27, R-29, R-30, R-35 for the exit code. The list of routes
+  and the flags `--verbose`, `--trace`, `--timeout` and `--ca-bundle` came with the first command
+  that sends a request, in 1.3. `--select` comes with the first list, in 1.4.
+- **1.3 Sign-in.** Built. The sequence of section 5.2, the credential store, every `auth` command,
+  and the file store of D8. R-01 to R-03, R-39, R-40. `add-resource` takes `--dataverse-org` alone
+  until 1.4 brings `--env`. How the storage questions were settled is in section 5.5.
 - **1.4 Environments and `doctor`.** `env list`, `env get`, `env default`, `OrgBinding`, the
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
   R-37.
@@ -1657,7 +1664,7 @@ A question the account or the tenant cannot answer **stays an Assumption**, and 
 | D5 | Report the defects of section 9.3 upstream? | As `spo` decided: no, the focus is this project |
 | D6 | A default environment (`env default`)? | Yes, for reads only. A write always names its environment |
 | D7 | Device code or browser by default? | **Decided: device code**, with `--browser` beside it as an equal, tested as fully |
-| D8 | A file credential store? | **Decided in principle: probably, later.** It depends on how far unattended agents are taken. When built it is an explicit setting, as in `ms-teams-cli`, never a silent fallback (section 5.5) |
+| D8 | A file credential store? | **Built in step 1.3,** as an explicit setting, `PAFLOW_TOKEN_STORE=file`, and never a silent fallback (section 5.5) |
 
 ### 12.2 Questions only a live tenant can answer
 

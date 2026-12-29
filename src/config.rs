@@ -29,6 +29,7 @@ use crate::error::{PaflowError, Result};
 use crate::files::{
     check_dir_kind, ensure_private_dir, is_link_like, normalise, refusal, replace_own_file, shown,
 };
+use crate::ids::Guid;
 use crate::redact::Redactor;
 
 /// The directory name under the platform configuration and data roots.
@@ -44,9 +45,34 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub struct Config {
     #[serde(default = "schema_version")]
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_account: Option<String>,
+    /// By sign-in name, in lower case. The credentials are elsewhere.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub accounts: BTreeMap<String, Account>,
     /// Keys this release does not read, kept as they were.
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
+}
+
+/// Whom a sign-in name stands for. It is bound to one person and one app
+/// registration until `auth logout`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub cloud: String,
+    pub tenant_id: Guid,
+    pub oid: Guid,
+    pub client_id: Guid,
+    pub signed_in_at: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl Account {
+    /// Its key in the credential store.
+    pub fn store_key(&self) -> String {
+        crate::credential::store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
+    }
 }
 
 fn schema_version() -> u32 {
@@ -57,12 +83,46 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: SCHEMA_VERSION,
+            default_account: None,
+            accounts: BTreeMap::new(),
             extra: BTreeMap::new(),
         }
     }
 }
 
 impl Config {
+    /// The account to act as: the one asked for, else the default one, else
+    /// the only one.
+    pub fn account(&self, asked: Option<&str>) -> Result<(&str, &Account)> {
+        let known = || self.accounts.keys().cloned().collect::<Vec<_>>().join(", ");
+        if self.accounts.is_empty() {
+            return Err(PaflowError::NotSignedIn);
+        }
+        let name = match (asked, &self.default_account) {
+            (Some(asked), _) => asked.trim().to_lowercase(),
+            (None, Some(name)) => name.clone(),
+            (None, None) if self.accounts.len() == 1 => {
+                self.accounts.keys().next().cloned().unwrap_or_default()
+            }
+            (None, None) => {
+                return Err(PaflowError::message(format!(
+                    "there is no default account; pass --account, or set one with 'paflow auth \
+                     default'. Signed in: {}",
+                    known()
+                )))
+            }
+        };
+        self.accounts
+            .get_key_value(&name)
+            .map(|(name, account)| (name.as_str(), account))
+            .ok_or_else(|| {
+                PaflowError::message(format!(
+                    "no account of that name is signed in. Signed in: {}",
+                    known()
+                ))
+            })
+    }
+
     /// Loads `config.json` from `dir`. A missing directory or file is the
     /// default configuration. A linked directory or file is refused. Modes
     /// readable by others are tightened, with a warning written to
