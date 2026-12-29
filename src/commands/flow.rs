@@ -242,11 +242,6 @@ pub fn need_dataverse(environment: Option<&str>, target: Target) -> Result<Need>
     need(&target.place(environment)?, Some(Surface::Dataverse))
 }
 
-/// What it takes to read what the Power Platform API alone has.
-pub fn need_platform(environment: Option<&str>, target: Target) -> Result<Need> {
-    need(&target.place(environment)?, Some(Surface::Ppapi))
-}
-
 /// What it takes to ask both the flow service and Dataverse.
 fn need_both(place: &EnvironmentRef) -> Result<Need> {
     need(place, Some(Surface::Service))?;

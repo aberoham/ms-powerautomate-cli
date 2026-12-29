@@ -490,7 +490,7 @@ impl<'a> Organisation<'a> {
                     let Some(known) = all.iter_mut().find(|one| one.id == id) else {
                         continue;
                     };
-                    known.kind = Some(match (column, record["applicationid"].is_string()) {
+                    known.kind = Some(match (column, text(record, "applicationid").is_some()) {
                         ("teamid", _) => "Team",
                         (_, true) => "Application",
                         _ => "User",
@@ -500,6 +500,14 @@ impl<'a> Organisation<'a> {
                     known.disabled = record["isdisabled"].as_bool();
                 }
             }
+        }
+        // Without a name nobody can tell whether it is somebody whom the flow
+        // service told of too.
+        let nameless = all.iter().filter(|one| one.kind.is_none()).count();
+        if nameless > 0 && parts.stopped.is_none() {
+            parts.stopped = Some(format!(
+                "Dataverse does not show who {nameless} of them are"
+            ));
         }
         let mut source =
             parts.source("the owner in Dataverse, and whom the flow is shared with there");
