@@ -34,13 +34,13 @@ administrator, and [docs/auth.md](docs/auth.md) explains each permission.
 paflow auth login --client-id <client id> --tenant-id <tenant id>
 paflow env list
 paflow doctor --env <environment>          # what this sign-in can do there, and how that is known
-paflow flow list --env <environment>
-paflow flow get <flow> --env <environment>
-paflow flow definition <flow> --env <environment> --output flow.json
+paflow flow list <environment>
+paflow flow get <environment> <flow>
+paflow flow definition <environment> <flow> --out flow.json
 ```
 
-`--json` prints a result for a program. A list that could not be read to its end says so and exits with
-code 4. What you see is what your account may see: **an empty list does not prove that a tenant has no
+`--json` prints a result for a program. A list that could not be read to its end says so, and that exits
+with code 4 unless you set the limit yourself. What you see is what your account may see: **an empty list does not prove that a tenant has no
 flows.**
 
 ## Why another client?

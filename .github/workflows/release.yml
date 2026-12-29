@@ -389,6 +389,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The archives are of the commit that started this run. A tag that
+          # was moved since then would name another one.
+          tagged="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}" --jq .sha)"
+          if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+            echo "${RELEASE_TAG} now names ${tagged}, and this run built ${GITHUB_SHA}" >&2
+            exit 1
+          fi
           flags=(--repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$RELEASE_TAG")
           if [[ "$PRERELEASE" == true ]]; then
             flags+=(--prerelease)
