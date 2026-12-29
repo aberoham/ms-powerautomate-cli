@@ -968,7 +968,7 @@ shows the certificate's expiry. **The tool never registers a management applicat
   refuse a deletion without saying so), and then removes the name. A save that reports a failure
   counts as done if the stored value reads back equal.
 - **An account records which store holds its credential.** With the other store in use every command
-  refuses it, `logout` and `login` too: a logout that looks in the wrong place would report success
+  that uses the credential refuses it, `logout` and `login` too: a logout that looks in the wrong place would report success
   and leave the credential.
 - **A renewal replaces the stored refresh token only if that is still the one it redeemed.** If
   another process stored a newer one meanwhile, that one stays.

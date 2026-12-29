@@ -462,6 +462,7 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
         .map(|(name, _)| name.clone());
     if let Some(former) = former {
         if let Some(account) = config.accounts.remove(&former) {
+            account.check_store(env.credentials.name())?;
             config
                 .accounts
                 .entry(credential.account.clone())
