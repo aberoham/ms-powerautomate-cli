@@ -28,7 +28,7 @@ pub enum Source {
 impl Source {
     /// Any one of them will do for a command that reads environments.
     pub const NEED: Need =
-        Need::FirstOf(&[ResourceName::PowerPlatformApi, ResourceName::FlowService]);
+        Need::All(&[&[ResourceName::PowerPlatformApi, ResourceName::FlowService]]);
 
     /// The supported one, else the other. It is chosen by what the sign-in
     /// has and not by trying: a failure of one is not answered by the other.
@@ -138,7 +138,9 @@ impl Environment {
             Source::PowerPlatformApi => &["/url", "/dataverseId"],
             Source::FlowService => &["/properties/linkedEnvironmentMetadata"],
         };
-        let database = if traces.iter().all(|pointer| stated(pointer).is_none()) {
+        // A record without its properties is not read, so it does not say so.
+        let whole = source == Source::PowerPlatformApi || record["properties"].is_object();
+        let database = if whole && traces.iter().all(|pointer| stated(pointer).is_none()) {
             Database::None
         } else {
             let host = text(record, address).and_then(|text| OrgHost::parse(cloud, &text).ok());
@@ -212,18 +214,7 @@ pub async fn list(
     let cloud = transport.cloud();
     let request = Request::new(cloud, source.list_route(), source.resource(), &[], &[])?;
     let mut listing = transport.list(&request, None, limit).await?;
-    let mut rows = Vec::new();
-    for record in &listing.rows {
-        match Environment::read(cloud, source, record) {
-            Ok(row) => rows.push(row),
-            // What could be read is kept, and is not called the whole.
-            Err(error) if listing.stopped.is_none() => listing.stopped = Some(error.to_string()),
-            Err(_) => {}
-        }
-    }
-    if let (true, false, Some(why)) = (rows.is_empty(), listing.rows.is_empty(), &listing.stopped) {
-        return Err(PaflowError::message(why.clone()));
-    }
+    let rows = listing.read(|record| Environment::read(cloud, source, record))?;
     let name = source.name().as_str();
     let read = listing.source("environments this account can open");
     Ok(Environments {

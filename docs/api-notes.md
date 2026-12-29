@@ -33,3 +33,40 @@ specification. No name, address, id or count of the tenant is here.
   `EnvironmentAccessDenied`, and the Power Platform API answers 404 without a body.
 - **Q9.** `properties.runtimeEndpoints["microsoft.Flow"]` names a regional host. `api.flow.microsoft.com`
   answers for the environment too, and is what the tool uses.
+
+## Flows (2026-12-29)
+
+Seen with flows made for this, in an environment with a database and one without, and with the flows that
+Microsoft puts into a new environment.
+
+- **Q12. Every record of the flow service in an environment with a database states its row,** in a list and
+  in a single read, for a flow in a solution and for one outside: `workflowEntityId` equals `workflowid`.
+  `workflowUniqueId` equals `workflowidunique` where it is given. It is missing after the flow service itself
+  saved the flow. In an environment without a database there is neither.
+- **The name of a flow on the flow service can change.** A list gives a flow that was never on under its
+  `workflowid`, and one that was ever on under its `resourceid`, which is empty until then. Turning it off
+  again changes nothing more.
+- **The flow service answers to the `workflowid`, the `workflowidunique` and the `resourceid` alike,** for
+  the flow and for its runs, and it was turned off and on by two of them. The answer repeats the id that was
+  asked with as `name`, so `name` proves nothing there.
+- **Q7, for this environment.** Every flow has a row, those outside a solution too. Every row with `category`
+  5 has `type` 1 and `modernflowtype` 0, whether the flow is on or off.
+- **The plain list leaves flows out.** Microsoft's own flows, which the account may read, are rows in
+  Dataverse and in the Power Platform API's list, and the flow service gives each by its id. It does not list
+  them.
+- **Q7b is open.** The unfiltered list and the personal one were the same, with and without the inclusion
+  flag, a solution flow included. The shared list was empty, because nobody shares a flow with this account.
+- **Q8, in part.** The Power Platform API lists flows outside solutions too, each with its whole definition as
+  text. It pages with `nextLink`. When nothing matches it answers 204. Its `stateCode` is `Published` for a
+  flow that is on and `Draft` for one that is off.
+- **Q10, for flows.** The flow service's `nextLink` stays on `api.flow.microsoft.com`. It refuses a `$top`
+  above 50 with `InvalidTopInQueryString`.
+- **Q4, the rest.** A Dataverse next link has the host that was asked.
+- **Q13.** `IsOptimisticConcurrencyEnabled` is `true` for `workflow`, and rows carry `@odata.etag`.
+- **Q6, for flows.** An unknown flow is 404 with `FlowNotFound` on the flow service where there is a database,
+  and **403 with `ConnectionAuthorizationFailed` where there is none**, so that code does not prove that the
+  flow exists. Dataverse answers 404 with `0x80040217`. For an environment without a database the Power
+  Platform API answers 404 with `DataverseInstanceNotFound`, and for an unknown one 400 with
+  `EndpointInvalid`.
+- A flow that was created as stopped cannot be started at once: 409 with
+  `CannotStartUnpublishedSolutionFlow`. Saving it once, or setting the state of its row, turns it on.

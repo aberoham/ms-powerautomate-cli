@@ -215,6 +215,25 @@ pub struct Listing {
 }
 
 impl Listing {
+    /// What `read` makes of the rows. A row that cannot be read costs that row
+    /// and the claim that the list is whole, and nothing else.
+    pub fn read<T>(&mut self, read: impl Fn(&Value) -> Result<T>) -> Result<Vec<T>> {
+        let mut found = Vec::new();
+        for row in &self.rows {
+            match read(row) {
+                Ok(row) => found.push(row),
+                Err(error) if self.stopped.is_none() => self.stopped = Some(error.to_string()),
+                Err(_) => {}
+            }
+        }
+        match &self.stopped {
+            Some(why) if found.is_empty() && !self.rows.is_empty() => {
+                Err(PaflowError::message(why.clone()))
+            }
+            _ => Ok(found),
+        }
+    }
+
     /// This list as one of the sources of a result. `covers` says what the
     /// source can hold for this caller.
     pub fn source(&self, covers: &str) -> Source {
@@ -282,6 +301,11 @@ impl Transport {
             held: Mutex::default(),
             exchanges,
         }
+    }
+
+    /// Where secrets that arrive in an answer are registered.
+    pub fn redactor(&self) -> &Redactor {
+        &self.redactor
     }
 
     pub fn cloud(&self) -> &'static Cloud {

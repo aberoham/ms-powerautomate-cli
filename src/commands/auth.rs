@@ -122,6 +122,7 @@ impl AuthCommand {
         let Self::AddResource(args) = self else {
             return Ok(Need::Nothing);
         };
+        args.one_organisation(target.env_is_flag)?;
         match args.named()? {
             Some(_) => Ok(Need::Nothing),
             None => environment_named(target.env).map(|_| Source::NEED),
@@ -130,6 +131,15 @@ impl AuthCommand {
 }
 
 impl AddArgs {
+    fn one_organisation(&self, env_is_flag: bool) -> Result<()> {
+        if env_is_flag && self.how.dataverse_org.is_some() {
+            return Err(PaflowError::message(
+                "--env and --dataverse-org both name an organisation; give one of them",
+            ));
+        }
+        Ok(())
+    }
+
     /// The service, unless it is the Dataverse of the environment in `--env`.
     fn named(&self) -> Result<Option<Resource>> {
         match (self.name, self.how.organisation()?) {
@@ -540,11 +550,7 @@ async fn change(
 
 async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result<Outcome> {
     may_ask(options)?;
-    if options.env_is_flag && args.how.dataverse_org.is_some() {
-        return Err(PaflowError::message(
-            "--env and --dataverse-org both name an organisation; give one of them",
-        ));
-    }
+    args.one_organisation(options.env_is_flag)?;
     let mut credential = stored(env, options)?;
     let (resource, expected) = match args.named()? {
         Some(resource) => (resource, None),

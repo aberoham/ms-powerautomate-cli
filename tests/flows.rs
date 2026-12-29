@@ -1,0 +1,604 @@
+//! Cloud flows on each service, and finding the one that is meant.
+
+mod support;
+#[path = "support/world.rs"]
+mod world;
+
+use serde_json::{json, Value};
+use world::{
+    answer, document, failure_code, sent, World, ENVIRONMENT, HOST, ORGANISATION, OTHER_HOST,
+    PERSON, TENANT,
+};
+
+const ONE: &str = "00000000-0000-4000-8000-00000000004a";
+const TWO: &str = "00000000-0000-4000-8000-00000000004b";
+const UNIQUE: &str = "00000000-0000-4000-8000-000000000051";
+const RESOURCE: &str = "00000000-0000-4000-8000-000000000061";
+const ABSENT: &str = "00000000-0000-4000-8000-0000000000ff";
+const ROWS: &str = "/api/data/v9.2/workflows";
+
+const PERSONAL: [(&str, &str); 2] = [
+    ("$filter", "search('personal')"),
+    ("include", "includeSolutionCloudFlows"),
+];
+const SHARED: [(&str, &str); 2] = [
+    ("$filter", "search('team')"),
+    ("include", "includeSolutionCloudFlows"),
+];
+
+fn flows() -> String {
+    format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows")
+}
+
+/// As the flow service gives one.
+fn on_service(id: &str, name: &str, state: &str) -> Value {
+    json!({"name": id, "properties": {
+        "displayName": name, "state": state, "flowSuspensionReason": "None",
+        "createdTime": "2026-01-01T00:00:00Z", "lastModifiedTime": "2026-01-02T00:00:00Z",
+        "definitionSummary": {"triggers": [{"type": "Request", "kind": "Button"}]},
+        "owningUser": {"id": PERSON, "azureActiveDirectoryObjectId": PERSON},
+        "workflowEntityId": id, "workflowUniqueId": UNIQUE, "isManaged": false,
+        "flowTriggerUri": "https://contoso.example/canary-trigger",
+    }})
+}
+
+/// As Dataverse gives a row.
+fn row(id: &str, name: &str, state: i64) -> Value {
+    json!({
+        "@odata.etag": "W/\"1\"", "workflowid": id, "workflowidunique": UNIQUE,
+        "resourceid": RESOURCE, "name": name, "category": 5, "type": 1, "statecode": state,
+        "statuscode": state + 1, "ismanaged": false, "modernflowtype": 0,
+        "createdon": "2026-01-01T00:00:00Z", "modifiedon": "2026-01-02T00:00:00Z",
+        "_ownerid_value": PERSON,
+    })
+}
+
+/// The environment, with a database or without one, and who is asking.
+async fn knows_environment(world: &World, database: bool) {
+    let mut record = json!({
+        "id": ENVIRONMENT, "displayName": "Contoso Dev", "type": "Developer",
+        "geo": "unitedstates", "state": "Enabled",
+    });
+    if database {
+        record["url"] = json!(format!("https://{HOST}"));
+        record["dataverseId"] = json!(ORGANISATION);
+    }
+    let at = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    answer(&world.platform, &at, &[], 200, record).await;
+    for (server, organisation) in [(&world.dataverse, ORGANISATION), (&world.other, TENANT)] {
+        let caller = json!({"OrganizationId": organisation, "UserId": PERSON});
+        answer(server, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    }
+}
+
+async fn world() -> World {
+    let world = World::new().await;
+    knows_environment(&world, true).await;
+    world
+}
+
+async fn run(world: &World, args: &[&str], code: i32) -> Value {
+    document(&world.run(&[args, &["--json"]].concat()).await, code)
+}
+
+fn names(listed: &Value) -> Vec<&str> {
+    let rows = listed["results"].as_array().unwrap();
+    rows.iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn r15_two_lists_of_the_flow_service_are_one_without_duplicates() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+    let first = json!({"value": [on_service(ONE, "Alpha", "Started")], "nextLink": next});
+    answer(&world.flow, &flows(), &PERSONAL, 200, first).await;
+    let second = json!({"value": [on_service(TWO, "Beta", "Stopped")]});
+    answer(&world.flow, &flows(), &[("page", "2")], 200, second).await;
+    // The same flow under the other name that the service has for it.
+    let mut again = on_service(ONE, "Alpha", "Started");
+    again["name"] = json!(RESOURCE);
+    let shared = json!({"value": [
+        again,
+        on_service(ABSENT, "Gamma", "Suspended"),
+    ]});
+    answer(&world.flow, &flows(), &SHARED, 200, shared).await;
+
+    let listed = run(&world, &["flow", "list", ENVIRONMENT], 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta", "Gamma"]);
+    let source = &listed["outcome"]["sources"]["flow-service"];
+    assert_eq!(
+        (source["pages"].as_u64(), source["items"].as_u64()),
+        (Some(3), Some(3))
+    );
+    assert!(source["covers"]
+        .as_str()
+        .unwrap()
+        .contains("shared with you"));
+    assert_eq!(listed["results"][0]["reference"], format!("service:{ONE}"));
+    assert_eq!(listed["results"][0]["triggers"], json!(["Request/Button"]));
+    // An address that starts a flow is never shown.
+    assert!(!listed.to_string().contains("canary-trigger"));
+
+    // The limit counts what is left, and is told.
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+    let args = [
+        "flow",
+        "list",
+        ENVIRONMENT,
+        "--state",
+        "suspended",
+        "--limit",
+        "1",
+    ];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Gamma"]);
+    assert_eq!(listed["outcome"]["complete"], true);
+}
+
+#[tokio::test]
+async fn r15_each_of_the_two_lists_is_followed_to_its_own_end() {
+    // One fails: the other's flows are kept, and are not called the whole.
+    for (good, bad) in [(PERSONAL, SHARED), (SHARED, PERSONAL)] {
+        let world = world().await;
+        let one = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+        answer(&world.flow, &flows(), &good, 200, one).await;
+        answer(&world.flow, &flows(), &bad, 403, json!({})).await;
+        let listed = run(&world, &["flow", "list", ENVIRONMENT], 4).await;
+        assert_eq!(names(&listed), ["Alpha"]);
+        assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+        // A name found in such a list proves nothing.
+        let got = run(&world, &["flow", "get", ENVIRONMENT, "Alpha"], 1).await;
+        assert!(got.to_string().contains("read to its end"));
+    }
+    let world = world().await;
+    answer(&world.flow, &flows(), &[], 403, json!({})).await;
+    let failed = world.run(&["flow", "list", ENVIRONMENT, "--json"]).await;
+    assert_eq!(failure_code(&failed), "AccessDenied");
+}
+
+#[tokio::test]
+async fn r23_a_state_that_is_missing_or_new_is_unknown() {
+    let world = world().await;
+    let mut rows = vec![
+        on_service(ONE, "Alpha", "Started"),
+        on_service(TWO, "Beta", "Dreaming"),
+        on_service(ABSENT, "Gamma", ""),
+    ];
+    rows[2]["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("state");
+    answer(
+        &world.flow,
+        &flows(),
+        &PERSONAL,
+        200,
+        json!({ "value": rows }),
+    )
+    .await;
+    answer(&world.flow, &flows(), &SHARED, 200, json!({"value": []})).await;
+    let listed = run(&world, &["flow", "list", ENVIRONMENT], 0).await;
+    let states: Vec<_> = listed["results"].as_array().unwrap().iter().collect();
+    assert_eq!(states[0]["state"], "on");
+    assert_eq!(
+        (&states[1]["state"], &states[1]["raw_state"]),
+        (&json!("unknown"), &json!("Dreaming"))
+    );
+    assert_eq!(
+        (&states[2]["state"], &states[2]["raw_state"]),
+        (&json!("unknown"), &Value::Null)
+    );
+    // They are not dropped by a filter that they may match.
+    let args = ["flow", "list", ENVIRONMENT, "--state", "off"];
+    assert_eq!(names(&run(&world, &args, 0).await), ["Beta", "Gamma"]);
+}
+
+#[tokio::test]
+async fn dataverse_and_the_power_platform_api_list_rows() {
+    let world = world().await;
+    let filter = [("$filter", "category eq 5 and type eq 1")];
+    let rows = json!({"value": [row(ONE, "Alpha", 1), row(TWO, "Beta", 0)]});
+    answer(&world.dataverse, ROWS, &filter, 200, rows).await;
+    let args = ["flow", "list", ENVIRONMENT, "--source", "dataverse"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["results"][0]["state"], "on");
+    assert_eq!(listed["results"][1]["reference"], format!("workflow:{TWO}"));
+    assert_eq!(listed["results"][0]["ids"]["service"], Value::Null);
+    let asked = sent(&world.dataverse).await;
+    let query = asked.last().unwrap().url.query().unwrap().to_owned();
+    assert!(!query.contains("clientdata") && !query.contains("credentials"));
+
+    let at = format!("/powerautomate/environments/{ENVIRONMENT}/cloudFlows");
+    let rows = json!({"value": [
+        {"workflowId": ONE, "name": "Alpha", "stateCode": "Published", "definition": "{}"},
+        {"workflowId": TWO, "name": "Beta", "stateCode": "Draft"},
+    ]});
+    answer(&world.platform, &at, &[], 200, rows).await;
+    let args = ["flow", "list", ENVIRONMENT, "--source", "ppapi"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(listed["results"][0]["state"], "on");
+    assert_eq!(listed["results"][1]["state"], "off");
+}
+
+#[tokio::test]
+async fn r25_no_dataverse_is_told_apart_from_no_flow_and_no_environment() {
+    let world = World::new().await;
+    knows_environment(&world, false).await;
+    for source in ["dataverse", "ppapi"] {
+        let args = ["flow", "list", ENVIRONMENT, "--source", source, "--json"];
+        assert_eq!(failure_code(&world.run(&args).await), "NoDataverse");
+    }
+    let workflow = format!("workflow:{ONE}");
+    let args = ["flow", "get", ENVIRONMENT, &workflow, "--json"];
+    assert_eq!(failure_code(&world.run(&args).await), "NoDataverse");
+    // What the flow service says there of a flow that does not exist.
+    let refusal = json!({"error": {"code": "ConnectionAuthorizationFailed", "message": "x"}});
+    let at = format!("{}/{ABSENT}", flows());
+    answer(&world.flow, &at, &[], 403, refusal).await;
+    let run = world
+        .run(&["flow", "get", ENVIRONMENT, ABSENT, "--json"])
+        .await;
+    let text = document(&run, 1).to_string();
+    assert!(text.contains("there is no such flow, or"), "{text}");
+    let at = format!("/environmentmanagement/environments/{ABSENT}");
+    answer(&world.platform, &at, &[], 404, json!({})).await;
+    let run = world.run(&["flow", "list", ABSENT, "--json"]).await;
+    assert_eq!(failure_code(&run), "EnvironmentNotFound");
+}
+
+#[tokio::test]
+async fn r18_a_reference_is_looked_up_as_what_it_is_and_nothing_else() {
+    let world = world().await;
+    let service = |id: &str| format!("{}/{id}", flows());
+    let key = |id: &str| format!("{ROWS}({id})");
+    answer(
+        &world.flow,
+        &service(ONE),
+        &[],
+        200,
+        on_service(ONE, "Alpha", "Started"),
+    )
+    .await;
+    let typed = format!("service:{ONE}");
+    let got = run(&world, &["flow", "get", ENVIRONMENT, &typed], 0).await;
+    assert_eq!(got["results"]["ids"]["workflow"], ONE);
+    assert!(sent(&world.dataverse).await.is_empty());
+
+    // The service answers to another kind of id, and repeats it as the name.
+    // The link says which flow it is.
+    let mut echo = on_service(ONE, "Alpha", "Started");
+    echo["name"] = json!(UNIQUE);
+    answer(&world.flow, &service(UNIQUE), &[], 200, echo).await;
+    let typed = format!("service:{UNIQUE}");
+    let got = run(&world, &["flow", "get", ENVIRONMENT, &typed], 0).await;
+    assert_eq!(got["results"]["reference"], format!("service:{ONE}"));
+    assert_eq!(got["results"]["ids"]["service"], Value::Null);
+    // Another flow than the one asked for is refused.
+    let other = on_service(TWO, "Beta", "Started");
+    answer(&world.flow, &service(ABSENT), &[], 200, other).await;
+    let typed = format!("service:{ABSENT}");
+    run(&world, &["flow", "get", ENVIRONMENT, &typed], 1).await;
+
+    let before = sent(&world.flow).await.len();
+    answer(&world.dataverse, &key(ONE), &[], 200, row(ONE, "Alpha", 1)).await;
+    let filter = format!("workflowidunique eq {UNIQUE}");
+    let rows = json!({"value": [row(ONE, "Alpha", 1)]});
+    answer(&world.dataverse, ROWS, &[("$filter", &filter)], 200, rows).await;
+    let filter = format!("resourceid eq {RESOURCE}");
+    let rows = json!({"value": [row(ONE, "Alpha", 1), row(TWO, "Beta", 1)]});
+    answer(&world.dataverse, ROWS, &[("$filter", &filter)], 200, rows).await;
+    for typed in [format!("workflow:{ONE}"), format!("unique:{UNIQUE}")] {
+        let got = run(&world, &["flow", "get", ENVIRONMENT, &typed], 0).await;
+        assert_eq!(got["results"]["ids"]["resource"], RESOURCE);
+        // Nor is one service's id looked up in the other.
+        let args = ["flow", "get", ENVIRONMENT, &typed, "--source", "service"];
+        run(&world, &args, 1).await;
+    }
+    let got = run(
+        &world,
+        &["flow", "get", ENVIRONMENT, &format!("resource:{RESOURCE}")],
+        1,
+    )
+    .await;
+    assert!(got.to_string().contains("several flows match"));
+    assert_eq!(sent(&world.flow).await.len(), before);
+
+    // A classic workflow is a row of the same table.
+    let mut classic = row(TWO, "Classic", 1);
+    classic["category"] = json!(0);
+    answer(&world.dataverse, &key(TWO), &[], 200, classic).await;
+    let got = run(
+        &world,
+        &["flow", "get", ENVIRONMENT, &format!("workflow:{TWO}")],
+        1,
+    )
+    .await;
+    assert!(got.to_string().contains("not a cloud flow"));
+}
+
+#[tokio::test]
+async fn r18_a_bare_id_needs_an_answer_from_every_service() {
+    let at = format!("{}/{ONE}", flows());
+    let key = format!("{ROWS}({ONE})");
+    let nothing = || {
+        (
+            404,
+            json!({"error": {"code": "FlowNotFound", "message": "x"}}),
+        )
+    };
+    let mut unlinked = on_service(ONE, "Alpha", "Started");
+    unlinked["properties"]["workflowEntityId"] = json!(TWO);
+    let flow = || (200, on_service(ONE, "Alpha", "Started"));
+    let found = || (200, row(ONE, "Alpha", 1));
+    for (service, dataverse, expected) in [
+        (flow(), found(), Ok(json!(["flow-service", "dataverse"]))),
+        (flow(), nothing(), Ok(json!(["flow-service"]))),
+        (nothing(), found(), Ok(json!(["dataverse"]))),
+        (nothing(), nothing(), Err("no such flow")),
+        ((200, unlinked), found(), Err("two flows")),
+        // R-24: a row that cannot be read is not a row that is not there.
+        (flow(), (403, json!({})), Err("did not say")),
+        ((403, json!({})), found(), Err("did not say")),
+    ] {
+        let world = world().await;
+        answer(&world.flow, &at, &[], service.0, service.1).await;
+        answer(&world.dataverse, &key, &[], dataverse.0, dataverse.1).await;
+        let args = ["flow", "get", ENVIRONMENT, ONE];
+        match expected {
+            Ok(seen) => {
+                assert_eq!(run(&world, &args, 0).await["results"]["seen_on"], seen);
+            }
+            Err(why) => {
+                let text = run(&world, &args, 1).await.to_string();
+                assert!(text.contains(why), "{why}: {text}");
+            }
+        }
+    }
+    // Without a sign-in to Dataverse the flow service alone is asked.
+    let world = World::with(&["flow-service", "power-platform-api"]).await;
+    knows_environment(&world, true).await;
+    answer(
+        &world.flow,
+        &at,
+        &[],
+        200,
+        on_service(ONE, "Alpha", "Started"),
+    )
+    .await;
+    run(&world, &["flow", "get", ENVIRONMENT, ONE], 0).await;
+    assert!(sent(&world.dataverse).await.is_empty());
+}
+
+#[tokio::test]
+async fn r24_a_row_that_is_not_there_may_be_hidden_or_elsewhere() {
+    let world = world().await;
+    answer(
+        &world.dataverse,
+        &format!("{ROWS}({ABSENT})"),
+        &[],
+        404,
+        json!({}),
+    )
+    .await;
+    let typed = format!("workflow:{ABSENT}");
+    let run = world
+        .run(&["flow", "get", ENVIRONMENT, &typed, "--json"])
+        .await;
+    assert_eq!(failure_code(&run), "NotFoundOrHidden");
+    let text = document(&run, 1).to_string();
+    assert!(text.contains("missing, hidden") && !text.contains("solution"));
+}
+
+#[tokio::test]
+async fn a_name_has_to_be_the_only_one() {
+    let world = world().await;
+    let rows = json!({"value": [
+        on_service(ONE, "Weekly: report", "Started"),
+        on_service(TWO, "Twin", "Started"),
+        on_service(ABSENT, "Twin", "Started"),
+    ]});
+    answer(&world.flow, &flows(), &PERSONAL, 200, rows).await;
+    answer(&world.flow, &flows(), &SHARED, 200, json!({"value": []})).await;
+    let got = run(&world, &["flow", "get", ENVIRONMENT, "Weekly: report"], 0).await;
+    assert_eq!(got["results"]["ids"]["service"], ONE);
+    let got = run(&world, &["flow", "get", ENVIRONMENT, "Twin"], 1).await;
+    assert!(got
+        .to_string()
+        .contains(&format!("service:{TWO}, service:{ABSENT}")));
+    let run = world
+        .run(&["flow", "get", ENVIRONMENT, "twin", "--json"])
+        .await;
+    assert_eq!(failure_code(&run), "NotFoundOrHidden");
+}
+
+#[tokio::test]
+async fn a_portal_address_names_its_environment() {
+    let world = world().await;
+    let at = format!("{}/{ONE}", flows());
+    answer(
+        &world.flow,
+        &at,
+        &[],
+        200,
+        on_service(ONE, "Alpha", "Started"),
+    )
+    .await;
+    let page = |environment: &str| {
+        let host = "https://make.powerautomate.com";
+        format!("{host}/environments/{environment}/flows/{ONE}/details")
+    };
+    run(&world, &["flow", "get", &page(ENVIRONMENT)], 0).await;
+    run(&world, &["flow", "get", ENVIRONMENT, &page(ENVIRONMENT)], 0).await;
+    let got = run(&world, &["flow", "get", ENVIRONMENT, &page(ABSENT)], 1).await;
+    assert!(got.to_string().contains("another environment"));
+}
+
+#[tokio::test]
+async fn r37_an_organisation_alone_shows_rows_and_joins_nothing() {
+    let world = World::new().await;
+    knows_environment(&world, true).await;
+    let place = format!("org:{OTHER_HOST}");
+    let rows = json!({"value": [row(ONE, "Alpha", 1)]});
+    answer(
+        &world.other,
+        ROWS,
+        &[("$filter", "category eq 5 and type eq 1")],
+        200,
+        rows,
+    )
+    .await;
+    answer(
+        &world.other,
+        &format!("{ROWS}({ONE})"),
+        &[],
+        200,
+        row(ONE, "Alpha", 1),
+    )
+    .await;
+    let listed = run(&world, &["flow", "list", &place], 0).await;
+    assert_eq!(listed["results"][0]["seen_on"], json!(["dataverse"]));
+    let got = run(&world, &["flow", "get", &place, ONE], 0).await;
+    assert_eq!(got["results"]["environment"], Value::Null);
+    let typed = format!("service:{ONE}");
+    for args in [
+        &["flow", "list", &place, "--source", "service"][..],
+        &["flow", "get", &place, &typed],
+    ] {
+        run(&world, args, 1).await;
+    }
+    for server in [&world.flow, &world.platform, &world.dataverse] {
+        assert!(sent(server).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn r18_a_service_that_could_not_be_reached_did_not_say_no() {
+    let world = World::new().await;
+    let at = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    let record = json!({"id": ENVIRONMENT, "url": format!("https://{HOST}")});
+    answer(&world.platform, &at, &[], 200, record).await;
+    let at = format!("{}/{ONE}", flows());
+    let one = on_service(ONE, "Alpha", "Started");
+    answer(&world.flow, &at, &[], 200, one).await;
+    // The way to the rows is gone, not the row.
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/WhoAmI",
+        &[],
+        404,
+        json!({}),
+    )
+    .await;
+    let got = run(&world, &["flow", "get", ENVIRONMENT, ONE], 1).await;
+    assert!(got.to_string().contains("did not say"), "{got}");
+}
+
+#[tokio::test]
+async fn r18_dataverse_must_answer_with_the_row_that_was_asked_for() {
+    let world = world().await;
+    let rows = json!({"value": [row(ONE, "Alpha", 1)]});
+    answer(&world.dataverse, ROWS, &[], 200, rows).await;
+    for typed in [format!("unique:{ABSENT}"), format!("resource:{ABSENT}")] {
+        let got = run(&world, &["flow", "get", ENVIRONMENT, &typed], 1).await;
+        assert!(got.to_string().contains("another row"), "{got}");
+    }
+}
+
+#[tokio::test]
+async fn r15_a_list_that_cannot_be_read_does_not_cost_the_other() {
+    for (good, bad) in [(PERSONAL, SHARED), (SHARED, PERSONAL)] {
+        let world = world().await;
+        let one = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+        answer(&world.flow, &flows(), &good, 200, one).await;
+        answer(&world.flow, &flows(), &bad, 200, json!({"value": [{}]})).await;
+        let listed = run(&world, &["flow", "list", ENVIRONMENT], 4).await;
+        assert_eq!(names(&listed), ["Alpha"]);
+    }
+}
+
+#[tokio::test]
+async fn a_limit_counts_flows_and_not_records() {
+    let world = world().await;
+    let rows = json!({"value": [
+        row(ONE, "Alpha", 1), row(ONE, "Alpha", 1), row(TWO, "Beta", 1),
+    ]});
+    answer(&world.dataverse, ROWS, &[], 200, rows).await;
+    let args = [
+        "flow",
+        "list",
+        ENVIRONMENT,
+        "--source",
+        "dataverse",
+        "--limit",
+        "2",
+    ];
+    assert_eq!(names(&run(&world, &args, 0).await), ["Alpha", "Beta"]);
+}
+
+#[tokio::test]
+async fn a_signature_in_a_name_is_not_shown() {
+    let world = world().await;
+    let address = "https://contoso.example/run?sp=x&sig=canary-signature";
+    let mut one = on_service(ONE, &format!("Call {address}"), "Started");
+    one["properties"]["flowTriggerUri"] = json!(address);
+    answer(
+        &world.flow,
+        &format!("{}/{ONE}", flows()),
+        &[],
+        200,
+        one.clone(),
+    )
+    .await;
+    answer(&world.flow, &flows(), &[], 200, json!({"value": [one]})).await;
+    // `World::run` looks for the canary.
+    run(&world, &["flow", "list", ENVIRONMENT], 0).await;
+    run(
+        &world,
+        &["flow", "get", ENVIRONMENT, &format!("service:{ONE}")],
+        0,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn two_services_that_disagree_about_a_state_leave_it_unknown() {
+    let world = world().await;
+    let one = on_service(ONE, "Alpha", "Started");
+    answer(&world.flow, &format!("{}/{ONE}", flows()), &[], 200, one).await;
+    let row = row(ONE, "Alpha", 0);
+    answer(&world.dataverse, &format!("{ROWS}({ONE})"), &[], 200, row).await;
+    let got = run(&world, &["flow", "get", ENVIRONMENT, ONE], 0).await;
+    assert_eq!(got["results"]["state"], "unknown");
+    let told = "on on the flow service, off in Dataverse";
+    assert_eq!(got["results"]["raw_state"], told);
+}
+
+#[tokio::test]
+async fn r37_an_organisation_is_not_called_an_environment() {
+    let world = world().await;
+    let row = row(ONE, "Alpha", 1);
+    answer(
+        &world.dataverse,
+        &format!("{ROWS}({ONE})"),
+        &[],
+        200,
+        row.clone(),
+    )
+    .await;
+    answer(&world.dataverse, ROWS, &[], 200, json!({"value": [row]})).await;
+    let place = format!("org:{HOST}");
+    for args in [
+        vec!["flow", "get", &place, ONE],
+        vec!["flow", "list", &place],
+    ] {
+        let shown = world.run(&args).await.captured.stdout.text();
+        assert!(shown.contains("not tied to an environment"), "{shown}");
+        assert!(!shown.contains("environment  "), "{shown}");
+    }
+}

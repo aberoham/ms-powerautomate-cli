@@ -526,10 +526,8 @@ fn delete_value_with_chunk_size(
 }
 
 fn delete_all_chunks(store: &dyn CredentialStore, key: &str) -> Result<()> {
-    for slot in SLOTS {
-        delete_chunks(store, key, slot, 0)?;
-    }
-    Ok(())
+    let failed = SLOTS.map(|slot| delete_chunks(store, key, slot, 0));
+    failed.into_iter().collect()
 }
 
 fn chunk_key(key: &str, slot: u8, index: usize) -> String {

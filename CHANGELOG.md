@@ -9,6 +9,8 @@
 - `paflow env list`, `env get` and `env default` show environments and choose the one that reads use.
 - `paflow doctor` says what a sign-in can do and how that is known. `--env` looks at one environment, and
   `--for` at one command without running it.
+- `paflow flow list` and `flow get` show cloud flows, from the flow service, Dataverse or the Power Platform
+  API. A flow is named by its exact name, a typed id, a bare id or its address in the portal.
 - `--env` names an environment, and `--select` picks the columns of a table.
 - Credentials are kept in the system's credential store. `PAFLOW_TOKEN_STORE=file` keeps them in files that
   are not encrypted instead, and `auth status` says so.
