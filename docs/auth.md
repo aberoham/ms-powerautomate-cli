@@ -1,8 +1,8 @@
 # Signing in
 
 > **`paflow` cannot sign in yet.** That arrives with step 1.3 of [the specification](SPEC.md). What you can do
-> now is ask for the app registration it will need. Nothing on this page has been tried on a live
-> tenant. Labels such as (Docs) say where a claim came from; `SPEC.md` explains them.
+> now is ask for the app registration it will need. Of this page, only the script has been tried on a
+> live tenant. Labels such as (Docs) say where a claim came from; `SPEC.md` explains them.
 
 `paflow` will sign in as a person, through an app registration that belongs to your organisation. It ships
 no client id. Do not reuse the registration of another tool: it would widen what that tool may do.
@@ -21,7 +21,7 @@ role.
 az login --tenant <tenant-id>
 export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 ./contrib/create-paflow-app.sh            # reads the tenant and prints the plan; changes nothing
-./contrib/create-paflow-app.sh --apply    # changes the tenant: a person's decision, never an agent's
+./contrib/create-paflow-app.sh --apply    # changes the tenant: a person's decision
 ```
 
 | Variable or option | Meaning |
@@ -32,8 +32,8 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 | `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
 | `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
 
-The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`,
-not against a real tenant, so read its plan before you add `--apply`.
+The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`
+and run once on a tenant made for tests, so read its plan before you add `--apply`.
 
 **If a service is missing from your tenant,** the script says which. For the Power Platform API, Microsoft's
 page gives `az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43` (Docs). That changes the tenant. You can
