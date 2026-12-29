@@ -405,6 +405,7 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
             "have",
         ),
         ("version", "have"),
+        ("doctor --probe workflow-kinds --env Dev", "missing"),
     ] {
         let run = world.run(&["doctor", "--for", command, "--json"]).await;
         assert_eq!(
