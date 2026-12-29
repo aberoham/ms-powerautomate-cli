@@ -599,7 +599,7 @@ fn recognised_when_decoded(text: &str, redactor: &Redactor) -> bool {
     const ROUNDS: usize = 8;
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
-        if redactor.recognises(&text) {
+        if redactor.recognises(&text) || redactor.redact_encoded(&text) != text {
             return true;
         }
         let decoded = percent_decode(&text);
@@ -1055,11 +1055,17 @@ mod tests {
         );
         // A secret that itself looks encoded shows only half way through.
         redactor.register("key%2Dtail");
-        let address = ["https://contoso.example/a/key", "%25", "%32%44", "tail"].concat();
-        assert_eq!(
-            urls_in_text(&address, &redactor),
-            "https://contoso.example/a/REDACTED"
-        );
+        redactor.register("x%2Dsecret-0002");
+        for secret in [
+            ["key", "%25", "%32%44", "tail"],
+            ["x%2D", "secret", "%2D", "0002"],
+        ] {
+            let address = format!("https://contoso.example/a/{}", secret.concat());
+            assert_eq!(
+                urls_in_text(&address, &redactor),
+                "https://contoso.example/a/REDACTED"
+            );
+        }
     }
 
     #[test]

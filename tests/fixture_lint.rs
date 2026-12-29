@@ -172,7 +172,10 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
         findings.push(file_finding("docs/reviews/", RULE_REVIEWS));
     }
     // A commit takes the staged text, which can differ from the file here.
-    for file in staged_and_changed(root) {
+    for file in staged_and_changed(root, "T") {
+        findings.push(file_finding(&file, RULE_LINK));
+    }
+    for file in staged_and_changed(root, "AMT") {
         let staged = Command::new("git")
             .args(["cat-file", "blob", &format!(":{file}")])
             .current_dir(root)
@@ -210,12 +213,14 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
     findings
 }
 
-/// The files whose text in git's index is not their text here. Git names them
+/// The files whose text in git's index is not their text here. A `T` is one
+/// that is a link in one place and not in the other. Git names them
 /// from the top of the repository, so `root` must be that. A file that someone
 /// marked `assume-unchanged` is not among them.
-fn staged_and_changed(root: &Path) -> Vec<String> {
+fn staged_and_changed(root: &Path, kinds: &str) -> Vec<String> {
     let output = Command::new("git")
-        .args(["diff-files", "--name-only", "--diff-filter=AMT", "-z"])
+        .args(["diff-files", "--name-only", "-z"])
+        .arg(format!("--diff-filter={kinds}"))
         .current_dir(root)
         .output();
     match output {
@@ -963,17 +968,16 @@ fn holds_credential(url: &str, rest: &str) -> bool {
             character.is_whitespace() || matches!(character, '"' | '<' | '>' | '`')
         })
         .unwrap_or(rest.len());
-    let query = rest[..end]
-        .split_once(['?', '#'])
-        .map_or("", |(_, query)| query);
-    !synthetic
-        && query
-            .split(['&', '#', ';', '?'])
-            .filter_map(|pair| pair.split_once('='))
-            // The name can be encoded beside something that ends the address
-            // once it is decoded.
-            .flat_map(|(name, _)| variants(name))
-            .any(|(_, name)| CREDENTIAL_NAMES.contains(&name.to_ascii_lowercase().as_str()))
+    // Decoded after it was cut, because what is decoded can hold a space.
+    let holds = |text: &str| {
+        text.split_once(['?', '#']).is_some_and(|(_, query)| {
+            query
+                .split(['&', '#', ';', '?'])
+                .filter_map(|pair| pair.split_once('='))
+                .any(|(name, _)| CREDENTIAL_NAMES.contains(&name.to_ascii_lowercase().as_str()))
+        })
+    };
+    !synthetic && variants(&rest[..end]).iter().any(|(_, text)| holds(text))
 }
 
 fn url_allowed(url: &str) -> bool {
@@ -1621,6 +1625,9 @@ fn a_url_with_a_credential_is_found_however_it_is_written() {
         "localhost/callback?%63ode=value",
         "localhost/callback?state=a%20b&%63ode=value",
         "localhost/callback?state=it's&%63ode=value",
+        "localhost/callback?state=a%20b&code%3Dvalue",
+        "localhost/callback?state=a%20b%26code=value",
+        "localhost/callback%3Fa=b%20c&code=value",
         "localhost/callback?%252563ode=value",
         "claude.com/claude-code?access_token=value",
         "claude.com/claude-code?anything=value",
