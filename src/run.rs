@@ -18,7 +18,7 @@ use crate::flow::{Flow, Place, Surface};
 use crate::http::Listing;
 use crate::ids::{ActionName, FlowName, RepetitionName, RunId, TriggerName, WorkflowId};
 use crate::output::{Completeness, Reason};
-use crate::redact::{urls_in_text, Redactor};
+use crate::redact::{message_for_people, Redactor};
 use crate::routes::{
     Request, Route, REPETITION, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS,
     TRIGGERS, TRIGGER_HISTORY,
@@ -117,12 +117,15 @@ fn text(value: &Value, pointer: &str) -> Option<String> {
 impl Course {
     fn read(properties: &Value) -> Self {
         let raw_status = text(properties, "/status");
-        let message = text(properties, "/error/message");
-        let error = (
-            text(properties, "/error/code").map(|code| urls_in_text(&code, &Redactor::new())),
-            // An action can have called an address with a secret of its own.
-            message.map(|message| urls_in_text(&message, &Redactor::new())),
-        );
+        // An action can have called an address with a secret of its own, and
+        // the words can repeat it outside of the address.
+        let told = ["/error/code", "/error/message"].map(|at| text(properties, at));
+        let own = Redactor::new();
+        for text in told.iter().flatten() {
+            own.register_signatures_in(text);
+        }
+        let [code, message] = told.map(|text| text.map(|text| message_for_people(&text, &own)));
+        let error = (code, message);
         Self {
             status: Status::read(raw_status.as_deref()),
             raw_status,

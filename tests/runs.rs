@@ -1010,7 +1010,8 @@ async fn half_a_list_of_gaps_does_not_say_that_there_is_none() {
         .with_priority(1)
         .mount(&world.dataverse)
         .await;
-    let outcome = run(&world, COPY, 4).await["outcome"].clone();
+    let outcome = run(&world, &[COPY, &["--accept-lossy"]].concat(), 4).await["outcome"].clone();
+    assert_eq!(outcome["reasons"], json!(["stopped-early"]));
     assert_eq!(outcome["gaps"], Value::Null);
     assert_eq!(outcome["retention"], "129600-seconds");
 }
@@ -1025,4 +1026,23 @@ async fn r25_an_environment_without_a_database_has_no_copy_and_says_so() {
     let told = run(&world, &args, 1).await;
     assert_eq!(told["error"]["code"], "NoDataverse", "{told}");
     assert_eq!(sent(&world.platform).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_copied_error_shows_no_signature_in_any_form() {
+    let world = copied(json!(2_419_200), json!([])).await;
+    let encoded = "https%3A%2F%2Fcontoso.example%2Frun%3Fsig%3Dcanary-one%26x%3D1";
+    let row = json!({
+        "name": RUN, "_workflow_value": FLOW, "status": "Failed", "starttime": "2026-01-01T00:00:05Z",
+        "errorcode": encoded,
+        "errormessage": "GET https://contoso.example/a?sig=canary-two failed for canary-two, not design=blue",
+    });
+    Mock::given(path(ROWS))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "value": [row] })))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    // `World::run` looks for `canary` in all that is printed.
+    let error = run(&world, COPY, 4).await["results"][0]["error"].to_string();
+    assert!(error.contains("design=blue"), "{error}");
 }

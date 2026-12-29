@@ -82,7 +82,11 @@ pub async fn list(
             let gaps = gaps(session, &host, wanted.since.or(window)).await;
             (listing, kept, gaps)
         }
-        _ => (through_api(session, place, id).await?, Kept::Assumed, None),
+        _ => (
+            through_api(session, place, id).await?,
+            Kept::Assumed,
+            Gaps::default(),
+        ),
     };
     let mut found = listing.read(|record| Run::from_copy(record, id))?;
     let mut seen = HashSet::new();
@@ -120,15 +124,18 @@ fn outcome(
     wanted: &Wanted,
     accepted: bool,
     kept: Kept,
-    gaps: Option<Vec<String>>,
+    gaps: Gaps,
     now: Timestamp,
 ) -> Completeness {
-    let has_gap = kept == Kept::Off || gaps.as_ref().is_some_and(|gaps| !gaps.is_empty());
+    let has_gap = kept == Kept::Off || gaps.codes.as_ref().is_some_and(|codes| !codes.is_empty());
     let name = surface.name().as_str();
     let sources = BTreeMap::from([(name.to_owned(), source)]);
     let mut outcome = Completeness::of(sources, &[name], limited).lossy(accepted);
     outcome.retention = Some(kept.told());
-    outcome.gaps = gaps;
+    outcome.gaps = gaps.codes;
+    if gaps.cut_short && !outcome.reasons.contains(&Reason::StoppedEarly) {
+        outcome = outcome.short_of(Reason::StoppedEarly);
+    }
     if has_gap {
         outcome = outcome.short_of(Reason::IngestionGap);
     }
@@ -168,10 +175,20 @@ async fn rows(
     let limit = limit.map(|limit| limit.saturating_add(1));
     let found = table(session, &FLOW_RUNS, host, &query, limit).await?;
     let mut seen = HashSet::new();
-    let mut names = found.rows.iter().map(|row| row["name"].as_str());
+    let mut names = found
+        .rows
+        .iter()
+        .map(|row| row["name"].as_str().map(str::to_ascii_lowercase));
     match found.limited && !names.all(|name| seen.insert(name)) {
         // A run that is there twice took the place of another.
-        true => table(session, &FLOW_RUNS, host, &query, None).await,
+        true => match table(session, &FLOW_RUNS, host, &query, None).await {
+            Ok(all) => Ok(all),
+            // What was read is still true, and is not all.
+            Err(error) => Ok(Listing {
+                stopped: Some(error.to_string()),
+                ..found
+            }),
+        },
         false => Ok(found),
     }
 }
@@ -215,17 +232,24 @@ async fn kept(session: &Session, host: &OrgHost) -> Kept {
     }
 }
 
-/// The codes of what Dataverse noted of runs that it did not copy. `None` when
-/// that could not be read. That there are none proves nothing (Docs). One that was
+#[derive(Default)]
+struct Gaps {
+    /// `None` when they could not be read.
+    codes: Option<Vec<String>>,
+    /// Some were read, and not all.
+    cut_short: bool,
+}
+
+/// The codes of what Dataverse noted of runs that it did not copy. That there are none proves nothing (Docs). One that was
 /// noted after `--until` can be of a run before it, so it counts.
-async fn gaps(session: &Session, host: &OrgHost, since: Option<Timestamp>) -> Option<Vec<String>> {
+async fn gaps(session: &Session, host: &OrgHost, since: Option<Timestamp>) -> Gaps {
     let query = [
         ("$select", "eventcode,createdon"),
         ("$filter", "eventtype eq 'FlowRunIngestion'"),
     ];
-    let found = table(session, &FLOW_EVENTS, host, &query, None)
-        .await
-        .ok()?;
+    let Ok(found) = table(session, &FLOW_EVENTS, host, &query, None).await else {
+        return Gaps::default();
+    };
     // One without a time could be of any.
     let within = |row: &&Value| {
         let noted = row["createdon"].as_str().and_then(|text| text.parse().ok());
@@ -238,5 +262,9 @@ async fn gaps(session: &Session, host: &OrgHost, since: Option<Timestamp>) -> Op
     let codes: std::collections::BTreeSet<String> =
         found.rows.iter().filter(within).map(code).collect();
     // Half a list proves a gap that it has, and not that there is none.
-    (found.stopped.is_none() || !codes.is_empty()).then(|| codes.into_iter().collect())
+    let cut_short = found.stopped.is_some();
+    Gaps {
+        codes: (!cut_short || !codes.is_empty()).then(|| codes.into_iter().collect()),
+        cut_short,
+    }
 }
