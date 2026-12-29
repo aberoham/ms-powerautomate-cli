@@ -17,8 +17,8 @@ set -f
 # prints the plan. With --apply it prints the same plan and then carries it
 # out. It never prompts, so it runs in sessions without a terminal.
 #
-# --apply changes a tenant: it is for a person who may do that, never for an
-# agent (AGENTS.md).
+# --apply changes a tenant: it is for a person who may do that. An agent runs
+# it only as AGENTS.md allows, on the tenant made for tests.
 #
 # Safety rules under --apply:
 #   - Each change is sent once and never retried.
