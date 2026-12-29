@@ -884,7 +884,11 @@ pub async fn has_no_row(transport: &Transport, host: OrgHost, id: &Guid) -> Resu
     let mut listing = transport.list(&request, None, None).await?;
     let rows = listing.read(|record| Ok(record.clone()))?;
     if listing.stopped.is_some() {
-        return Err(cut_short());
+        return Err(PaflowError::NotSent(
+            "the search in Dataverse for a row of the flow did not end, so it is not known where \
+             the flow is stored"
+                .to_owned(),
+        ));
     }
     match rows.is_empty() {
         true => Ok(()),

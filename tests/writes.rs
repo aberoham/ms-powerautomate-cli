@@ -1530,7 +1530,14 @@ async fn w44_a_flow_without_a_row_is_changed_only_when_dataverse_has_none_either
 /// A list that is cut short does not show that there is no row.
 #[tokio::test]
 async fn w44_an_administrator_needs_dataverses_whole_answer_too() {
-    for (rows, code) in [(json!({"value": []}), 0), (json!({}), 1)] {
+    let foreign = json!({"value": [], "@odata.nextLink": "https://contoso.example/more"});
+    let refused = json!({"error": {"code": "0x80042f09", "message": "no privilege"}});
+    for (status, rows, code) in [
+        (200, json!({"value": []}), 0),
+        (200, json!({}), 1),
+        (200, foreign, 1),
+        (403, refused, 1),
+    ] {
         let world = administrator(true).await;
         answer(
             &world.flow,
@@ -1541,7 +1548,7 @@ async fn w44_an_administrator_needs_dataverses_whole_answer_too() {
         )
         .await;
         let at = "/api/data/v9.2/workflows";
-        answer(&world.dataverse, at, &[], 200, rows).await;
+        answer(&world.dataverse, at, &[], status, rows).await;
         admin(&world, "disable", &["--dry-run"], code).await;
         assert!(changes(&world.flow).await.is_empty());
     }
