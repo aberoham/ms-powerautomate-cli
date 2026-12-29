@@ -18,6 +18,14 @@ specification. No name, address, id or count of the tenant is here.
 - Both ways of signing in work: device code, and the browser with PKCE on a loopback address. The
   registration has "Allow public client flows" switched on. Device code was not tried without it.
 - An access token lasted between 60 and 90 minutes.
+- **An application with a certificate** gets a token for a Dataverse organisation with the scope `https://<host>/.default`. Its
+  registration had no API permission at all. The token lasted 60 minutes, and the answer names no scope.
+  - A certificate that is not on the registration: HTTP 401, `AADSTS700027`.
+  - No application user in the environment: `WhoAmI` answers 403, `0x80072560`, "The user is not a member of the organization."
+  - An application user without a role: `WhoAmI` answers 200, and every table answers 403, `0x80042f09`, which names the privilege
+    that a role must have, such as `prvReadWorkflow`.
+  - With the role `Service Reader` it read flows, a definition, shares, solutions and their flows, connection references,
+    environment variables and the copy of the runs, whoever owned them.
 
 ## Environments (2026-12-29)
 

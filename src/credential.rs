@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -113,6 +113,8 @@ pub enum State {
     Challenged,
     /// Dataverse, before an organisation is known.
     Deferred,
+    /// The sign-in is of an application, and the service wants a person.
+    PersonOnly,
 }
 
 impl State {
@@ -140,6 +142,21 @@ impl State {
                 "the first command that needs it asks for it, or do it now with 'paflow auth \
                  add-resource dataverse --env <environment>'"
             }
+            Self::PersonOnly => "it needs a signed-in person, and this sign-in is an application",
+        }
+    }
+
+    /// Why a command cannot go on without `name`, and what to do.
+    pub fn refusal(self, name: ResourceName) -> String {
+        let (what, why) = (name.as_str(), self.explanation());
+        match self {
+            Self::PersonOnly => format!(
+                "this needs {what}: {why}. With an application, name the target as org:<host>, where \
+                 a command takes that"
+            ),
+            _ => format!(
+                "this sign-in does not cover {what}: {why}. Run 'paflow auth add-resource {what}'"
+            ),
         }
     }
 }
@@ -202,9 +219,14 @@ pub struct Credential {
     pub account: String,
     pub cloud: String,
     pub tenant_id: Guid,
+    /// Who signed in. For an application, its client id.
     pub oid: Guid,
     pub client_id: Guid,
     pub access: Access,
+    /// For an application that signs in as itself: the file with its
+    /// certificate and key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    certificate: Option<String>,
     /// Whether the sign-in told of the broad permission that the administrative
     /// routes need. One from a version that did not know of it never gets that
     /// permission by a renewal alone.
@@ -213,6 +235,7 @@ pub struct Credential {
     /// Made at each sign-in, and kept by refreshes, so that a command still
     /// running from an older sign-in cannot write over a newer one.
     sign_in: String,
+    /// Empty for an application.
     #[serde(serialize_with = "exposed")]
     refresh_token: SecretString,
     pub resources: BTreeMap<ResourceName, ResourceRecord>,
@@ -238,14 +261,22 @@ fn host_of(resource: &Resource) -> Option<String> {
 /// like a chunk of another (`<key>:<n>`), and so that a name from the identity
 /// platform never becomes a file name.
 pub fn store_key(cloud: &str, tenant: &Guid, oid: &Guid, client: &Guid) -> String {
-    let whole = [
+    key_of(&[
         "delegated",
         cloud,
         tenant.as_str(),
         oid.as_str(),
         client.as_str(),
-    ]
-    .join("\n");
+    ])
+}
+
+/// The same for an application that signs in as itself.
+pub fn application_key(cloud: &str, tenant: &Guid, client: &Guid) -> String {
+    key_of(&["application", cloud, tenant.as_str(), client.as_str()])
+}
+
+fn key_of(parts: &[&str]) -> String {
+    let whole = parts.join("\n");
     let digest = Sha256::digest(whole.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("token-{hex}")
@@ -267,6 +298,7 @@ impl Credential {
             oid: person.oid.clone(),
             client_id,
             access,
+            certificate: None,
             administrative: access.reads_as_administrator(),
             sign_in: crate::auth::random_urlsafe(16)?,
             refresh_token,
@@ -277,7 +309,53 @@ impl Credential {
         })
     }
 
+    /// For an application, which reads one service and changes nothing.
+    pub fn of_application(
+        cloud: &Cloud,
+        tenant_id: Guid,
+        client_id: Guid,
+        certificate: String,
+    ) -> Result<Self> {
+        Ok(Self {
+            version: VERSION,
+            account: client_id.as_str().to_owned(),
+            cloud: cloud.name.to_owned(),
+            tenant_id,
+            oid: client_id.clone(),
+            client_id,
+            access: Access::Read,
+            certificate: Some(certificate),
+            administrative: false,
+            sign_in: crate::auth::random_urlsafe(16)?,
+            refresh_token: SecretString::new(""),
+            resources: ResourceName::ALL
+                .map(|name| (name, ResourceRecord::new(State::PersonOnly)))
+                .into(),
+            tokens: BTreeMap::new(),
+        })
+    }
+
+    /// The file with the certificate of an application, or nothing when a
+    /// person signed in.
+    pub fn certificate(&self) -> Option<&Path> {
+        self.certificate.as_deref().map(Path::new)
+    }
+
+    pub fn is_application(&self) -> bool {
+        self.certificate.is_some()
+    }
+
+    fn caller(&self) -> Caller {
+        match self.is_application() {
+            true => Caller::Application,
+            false => Caller::Delegated,
+        }
+    }
+
     pub fn key(&self) -> String {
+        if self.is_application() {
+            return application_key(&self.cloud, &self.tenant_id, &self.client_id);
+        }
         store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
     }
 
@@ -308,6 +386,19 @@ impl Credential {
     /// Whether both come from one run of `auth login`.
     pub fn is_same_sign_in(&self, other: &Self) -> bool {
         self.sign_in == other.sign_in
+    }
+
+    /// Takes the token and the record of one service from a copy of this sign-in.
+    /// Another process may have renewed the others since it was copied.
+    pub fn take_from(&mut self, mut copy: Self, resource: &Resource) {
+        let name = ResourceName::of(resource);
+        if let Some(record) = copy.resources.remove(&name) {
+            self.resources.insert(name, record);
+        }
+        let key = token_key(resource);
+        if let Some(token) = copy.tokens.remove(&key) {
+            self.tokens.insert(key, token);
+        }
     }
 
     /// Records what one named read answered with a service's token.
@@ -369,6 +460,9 @@ impl Credential {
             ..ResourceRecord::new(State::Have)
         };
         self.resources.insert(name, record);
+        if self.is_application() {
+            return;
+        }
         let current = redeemed.is_none_or(|token| *token == self.refresh_token);
         if let Some(token) = answer.refresh_token.as_ref().filter(|_| current) {
             if !token.expose().is_empty() {
@@ -394,7 +488,9 @@ impl Credential {
             )
         };
         let credential: Self = serde_json::from_str(&text).map_err(|_| damaged())?;
-        redactor.register(credential.refresh_token.expose());
+        if !credential.is_application() {
+            redactor.register(credential.refresh_token.expose());
+        }
         for token in credential.tokens.values() {
             redactor.register(token.secret.expose());
         }
@@ -486,6 +582,7 @@ pub struct StoredTokens {
     redactor: Arc<Redactor>,
     clock: Arc<dyn Clock>,
     administers: bool,
+    caller: Caller,
     current: tokio::sync::Mutex<Current>,
 }
 
@@ -514,6 +611,7 @@ impl StoredTokens {
             redactor: env.redactor.clone(),
             clock: env.clock.clone(),
             administers: credential.administers(),
+            caller: credential.caller(),
             current: tokio::sync::Mutex::new(Current {
                 credential,
                 refused: BTreeMap::new(),
@@ -538,17 +636,26 @@ impl StoredTokens {
             return Err(PaflowError::SignInNeeded { name, state });
         }
         let redeemed = current.credential.refresh_token.clone();
-        let answer = self
-            .identity
-            .redeem(
-                &redeemed,
-                &self.cloud.scopes(resource, current.credential.asks_as()),
-            )
-            .await
-            .map_err(|error| match State::from_refusal(&error) {
-                Some(state) => error.context(PaflowError::SignInNeeded { name, state }.to_string()),
-                None => error,
-            })?;
+        let answer = match (current.credential.certificate(), resource) {
+            (Some(file), Resource::Dataverse(host)) => {
+                let scope = self.cloud.application_scope(host);
+                self.identity.redeem_certificate(file, &scope).await
+            }
+            (Some(_), _) => {
+                let state = State::PersonOnly;
+                return Err(PaflowError::SignInNeeded { name, state });
+            }
+            (None, _) => {
+                let scopes = self.cloud.scopes(resource, current.credential.asks_as());
+                self.identity.redeem(&redeemed, &scopes).await
+            }
+        };
+        let answer = answer.map_err(|error| match State::from_refusal(&error) {
+            // 'auth add-resource' would not help an application.
+            Some(_) if self.caller == Caller::Application => error,
+            Some(state) => error.context(PaflowError::SignInNeeded { name, state }.to_string()),
+            None => error,
+        })?;
         // The lifetime counts from now, not from after a wait for the lock.
         let now = self.clock.now();
         let _lock = match &self.lock {
@@ -578,7 +685,7 @@ impl StoredTokens {
 #[async_trait]
 impl TokenProvider for StoredTokens {
     fn caller(&self) -> Caller {
-        Caller::Delegated
+        self.caller
     }
 
     fn administers(&self) -> bool {
@@ -639,7 +746,7 @@ pub struct NewTokens(pub Credential);
 #[async_trait]
 impl TokenProvider for NewTokens {
     fn caller(&self) -> Caller {
-        Caller::Delegated
+        self.0.caller()
     }
 
     async fn token(&self, resource: &Resource, _: Duration) -> Result<AccessToken> {

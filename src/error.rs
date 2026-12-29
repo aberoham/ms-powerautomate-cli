@@ -87,10 +87,7 @@ pub enum PaflowError {
 
     /// This sign-in has no token for a service, and only a person can change
     /// that.
-    #[error(
-        "this sign-in does not cover {}: {}. Run 'paflow auth add-resource {}'",
-        name.as_str(), state.explanation(), name.as_str()
-    )]
+    #[error("{}", state.refusal(*name))]
     SignInNeeded { name: ResourceName, state: State },
 
     #[error("nobody is signed in; run 'paflow auth login'")]
@@ -390,6 +387,8 @@ pub enum ErrorKind {
 /// Dataverse's codes that the tool acts on (Docs).
 mod dataverse {
     pub const PRIVILEGE_DENIED: u32 = 0x8004_0220;
+    /// The user has no role at all (Observed 2026-12-29).
+    pub const NO_ROLE: u32 = 0x8004_2f09;
     pub const VERSION_CHANGED: u32 = 0x8006_0882;
     pub const SOLUTION_BUSY: u32 = 0x8007_1151;
     pub const THROTTLED: [u32; 5] = [
@@ -425,7 +424,9 @@ impl ErrorKind {
         let number = dataverse_code(code).filter(|_| service == Service::Dataverse);
         let known = match (service, code, number) {
             (Service::Dataverse, "PrincipalPrivilegeDenied", _)
-            | (_, _, Some(dataverse::PRIVILEGE_DENIED)) => Some((Self::PrivilegeDenied, 403)),
+            | (_, _, Some(dataverse::PRIVILEGE_DENIED | dataverse::NO_ROLE)) => {
+                Some((Self::PrivilegeDenied, 403))
+            }
             (_, _, Some(dataverse::VERSION_CHANGED)) => Some((Self::VersionChanged, 412)),
             (_, _, Some(dataverse::SOLUTION_BUSY)) => Some((Self::SolutionBusy, 503)),
             (_, _, Some(number)) if dataverse::THROTTLED.contains(&number) => {

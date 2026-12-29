@@ -168,7 +168,7 @@ Dataverse organisation that cannot be discovered is named as the target itself, 
 (sections 3.4 and 5.3).
 
 **`--no-input`** means that nothing prompts: no browser, no code to type, no question. `auth login`
-refuses under it before any request. `auth add-resource` first tries the silent way, which is often enough, and refuses
+refuses under it before any request, except with `--certificate`, which needs no person. `auth add-resource` first tries the silent way, which is often enough, and refuses
 where a person would have to sign in. **No other command ever starts a
 sign-in**, with or without the flag: a token is got silently, or the command says which `auth`
 command to run (section 5.2, R-39).
@@ -352,6 +352,7 @@ the phase in section 11.
 |---|---|---|---|
 | `version` | local | | 0 |
 | `auth login --client-id ID --tenant-id ID [--resources LIST] [--access LEVEL] [--browser] [--dataverse-org URL] [--cloud public]` | auth | | 1; the levels `write` and `admin-write` from W and 4 |
+| `auth login --certificate FILE --client-id ID --tenant-id ID --dataverse-org URL` (the application itself) | auth | D | 5 |
 | `auth add-resource NAME [--env <env>]`, `auth refresh`, `auth status`, `auth list`, `auth default <account>`, `auth logout` | auth/local | | 1 |
 | `doctor`, `doctor --env <env>`, `doctor --for "<command>"`, `doctor --probe NAME --env <env> [--flow <flow>] [--run <run>]` | read | F, P, D | 1 |
 
@@ -668,7 +669,7 @@ Power Platform API documents no body for 401, 403 or 500.
 | `NotFoundOrHidden` | 404 | missing, **or** hidden from this identity, **or** not on this surface | Derived |
 | `NoDataverse` | the environment record shows no database. A 404 from a Power Platform API flow read, for an environment already resolved, is worded "Microsoft documents this answer for an environment without a database" unless the record confirms it | this environment has no Dataverse database | Docs |
 | `AccessDenied` | 403 | the identity, the host, and the likely causes of section 6.4 | |
-| `PrivilegeDenied` | Dataverse 403 with code `0x80040220` (`PrivilegeDenied`) or `PrincipalPrivilegeDenied` | the service's own message, which names the missing privilege. Any other Dataverse 403 is `AccessDenied`: administration mode, a disabled user and a missing application user all answer 403 and name no privilege (Docs, Community sc#135) | Docs |
+| `PrivilegeDenied` | Dataverse 403 with code `0x80040220` (`PrivilegeDenied`) or `PrincipalPrivilegeDenied`, or `0x80042f09`: no role at all (Observed 2026-12-29) | the service's own message, which names the missing privilege. Any other Dataverse 403 is `AccessDenied`: administration mode, a disabled user and a missing application user all answer 403 and name no privilege (Docs, Community sc#135) | Docs |
 | `NoFlowAccess` | code `ConnectionAuthorizationFailed` on a management call | there is no such flow, or you are not an owner of it or cannot use its connections | Observed 2026-12-29 for a flow that does not exist; Community for the rest (m365#2449) |
 | `EndpointWithdrawn` | code `ArmEndpointDeprecatedForNewClients`, and codes added as they are observed | Microsoft may have withdrawn this route; the route row | Community |
 | `Unauthorized` | 401 without a claims challenge | the token was refused: sign in again, or the identity is not a user of this environment | |
@@ -967,25 +968,50 @@ Three kinds of caller are allowed different things, and a 403 does not say which
 |---|---|---|---|
 | Delegated user | yes | yes | by security role |
 | Service principal, management application | Microsoft says of the administration cmdlets that flow ones work "where a license isn't required" (Docs). One author reports that an app cannot see personal flows (Community) | role assignment, in preview (Docs) | no, unless also an application user |
-| Service principal, application user in the environment | no (Derived) | no (Derived) | by security role |
+| Service principal, application user in the environment | no: it offers no application permission (Observed 2026-12-29) | no (Derived) | by security role (Observed 2026-12-29) |
 
 Phase 5 supports the third kind, because it is scoped to one environment. **It is a separate
 sign-in path, not a variant of section 5.2**: there is no user, no ID token and no refresh token.
-Its design is finished and reviewed in the first step of phase 5, and must settle:
+The flow service offers no application permission at all (Observed 2026-12-29), so an application
+has Dataverse and nothing else.
 
-- the inputs: a certificate and its private key (PEM; the key as PKCS#8), since a key alone has no
-  expiry to show;
-- the prerequisite: the certificate is already on the registration, and the application user
-  already exists in the environment. The tool creates neither;
-- the assertion the tool signs, how long it lives, and when it is made again;
-- the account in the cache: the tenant, the client id and the certificate's thumbprint;
-- the target, which is `org:<host>` unless the application can read environment records;
-- the check: `WhoAmI`, and nothing that needs a user;
-- that there is no fallback to a delegated sign-in.
+```text
+paflow auth login --certificate app.pem --client-id <id> --tenant-id <id> --dataverse-org <url>
+```
 
-The key's path is stored, not its contents. A key file others can read is refused. `auth status`
-shows the certificate's expiry. **The tool never registers a management application**, and
-`doctor` says what one is before a user makes one.
+- **The input is one PEM file** with the certificate and its private key: RSA, PKCS#8, no password.
+  A key alone has no expiry to show. A file in another form is refused with the `openssl` command
+  that converts it. A client secret is not taken: it would have to be stored.
+- **The path is stored, not the contents.** The file is read again whenever a token is needed. On
+  Unix a file that its group or others can open is refused; on Windows nobody checks, and
+  `docs/auth.md` says so. The lines of the key are registered with the redactor before they are
+  parsed. A certificate that is out of date, or not valid yet, is refused before anything is sent.
+- **Two things exist already**: the certificate is on the app registration, and the environment has
+  an application user for it, with a security role. The tool makes neither. The refusal for each
+  says which is missing.
+- **The assertion** is a JSON Web Token signed with PS256, which names the certificate by its
+  SHA-256 (Docs). Its audience is the token endpoint, and it lives ten minutes. One is made for
+  each token request and never stored.
+- **The account** is the tenant and the client id, and its name is the client id. The thumbprint is
+  not part of it: a new certificate put in the same file is used for the next token, and the
+  identity platform decides whether it is on the registration. An application and a person who
+  signed in through the same registration are two accounts.
+- **The access token is stored** as in section 5.5, until it expires. There is no refresh token: the
+  next one is asked for with a new assertion, and the scope is `{resource}/.default`.
+- **The target is `org:<host>`.** Environment records need a signed-in person, so an environment's
+  name or id is refused with those words. Any organisation of the tenant may be named: each has its
+  own application user, and `auth add-resource dataverse --dataverse-org <url>` checks another one.
+- **The check is `WhoAmI`,** at sign-in. If it does not answer, nothing is saved: no person's
+  effort is lost by it. It answers an application user that has no role yet (Observed 2026-12-29), so
+  only `doctor --env org:<host>` shows that a role is missing.
+- **It reads only.** Every other access level is refused with `--certificate`, and the routes that
+  change something take a signed-in person. A write by an application waits for a reason.
+- **There is no fallback to a delegated sign-in,** in either direction. A command that needs another
+  service says that it needs a signed-in person.
+
+`auth status` shows the path, the thumbprint and the expiry of the certificate, read from the file at
+that moment. For an application `doctor` judges each command with an `org:<host>` target. `doctor --env org:<host>` checks what the application can read. **The tool never registers a management
+application**, and `doctor` says what one is before a user makes one.
 
 ### 5.5 Storage and configuration
 
@@ -998,6 +1024,8 @@ shows the certificate's expiry. **The tool never registers a management applicat
 - **A file store is an explicit choice** (D8), in the form `ms-teams-cli` has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
   configuration directory, directory 0700 and files 0600, unencrypted, and `auth status` and
   `doctor` say that it is in use.
+- `config.json` has version 2 while an application is signed in, and else 1. An older `paflow` would look for that credential under
+  another key, and leave it behind at a logout, so it has to refuse the file.
 - `config.json` holds no secret: accounts, the default account, a default environment per account,
   and a schema version. Modes 0600 and 0700, atomic writes. On Windows the files sit in the
   user's profile and rely on its access list; the tool sets none, and `docs/auth.md` says so. An account key is bound to one `tid`
@@ -1058,12 +1086,12 @@ but D.
 | Operation | Maker | Dataverse System Administrator | Power Platform administrator | Application user |
 |---|---|---|---|---|
 | Own and shared flows, flow service | yes C | yes C | yes C | no I |
-| Every flow in an environment | no I | Dataverse rows only I | yes, Observed 2026-12-29 | Dataverse rows only I |
+| Every flow in an environment | no I | Dataverse rows only I | yes, Observed 2026-12-29 | Dataverse rows only, by role: Observed 2026-12-29 |
 | Flows outside solutions | own C | no I | yes, Observed 2026-12-29 | no I |
-| A definition | owned C | solution flows I | no: a summary, Observed 2026-12-29 | solution flows I |
+| A definition | owned C | solution flows I | no: a summary, Observed 2026-12-29 | flows with a row, by role: Observed 2026-12-29 |
 | Run history with action content | owned C | ? | run list only, Observed 2026-12-29 | no I |
-| Run history, Dataverse copy | rows they own D | by role I | by role I | by role I |
-| Solutions, references, variables | by role D | yes D | by role D | by role D |
+| Run history, Dataverse copy | rows they own D | by role I | by role I | by role, Observed 2026-12-29 |
+| Solutions, references, variables | by role D | yes D | by role D | by role, Observed 2026-12-29 |
 | The three documented flow reads | ? (Q8) | ? (Q8) | yes D | no I |
 
 ### 6.3 `doctor`
@@ -1521,8 +1549,11 @@ not be dropped without editing this table.
 | R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.4 for `--select` |
 | R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
 | R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
-| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and never under `--no-input`: the one refuses before any request, the other once the silent way has failed | `spo`; this review | 1.3 |
+| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and never one that needs a person under `--no-input`: the one refuses before any request, the other once the silent way has failed. An application's needs none | `spo`; this review | 1.3 |
 | R-40 | Identity-protocol requests go only to the cloud's authority, on fixed paths, and carry no tenant data | this review | 1.3 |
+
+**The rules for an application** are those of section 5.4. Their tests are in `tests/application.rs` and
+`src/certificate.rs`.
 
 **The rules for writes** are those of section 7.2. Their tests are in `tests/writes.rs`:
 
@@ -1748,7 +1779,8 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 - **5.1** The design of section 5.4, finished and reviewed. **5.2** Certificate sign-in, `auth`
   commands for an application account, `doctor`. **5.3 Live**, with the Dataverse reads already
-  built. **5.4** Whatever 5.3 showed to differ.
+  built. **5.4** Whatever 5.3 showed to differ: `doctor` judges each command with `org:<host>`, since judged
+  with an environment it called every one missing; and the code for an application user without a role.
 
 **Release v1.0.0**: the reads and the clean-up writes, stable.
 

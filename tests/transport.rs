@@ -385,6 +385,7 @@ async fn r11_a_refusal_is_classified_by_status_and_code_in_any_language() {
     for (status, code, expected) in [
         (403, "0x80040220", ErrorKind::PrivilegeDenied),
         (403, "-2147220960", ErrorKind::PrivilegeDenied),
+        (403, "0x80042f09", ErrorKind::PrivilegeDenied),
         (403, "number", ErrorKind::PrivilegeDenied),
         (403, "PrincipalPrivilegeDenied", ErrorKind::PrivilegeDenied),
         (403, "0x80041d1f", ErrorKind::AccessDenied),

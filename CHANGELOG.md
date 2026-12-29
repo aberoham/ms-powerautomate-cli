@@ -30,6 +30,8 @@
 - `paflow admin flow list`, `get`, `owners` and `uses`, and `paflow admin run list`, show other people's flows to an
   administrator. They need `auth login --access admin-read` and an app registration made with `--with-admin`, a new option of the
   script. **That permission allows everything that you can do on the flow service, changes too.**
+- `paflow auth login --certificate` signs in as an application, without a person, to read what Dataverse holds of one
+  organisation. `docs/auth.md` says what an administrator prepares. It changes nothing in a tenant.
 - `run list` and `run actions` show less than a second in milliseconds.
 - The plan of `flow delete` says whether a run is still going.
 - `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`, and `flowrun-shape` and `ppapi-runs`.
