@@ -438,6 +438,17 @@ class Sentences(unittest.TestCase):
             cleaner.kind_told(text, "here")
             self.assertEqual(good, not cleaner.problems, text)
 
+    def test_rows_are_asked_for_by_id_and_nothing_else(self):
+        # Put together here, because the lint reads this file too.
+        one, two = ("-".join((start, "1111", "4222", "8333", "444444444444")) for start in ("a1b2c3d4", "b1b2c3d4"))
+        cleaner = clean.Cleaner(SETTINGS)
+        made = cleaner.kind_filter(f"workflowid eq {one} or workflowid eq {two}", "x")
+        self.assertRegex(made, r"^workflowid eq [0-9a-f-]{36} or workflowid eq [0-9a-f-]{36}$")
+        self.assertFalse(one in made or two in made)
+        self.assertEqual([], cleaner.problems)
+        cleaner.kind_filter(f"workflowid eq {one} or name eq 'x'", "x")
+        self.assertEqual(1, len(cleaner.problems))
+
     def test_a_link_that_cannot_be_read_does_not_say_its_host(self):
         cleaner = clean.Cleaner(SETTINGS)
         cleaner.kind_link("https:" + "//[canary]/x", "here")

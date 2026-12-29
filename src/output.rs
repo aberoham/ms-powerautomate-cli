@@ -195,6 +195,20 @@ pub enum SourceStatus {
     NotRequested,
 }
 
+impl SourceStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Failed => "failed",
+            Self::StoppedEarly => "stopped-early",
+            Self::NotApplicable => "not-applicable",
+            Self::NotConsented => "not-consented",
+            Self::SignInNeeded => "sign-in-needed",
+            Self::NotRequested => "not-requested",
+        }
+    }
+}
+
 /// The failure document: `{"error": {"code", "status", "message"}}`, with
 /// the error's message as the caller made it safe to show. A refusal from a
 /// service adds `route` and `request_ids`, and the service's own `service_code`.

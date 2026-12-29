@@ -366,6 +366,18 @@ class Cleaner:
             pairs.append(f"{name}={urllib.parse.quote(new or '', safe='')}")
         return "/".join(made) + ("?" + "&".join(pairs) if pairs else "")
 
+    def kind_filter(self, text, at):
+        """One of the filters of `src/`, or rows asked for by their id."""
+        if text in tables.FILTERS:
+            return text
+        made = []
+        for part in text.split(" or "):
+            column, _, one = part.partition(" eq ")
+            if column != "workflowid":
+                return self.stop(at, "a filter that is not in FILTERS", text)
+            made.append(f"{column} eq {self.kind_id(one, at)}")
+        return " or ".join(made)
+
     def kind_told(self, text, at):
         """A sentence of `paflow`: values that are known by now, and words of its source. Nothing else."""
         # Something as short as `US` or `002` would be found in ordinary words.

@@ -18,7 +18,7 @@ use crate::files::{Existing, NewFile};
 use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef};
 use crate::inventory;
-use crate::output::{sanitize, Completeness, Source};
+use crate::output::{sanitize, Completeness, Source, SourceStatus};
 use crate::routes::MAX_DEFINITION_BYTES;
 
 #[derive(Debug, Clone, Subcommand)]
@@ -359,10 +359,20 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     }
     let results: Vec<Value> = rows.iter().map(Flow::document).collect();
     let from = |(name, source): (&String, &Source)| {
-        format!("{name}: {}", source.covers.clone().unwrap_or_default())
+        // What a service would show says nothing where it was not read.
+        match source.status {
+            SourceStatus::Read | SourceStatus::StoppedEarly => {
+                format!("{name}: {}", source.covers.clone().unwrap_or_default())
+            }
+            status => format!("{name}: {}", status.as_str()),
+        }
     };
     let from: Vec<String> = outcome.sources.iter().map(from).collect();
-    let title = format!("Flows in {}, from {}", place.title(), from.join("; "));
+    let first = match outcome.limited {
+        true => format!("The first {} flows", rows.len()),
+        false => "Flows".to_owned(),
+    };
+    let title = format!("{first} in {}, from {}", place.title(), from.join("; "));
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 

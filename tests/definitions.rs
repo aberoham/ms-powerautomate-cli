@@ -550,3 +550,17 @@ async fn a_comparison_asks_the_service_that_the_file_is_from() {
     assert_eq!(told["results"]["same"], true);
     assert_eq!(told["results"]["source"], "flow-service");
 }
+
+#[tokio::test]
+async fn a_flow_that_its_row_calls_another_kind_is_not_exported_from_the_service() {
+    let (world, files) = (world().await, Files::new());
+    answer(&world.flow, &on_service(), &[], 200, record(json!({}))).await;
+    let mut other = row(&stored().to_string());
+    other["modernflowtype"] = json!(1);
+    answer(&world.dataverse, &on_dataverse(), &[], 200, other).await;
+    let flow = format!("workflow:{ONE}");
+    let from = ["--source", "service"];
+    let told = save(&world, &flow, &files.at("a.json"), &from, 1).await;
+    assert!(told.to_string().contains("another kind"), "{told}");
+    assert_eq!(files.count(), 0);
+}

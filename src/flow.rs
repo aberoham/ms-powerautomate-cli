@@ -325,6 +325,16 @@ impl Flow {
         };
         let no_id = || PaflowError::message("the service sent a flow without a usable id");
         let row = |name: &str| guid(record, name).map(WorkflowId::new);
+        let link = at("workflowEntityId");
+        // Read as no link, it would hide that two records are one flow.
+        if surface == Surface::Service && row(&link).is_none() {
+            let stated = record.pointer(&link);
+            if stated.is_some_and(|link| !link.is_null() && link.as_str() != Some("")) {
+                return Err(PaflowError::message(
+                    "the flow service sent a flow whose link to Dataverse cannot be read",
+                ));
+            }
+        }
         Ok(match surface {
             Surface::Service => Self {
                 service: Some(
@@ -332,7 +342,7 @@ impl Flow {
                         .and_then(|name| FlowName::parse(&name).ok())
                         .ok_or_else(no_id)?,
                 ),
-                workflow: row(&at("workflowEntityId")),
+                workflow: row(&link),
                 unique: guid(record, &at("workflowUniqueId")),
                 name: text(record, &at("displayName")),
                 reason: text(record, &at("flowSuspensionReason")).filter(|why| why != "None"),
@@ -520,7 +530,11 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
         .rows
         .iter()
         .for_each(|record| hide(transport, record));
-    let rows = listing.read(|record| Flow::read(surface, record))?;
+    let rows = listing.read(|record| match surface {
+        // The filter asks for these alone. Whether it was heeded is seen here.
+        Surface::Dataverse => cloud_flow(record),
+        _ => Flow::read(surface, record),
+    })?;
     let rows = match surface {
         Surface::Service => rows,
         _ => distinct(rows),
@@ -614,7 +628,11 @@ pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> 
     debug_assert!(whole || source.status == SourceStatus::StoppedEarly);
     let mut seen = HashSet::new();
     let mut rows: Vec<Flow> = read.into_iter().flat_map(|part| part.0).collect();
-    rows.retain(|row| seen.insert((row.service.clone(), row.workflow.clone())));
+    let lower = |id: &str| id.to_ascii_lowercase();
+    rows.retain(|row| {
+        let name = row.service.as_ref().map(|name| lower(name.as_str()));
+        seen.insert((name, row.workflow.as_ref().map(|id| lower(id.as_str()))))
+    });
     let items = Some(rows.len() as u64);
     Ok((rows, Source { items, ..source }, false))
 }
@@ -686,7 +704,11 @@ pub async fn find(
         Surface::Service => {
             let on_service = on_service(transport, place, row.as_str()).await?;
             match on_service.workflow.as_ref() == Some(row) {
-                true => Ok(on_service),
+                // Only the row says that a flow is of another kind.
+                true => Ok(Flow {
+                    modern_flow_type: found.other_kind().map(str::to_owned),
+                    ..on_service
+                }),
                 false => Err(PaflowError::message(
                     "the flow service does not say that its flow is that row in Dataverse",
                 )),

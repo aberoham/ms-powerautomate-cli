@@ -746,6 +746,19 @@ async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
     let listed = run(&world, &ALL, 4).await;
     assert_eq!(joins(&listed), [("Alpha", "not-read")]);
     assert_eq!(listed["outcome"]["reasons"], json!(["source-unavailable"]));
+    let status = &listed["outcome"]["sources"]["dataverse"]["status"];
+    assert_eq!(status, "not-consented");
+    // The heading claims nothing for a service that was not read.
+    let shown = world.run(&ALL).await.captured.stdout.text();
+    assert!(shown.contains("dataverse: not-consented"), "{shown}");
+
+    // Without a link, nothing says that there is no row either.
+    let world = World::with(&["power-platform-api", "flow-service"]).await;
+    knows_environment(&world, true).await;
+    let mut loose = on_service(ONE, "Alpha", "Started");
+    loose["properties"]["workflowEntityId"] = Value::Null;
+    answer(&world.flow, &flows(), &[], 200, json!({ "value": [loose] })).await;
+    assert_eq!(joins(&run(&world, &ALL, 4).await), [("Alpha", "not-read")]);
 
     // This one has both, and the flow service fails.
     let world = both(vec![], vec![row(ONE, "Alpha", 1)]).await;
@@ -773,6 +786,54 @@ async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
 }
 
 #[tokio::test]
+async fn r15_what_dataverse_should_not_have_sent_joins_nothing() {
+    let alpha = || vec![on_service(ONE, "Alpha", "Started")];
+    // The list holds a classic workflow, though its filter leaves those out.
+    let mut classic = row(ONE, "Alpha", 1);
+    classic["category"] = json!(0);
+    let world = both(alpha(), vec![classic.clone(), row(TWO, "Beta", 1)]).await;
+    asked_for(&world, &format!("workflowid eq {ONE}"), vec![classic]).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(
+        joins(&listed),
+        [("Alpha", "unresolved"), ("Beta", "row-alone")]
+    );
+
+    // Asked for one row, it sends another, or one without an id.
+    for wrong in [row(TWO, "Beta", 1), json!({"name": "no id"})] {
+        let world = both(alpha(), vec![row(TWO, "Beta", 1)]).await;
+        asked_for(&world, &format!("workflowid eq {ONE}"), vec![wrong]).await;
+        let listed = run(&world, &ALL, 4).await;
+        assert_eq!(
+            joins(&listed),
+            [("Alpha", "not-read"), ("Beta", "row-alone")]
+        );
+        let source = &listed["outcome"]["sources"]["dataverse"];
+        assert_eq!(source["status"], "stopped-early");
+        assert_eq!(source["pages"], 2);
+    }
+
+    // A link that is no id is not the same as none.
+    let mut damaged = on_service(ONE, "Alpha", "Started");
+    damaged["properties"]["workflowEntityId"] = json!("damaged");
+    let records = vec![damaged, on_service(TWO, "Beta", "Started")];
+    let world = both(records, vec![row(TWO, "Beta", 1)]).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(joins(&listed), [("Beta", "confirmed")]);
+}
+
+#[tokio::test]
+async fn a_name_in_other_letter_case_is_the_same_name() {
+    let mut record = on_service("00000000-0000-4000-8000-0000000000ab", "Alpha", "Started");
+    record["properties"]["workflowEntityId"] = Value::Null;
+    let mut upper = record.clone();
+    upper["name"] = json!(record["name"].as_str().unwrap().to_uppercase());
+    let world = both(vec![record, upper], vec![]).await;
+    let listed = run(&world, &ALL, 0).await;
+    assert_eq!(joins(&listed), [("Alpha", "none-stated")]);
+}
+
+#[tokio::test]
 async fn without_a_database_the_flow_service_is_the_whole() {
     let world = World::new().await;
     knows_environment(&world, false).await;
@@ -785,6 +846,14 @@ async fn without_a_database_the_flow_service_is_the_whole() {
     assert_eq!(listed["outcome"]["complete"], true);
     let status = &listed["outcome"]["sources"]["dataverse"]["status"];
     assert_eq!(status, "not-applicable");
+
+    // A row is stated, where there is said to be no database.
+    let world = World::new().await;
+    knows_environment(&world, false).await;
+    let mine = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+    answer(&world.flow, &flows(), &[], 200, mine).await;
+    let listed = run(&world, &ALL, 4).await;
+    assert_eq!(joins(&listed), [("Alpha", "unresolved")]);
 }
 
 #[tokio::test]
@@ -839,11 +908,25 @@ async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
         assert_eq!(found["results"]["seen_on"], json!([seen]));
         assert_eq!(found["results"]["reference"], reference);
     }
+    let paths = |sent: Vec<wiremock::Request>| -> Vec<String> {
+        let paths = sent.iter().map(|one| one.url.path().to_owned());
+        paths.filter(|path| !path.ends_with("/WhoAmI")).collect()
+    };
+    // Each began on the service that the typed id is of.
+    let on_flow = paths(sent(&world.flow).await);
+    assert_eq!(on_flow, [one(RESOURCE), one(ONE)]);
+    assert_eq!(
+        paths(sent(&world.dataverse).await),
+        [on_row(ONE), on_row(ONE)]
+    );
 
     // No link, and a link to another row.
-    let mut unlinked = on_service(TWO, "Beta", "Started");
+    let mut unlinked = on_service(ABSENT, "Beta", "Started");
     unlinked["properties"]["workflowEntityId"] = Value::Null;
-    answer(&world.flow, &one(TWO), &[], 200, unlinked).await;
+    answer(&world.flow, &one(ABSENT), &[], 200, unlinked).await;
+    let mut elsewhere = on_service(TWO, "Beta", "Started");
+    elsewhere["properties"]["workflowEntityId"] = json!(ONE);
+    answer(&world.flow, &one(TWO), &[], 200, elsewhere).await;
     answer(
         &world.dataverse,
         &on_row(TWO),
@@ -854,7 +937,7 @@ async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
     .await;
     for (typed, source, why) in [
         (
-            format!("service:{TWO}"),
+            format!("service:{ABSENT}"),
             "dataverse",
             "no Dataverse row is stated",
         ),

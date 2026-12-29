@@ -149,8 +149,9 @@ QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token",
     "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS}, "$orderby": {"name,workflowid"},
-    "$filter": {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1"},
+    "$filter": "filter",
 }
+FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1"}
 
 # --- Headers.
 
@@ -199,7 +200,8 @@ STATE = {"state": STATES, "raw": RAW_STATES}
 JOINS = {"confirmed", "unreadable", "not-read", "not-applicable", "none-stated", "row-alone", "unresolved"}
 ONE_FLOW = {
     "states": {"flow-service": STATE, "dataverse": STATE, "power-platform-api": STATE}, "join": JOINS,
-    "name": "name", "reference": "reference", "state": STATES, "raw_state": RAW_STATES,
+    "name": "name", "reference": "reference", "state": STATES,
+    "raw_state": RAW_STATES | {f"{one} on the flow service, {other} in Dataverse" for one in STATES for other in STATES},
     "suspension_reason": "name", "seen_on": [{"flow-service", "dataverse", "power-platform-api"}], "ids": KINDS_OF_ID,
     "owner": "id", "owner_in_entra": "id", "creator_in_entra": "id", "created_at": "time", "modified_at": "time",
     "managed": "flag", "triggers": [{"Request/Button", "Recurrence"}], "modern_flow_type": {"0", "PowerAutomateFlow"},

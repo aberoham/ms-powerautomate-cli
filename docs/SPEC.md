@@ -1060,7 +1060,8 @@ and not afterwards. A `Need` is **evaluated for an invocation**: the source aske
 whether the environment has a database, and the resources this sign-in has. So `flow list` with
 no `--source` needs any one of three resources, `flow list --source all` needs two unless the
 environment has no database, and `flow list --source dataverse org:<host>` needs one. A Dataverse
-need names a table and a privilege, not a scope. `doctor --for` refuses what the command itself would
+need names a table and a privilege, not a scope. `doctor --for` sends nothing, so it does not know of a
+database and judges `--source all` as where there is one. `doctor --for` refuses what the command itself would
 refuse before it sent anything. `doctor`, `--help`, the 403 message and
 `docs/auth.md` are generated from it.
 
@@ -1348,6 +1349,7 @@ someone else.
   | states a link, and that row cannot be read | | one row; `join: unreadable`. The rows that the list did not have are asked for by id, twenty in one request |
   | states no link | the environment has no database | one row; `join: not-applicable` |
   | states no link | a database exists | one row; `join: none-stated`. An ordinary flow outside a solution |
+  | states a link | the environment is said to have no database | one row; `join: unresolved` |
   | none | a row that no flow-service record names | one row, `join: row-alone`. An ordinary flow that this caller does not own |
   | any | the other service was not read, or not to its end | one row; `join: not-read` |
   | two flows name one row, one flow name states two rows, or a link names a row that is not a cloud flow | | every record involved stays apart, marked `join: unresolved`. The service has several names for one flow, and those are no contradiction. This alone raises the reason `unresolved` |

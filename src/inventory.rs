@@ -10,7 +10,7 @@ use crate::cloud::OrgHost;
 use crate::commands::Session;
 use crate::credential::State as SignIn;
 use crate::environment::Database;
-use crate::error::{PaflowError, Result};
+use crate::error::{ErrorKind, PaflowError, Result};
 use crate::flow::{self, Flow, Flows, Join, Place, Read, State, Surface};
 use crate::http::Transport;
 use crate::ids::Guid;
@@ -82,8 +82,13 @@ pub async fn list(
                 return Err(error);
             }
             dataverse.status = SourceStatus::StoppedEarly;
-            dataverse.reason = Some(format!("the rows of some flows were not read: {error}"));
+            let why = format!("the rows of some flows were not read: {error}");
+            dataverse.reason = Some(match dataverse.reason.take() {
+                Some(before) => format!("{before}; {why}"),
+                None => why,
+            });
         }
+        dataverse.pages = dataverse.pages.map(|pages| pages + known.pages);
         dataverse.items = Some(known.rows.len() as u64);
     }
     let mut flows = combine(records, known, service.status, dataverse.status);
@@ -138,14 +143,20 @@ fn signed_in(session: &Session, surface: Surface) -> Result<()> {
 
 /// What became of a source that gave nothing.
 fn unread(surface: Surface, session: &Session, error: &PaflowError) -> Source {
+    let stored = session.credential.state(surface.name());
     let state = match error {
         PaflowError::SignInNeeded { state, .. } => Some(*state),
-        error => SignIn::from_refusal(error),
+        error => match error.api().map(|refusal| refusal.kind) {
+            Some(ErrorKind::ClaimsChallenge) => Some(SignIn::Challenged),
+            _ => SignIn::from_refusal(error),
+        },
     };
     let status = match state {
-        Some(SignIn::Declined | SignIn::NotOnRegistration | SignIn::NotInTenant) => {
-            SourceStatus::NotConsented
-        }
+        // Never asked for until now, so nobody has refused it yet.
+        Some(_) if stored == SignIn::Deferred => SourceStatus::SignInNeeded,
+        Some(
+            SignIn::Declined | SignIn::NotOnRegistration | SignIn::NotInTenant | SignIn::Untried,
+        ) => SourceStatus::NotConsented,
         Some(_) => SourceStatus::SignInNeeded,
         None if !surface.reachable(&session.credential) => SourceStatus::SignInNeeded,
         None => SourceStatus::Failed,
@@ -159,6 +170,8 @@ struct Rows {
     at: HashMap<String, usize>,
     /// Rows that are no cloud flow, though a flow states them.
     others: HashSet<String>,
+    /// How many pages it took to ask for single rows.
+    pages: u64,
 }
 
 fn link(flow: &Flow) -> Option<String> {
@@ -172,14 +185,16 @@ impl Rows {
             rows: Vec::new(),
             at: HashMap::new(),
             others: HashSet::new(),
+            pages: 0,
         };
         rows.into_iter().for_each(|row| all.add(row));
         all
     }
 
     fn add(&mut self, row: Flow) {
-        if let Some(id) = link(&row) {
-            self.at.entry(id).or_insert(self.rows.len());
+        let Some(id) = link(&row) else { return };
+        if !self.at.contains_key(&id) {
+            self.at.insert(id, self.rows.len());
             self.rows.push(row);
         }
     }
@@ -200,17 +215,23 @@ impl Rows {
             let filter: Vec<String> = ids.iter().map(|id| format!("workflowid eq {id}")).collect();
             let filter = filter.join(" or ");
             let mut listing = flow::workflows(transport, host.clone(), &filter, None).await?;
+            self.pages += listing.pages;
             let found = listing.read(|record| {
                 let id = record["workflowid"].as_str().and_then(Guid::parse);
-                Ok((id, flow::cloud_flow(record).ok()))
+                let id = id.map(|id| id.as_str().to_ascii_lowercase());
+                match id.filter(|id| ids.contains(id)) {
+                    Some(id) => Ok((id, flow::cloud_flow(record).ok())),
+                    None => Err(PaflowError::message(
+                        "Dataverse answered with another row than those asked for",
+                    )),
+                }
             })?;
             for (id, row) in found {
-                match (id, row) {
-                    (_, Some(row)) => self.add(row),
-                    (Some(id), None) => {
-                        self.others.insert(id.as_str().to_ascii_lowercase());
+                match row {
+                    Some(row) => self.add(row),
+                    None => {
+                        self.others.insert(id);
                     }
-                    (None, None) => {}
                 }
             }
             if let Some(why) = listing.source("").reason {
@@ -231,8 +252,11 @@ fn names(record: &Flow, row: Option<&Flow>) -> bool {
     let unique = |flow: &Flow| is(flow.unique.as_ref().map(Guid::as_str));
     let resource = |flow: &Flow| is(flow.resource.as_ref().map(Guid::as_str));
     is(link(record).as_deref())
-        || unique(record)
-        || row.is_some_and(|row| unique(row) || resource(row))
+        || match row {
+            // The row's own word on it counts, and not what the record says.
+            Some(row) => unique(row) || resource(row),
+            None => unique(record),
+        }
 }
 
 fn combine(
@@ -276,6 +300,8 @@ fn combine(
         flow.join = Some(match &id {
             Some(id) if doubtful.contains(id) => Join::Unresolved,
             None if two_links(record) => Join::Unresolved,
+            // A row, where there is said to be no database.
+            Some(_) if dataverse == SourceStatus::NotApplicable => Join::Unresolved,
             Some(id) => {
                 if !done.insert(id.clone()) {
                     continue;
@@ -290,7 +316,8 @@ fn combine(
                 }
             }
             None if dataverse == SourceStatus::NotApplicable => Join::NotApplicable,
-            None => Join::NoneStated,
+            None if dataverse == SourceStatus::Read => Join::NoneStated,
+            None => Join::NotRead,
         });
         flows.push(flow);
     }
