@@ -163,7 +163,9 @@ async fn rows(
         ("$orderby", "starttime desc"),
     ];
     // Of a list that is looked through here, nobody knows how much is needed.
+    // One more shows whether the limit left anything out.
     let limit = wanted.limit.filter(|_| wanted.status.is_none());
+    let limit = limit.map(|limit| limit.saturating_add(1));
     let found = table(session, &FLOW_RUNS, host, &query, limit).await?;
     let mut seen = HashSet::new();
     let mut names = found.rows.iter().map(|row| row["name"].as_str());

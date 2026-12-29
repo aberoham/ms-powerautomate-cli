@@ -823,6 +823,19 @@ async fn r26_a_list_from_the_copy_never_passes_for_the_whole() {
     let listed = run(&world, &[COPY, &["--limit", "2"]].concat(), 4).await;
     assert_eq!(column(&listed, "id"), [RUN, OLDER]);
     assert!(sent(&world.flow).await.is_empty());
+    // And it is not what a limit left out.
+    let twice = copied(json!(2_419_200), json!([])).await;
+    let mut only = json!({"name": RUN, "_workflow_value": FLOW, "status": "Success"});
+    only["starttime"] = json!("2026-01-01T00:00:05Z");
+    let body = json!({"value": [only, only]});
+    Mock::given(path(ROWS))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .with_priority(1)
+        .mount(&twice.dataverse)
+        .await;
+    let listed = run(&twice, &[COPY, &["--limit", "1"]].concat(), 4).await;
+    assert_eq!(column(&listed, "status"), ["succeeded"]);
+    assert_eq!(listed["outcome"]["limited"], false);
     // It is for a copy alone.
     let args = ["run", "list", ENVIRONMENT, SERVICE, "--accept-lossy"];
     run(&world, &args, 1).await;
@@ -1000,4 +1013,16 @@ async fn half_a_list_of_gaps_does_not_say_that_there_is_none() {
     let outcome = run(&world, COPY, 4).await["outcome"].clone();
     assert_eq!(outcome["gaps"], Value::Null);
     assert_eq!(outcome["retention"], "129600-seconds");
+}
+
+#[tokio::test]
+async fn r25_an_environment_without_a_database_has_no_copy_and_says_so() {
+    let world = World::with(&["power-platform-api"]).await;
+    let record = json!({"id": ENVIRONMENT, "displayName": "Contoso", "type": "Default"});
+    let environment = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    answer(&world.platform, &environment, &[], 200, record).await;
+    let args = ["run", "list", ENVIRONMENT, ROW, "--source", "ppapi"];
+    let told = run(&world, &args, 1).await;
+    assert_eq!(told["error"]["code"], "NoDataverse", "{told}");
+    assert_eq!(sent(&world.platform).await.len(), 1);
 }
