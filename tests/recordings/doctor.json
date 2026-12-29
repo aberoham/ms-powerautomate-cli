@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 12,
+    "count": 17,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -309,6 +309,36 @@
       "evidence": "needs the access level write, and this sign-in has read",
       "section": "Commands",
       "status": "missing"
+     },
+     {
+      "check": "run list",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "run get",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "run actions",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "trigger list",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "trigger history",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
      }
     ]
    }

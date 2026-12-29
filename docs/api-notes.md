@@ -111,3 +111,29 @@ Observed 2026-12-29 by an administrator, on flows made for this, some on and som
 - A deleted flow is gone from the list of the flow service at once.
 
 Not tried: restoring one, deleting one while a run is going, and deleting one that somebody else owns.
+
+## Runs, actions and triggers
+
+Observed 2026-12-29 by an administrator, on flows made for this, in an environment with a database and in one without. The
+recordings are `tests/recordings/run_list.json` and `run_actions.json`. A token with `Activity.Read.All` was used. Whether
+one without it can read runs was not tried (Q1).
+
+- **Q10, for runs.** `nextLink` stays on `api.flow.microsoft.com`. `$top` can be 250 for runs, actions, repetitions and
+  histories, and 251 is refused with 400.
+- **Q17.** `$filter` takes `status eq`, `status ne`, `startTime ge`, `startTime lt` and `clientTrackingId eq`, joined with `and`. It refuses `or`, a
+  field it does not know and a status it does not know, with 400.
+- **The code of a refusal is `AzureResourceManagerRequestFailed`** whatever is wrong. The real one, such as
+  `WorkflowRunNotFound`, stands in JSON inside the message.
+- **Actions come in no useful order,** by name in one run and otherwise in another. `run actions` sorts them.
+- **An action in a loop is listed once,** with its last state, and it has no links to content. `repetitions` has each time that it ran.
+  In a loop in a loop its names are `000001-000000`: the outer round, then the inner one.
+- **A loop has `scopeRepetitions`,** one for each round. For anything else that is 400 with `WorkflowRunActionTypeUnsupported`.
+- **`repetitions` of an action outside every loop is 404,** the same answer as for an action that is not there.
+- A run that is going has no `endTime` and no `code`, and the actions that it did not reach are missing. **After a run was cancelled, the action that was
+  waiting still said `Running`.**
+- **A flow that is off lists no triggers.**
+- **Q11. The content is on another host.** In both environments that was
+  `<id>.<two characters>.environment.api.powerplatformusercontent.com`, where the two parts are the environment's id without
+  its dashes, with `default` in front for the default one. The address is signed, needs no token, and is valid for hours. With another signature it answers 401. When
+  the maker hid an input or an output, there is a link without an address, with `secureData`.
+- `contentSize` was a few bytes more than what the address gave.

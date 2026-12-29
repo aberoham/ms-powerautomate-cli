@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{json, Value};
+use url::Url;
 
 use crate::capability::Need;
 use crate::commands::Session;
@@ -13,10 +14,10 @@ use crate::environment::OrgBinding;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Place};
 use crate::http::Listing;
-use crate::ids::FlowRef;
+use crate::ids::{FlowRef, RunId};
 use crate::routes::{
-    Request, Route, FLOWS, FLOW_ENVIRONMENT, PLATFORM_ENVIRONMENT, PLATFORM_FLOWS, WORKFLOW,
-    WORKFLOWS, WORKFLOW_TABLE,
+    Request, Route, FLOWS, FLOW_ENVIRONMENT, PLATFORM_ENVIRONMENT, PLATFORM_FLOWS, RUNS,
+    RUN_ACTIONS, WORKFLOW, WORKFLOWS, WORKFLOW_TABLE,
 };
 use crate::token::Resource;
 
@@ -36,6 +37,12 @@ pub enum Probe {
     PpapiFlows,
     /// What the two services give of an environment.
     EnvironmentRecord,
+    /// What the flow service gives of the runs of --flow.
+    RunShape,
+    /// What it gives of the actions of --run.
+    ActionShape,
+    /// On which hosts the content of --run is.
+    ContentLinkHosts,
 }
 
 impl Probe {
@@ -43,7 +50,10 @@ impl Probe {
         use ResourceName::{Dataverse, FlowService, PowerPlatformApi};
         const ENVIRONMENTS: &[ResourceName] = &[PowerPlatformApi, FlowService];
         Need::All(match self {
-            Self::FlowListVariants => &[ENVIRONMENTS, &[FlowService]],
+            Self::FlowListVariants
+            | Self::RunShape
+            | Self::ActionShape
+            | Self::ContentLinkHosts => &[ENVIRONMENTS, &[FlowService]],
             Self::FlowLinkFields => &[ENVIRONMENTS, &[FlowService], &[Dataverse]],
             Self::WorkflowKinds | Self::WorkflowEtag | Self::ClientdataShape => {
                 &[ENVIRONMENTS, &[Dataverse]]
@@ -126,6 +136,8 @@ const VOCABULARY: &[&str] = &[
     "schemaVersion",
     "databaseType",
     "environmentSku",
+    "status",
+    "actionType",
 ];
 
 /// The keys of a stored definition that this tool knows (Docs). Any other could
@@ -599,11 +611,124 @@ impl Reader<'_> {
         Ok(lines)
     }
 
+    /// The environment and the flow that --flow names, for the routes of runs.
+    async fn of_runs(&self, reference: Option<&FlowRef>) -> Result<[String; 2]> {
+        let reference = reference
+            .ok_or_else(|| PaflowError::message("this probe looks at one flow; add --flow"))?;
+        let source = Some(flow::Surface::Service);
+        let found = flow::find(self.session, self.place, reference, source).await?;
+        let row = found.workflow.map(|id| id.as_str().to_owned());
+        let name = found.service.map(|name| name.as_str().to_owned());
+        let id = row.or(name).ok_or(PaflowError::FlowNotFound)?;
+        Ok([self.environment()?.to_owned(), id])
+    }
+
+    async fn run_shape(&self, reference: Option<&FlowRef>) -> Result<Vec<String>> {
+        let [environment, flow] = self.of_runs(reference).await?;
+        let ids = [environment.as_str(), &flow];
+        let runs = self.list(&RUNS, Resource::FlowService, &ids, &[]).await?;
+        let mut lines = Shape::of(&runs.rows).lines();
+        lines.push(format!("pages: {}", quantity(runs.pages as usize)));
+        Ok(lines)
+    }
+
+    async fn actions(&self, reference: Option<&FlowRef>, run: Option<&RunId>) -> Result<Listing> {
+        let run =
+            run.ok_or_else(|| PaflowError::message("this probe looks at one run; add --run"))?;
+        let [environment, flow] = self.of_runs(reference).await?;
+        let ids = [environment.as_str(), &flow, run.as_str()];
+        self.list(&RUN_ACTIONS, Resource::FlowService, &ids, &[])
+            .await
+    }
+
+    async fn action_shape(
+        &self,
+        reference: Option<&FlowRef>,
+        run: Option<&RunId>,
+    ) -> Result<Vec<String>> {
+        let actions = self.actions(reference, run).await?;
+        let mut lines = Shape::of(&actions.rows).lines();
+        lines.push(format!("pages: {}", quantity(actions.pages as usize)));
+        Ok(lines)
+    }
+
+    async fn link_hosts(
+        &self,
+        reference: Option<&FlowRef>,
+        run: Option<&RunId>,
+    ) -> Result<Vec<String>> {
+        let actions = self.actions(reference, run).await?;
+        let mut found = BTreeSet::new();
+        for action in &actions.rows {
+            for side in ["inputsLink", "outputsLink"] {
+                let link = &action["properties"][side];
+                let shown = match link["uri"].as_str() {
+                    Some(address) => host_shape(address),
+                    None if link.is_object() => "a link without an address".to_owned(),
+                    None => "no link".to_owned(),
+                };
+                found.insert(format!("{side}: {shown}"));
+            }
+        }
+        Ok(found.into_iter().collect())
+    }
+
     async fn record(&self, route: &'static Route, resource: Resource) -> Result<Vec<String>> {
         let id = self.environment()?;
         let record = self.get(route, resource, &[id], &[]).await?;
         Ok(Shape::of([&record]).lines())
     }
+}
+
+/// Words that stand in the hosts of Microsoft's services, and in every tenant.
+const OF_HOSTS: &[&str] = &[
+    "api",
+    "azure",
+    "blob",
+    "com",
+    "core",
+    "dynamics",
+    "environment",
+    "flow",
+    "logic",
+    "microsoft",
+    "net",
+    "powerautomate",
+    "powerplatform",
+    "powerplatformusercontent",
+    "windows",
+];
+
+/// The host of an address: known words from the end on, and of the rest only
+/// what kind of text it is.
+fn host_shape(address: &str) -> String {
+    let Ok(url) = Url::parse(address) else {
+        return "not an address".to_owned();
+    };
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    let known = labels
+        .iter()
+        .rev()
+        .take_while(|label| OF_HOSTS.contains(label));
+    let known = labels.len() - known.count();
+    let shown: Vec<String> = labels
+        .iter()
+        .enumerate()
+        .map(|(at, label)| match at >= known {
+            true => (*label).to_owned(),
+            false if label.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+                "<hexadecimal>".to_owned()
+            }
+            false => "<another label>".to_owned(),
+        })
+        .collect();
+    let port = if url.port().is_some() {
+        ", with a port"
+    } else {
+        ""
+    };
+    format!("{}://{}{port}", url.scheme(), shown.join("."))
 }
 
 fn same(left: Option<&Value>, right: Option<&Value>) -> bool {
@@ -618,6 +743,7 @@ pub async fn run(
     place: &Place,
     probe: Probe,
     reference: Option<&FlowRef>,
+    run: Option<&RunId>,
 ) -> Vec<Finding> {
     let read = Reader { session, place };
     match probe {
@@ -637,6 +763,17 @@ pub async fn run(
                 read.platform_flows().await,
             )]
         }
+        Probe::RunShape => vec![found("runs", read.run_shape(reference).await)],
+        Probe::ActionShape => {
+            vec![found(
+                "actions of a run",
+                read.action_shape(reference, run).await,
+            )]
+        }
+        Probe::ContentLinkHosts => vec![found(
+            "where the content of a run is",
+            read.link_hosts(reference, run).await,
+        )],
         Probe::EnvironmentRecord => {
             let service = read.record(&FLOW_ENVIRONMENT, Resource::FlowService).await;
             let platform = read
@@ -719,6 +856,25 @@ mod tests {
             "<key>: number",
         ] {
             assert!(lines.iter().any(|line| line == expected), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_host_is_shown_without_what_could_be_a_tenants() {
+        let content = "environment.api.powerplatformusercontent.com";
+        let of = |host: String| format!("https://{host}/a?{}=b", "sig");
+        for (address, shown) in [
+            (
+                of(format!("0123456789abcdef.01.{content}")),
+                format!("https://<hexadecimal>.<hexadecimal>.{content}"),
+            ),
+            (
+                of("contoso.example.com:8443".to_owned()),
+                "https://<another label>.<another label>.com, with a port".to_owned(),
+            ),
+            ("contoso".to_owned(), "not an address".to_owned()),
+        ] {
+            assert_eq!(host_shape(&address), shown);
         }
     }
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 ORGANISATION = re.compile(r"[a-z0-9-]+\.crm\d*\.dynamics\.com")
 ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+RUN = re.compile(r"\d{29}[Cc][A-Z]\d{2}")
 PREFIX = "PAFLOW_LIVE_"
 
 
@@ -26,6 +27,9 @@ class Tenant:
     flow_name: str
     # In the default environment, which has no database.
     bare_flow_id: str
+    # Has the definition in `run-flow.json`, and this run of it ended.
+    run_flow_id: str
+    run_id: str
     org_id: str
     org_host: str
     # Words that must never be left, such as the names of the organisation and of people.
@@ -37,7 +41,7 @@ class Tenant:
         domain = self.account.split("@")[1]
         return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
                 self.env_id, self.env_name, self.flow_id, self.flow_name,
-                self.bare_flow_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
+                self.bare_flow_id, self.run_flow_id, self.run_id, self.org_id, self.org_host, self.org_host.split(".")[0], *self.private}
 
 
 def read(variables=os.environ):
@@ -57,6 +61,7 @@ def read(variables=os.environ):
         env_name=one("ENV_NAME", re.compile(r".{6,}")),
         flow_id=one("FLOW_ID", GUID).lower(), flow_name=one("FLOW_NAME", re.compile(r"paflow-.+")),
         bare_flow_id=one("BARE_FLOW_ID", GUID).lower(),
+        run_flow_id=one("RUN_FLOW_ID", GUID).lower(), run_id=one("RUN_ID", RUN),
         org_id=one("ORG_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),
         private=tuple(word.strip() for word in one("PRIVATE").split(";") if word.strip()))
     if not found.private or any(len(word) < 3 for word in found.private):

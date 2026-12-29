@@ -214,6 +214,152 @@ pub static FLOW: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// The runs of a flow, newest first. A page holds 250 at most.
+pub static RUNS: Route = Route {
+    name: "flow-service.runs",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+pub static RUN: Route = Route {
+    name: "flow-service.run",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// What each action of a run did, in no useful order.
+pub static RUN_ACTIONS: Route = Route {
+    name: "flow-service.run-actions",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/actions",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+pub static RUN_ACTION: Route = Route {
+    name: "flow-service.run-action",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/actions/{action}",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Each time that an action in a loop ran. One outside every loop is not found.
+pub static REPETITIONS: Route = Route {
+    name: "flow-service.repetitions",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/actions/{action}/repetitions",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Each round of a loop.
+pub static SCOPE_REPETITIONS: Route = Route {
+    name: "flow-service.scope-repetitions",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/actions/{action}/scopeRepetitions",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// None while the flow is off.
+pub static TRIGGERS: Route = Route {
+    name: "flow-service.triggers",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/triggers",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// Each time that a trigger looked or was called.
+pub static TRIGGER_HISTORY: Route = Route {
+    name: "flow-service.trigger-history",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/triggers/{trigger}/histories",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::NextLink,
+    page_size: Some(PageSize {
+        parameter: SizeParameter::Top,
+        usual: 250,
+        largest: 250,
+    }),
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// Every row can hold a whole definition, which nothing here keeps.
 pub static PLATFORM_FLOWS: Route = Route {
     name: "power-platform-api.flows",
@@ -290,6 +436,14 @@ pub static ALL: &[&Route] = &[
     &WHO_AM_I,
     &FLOWS,
     &FLOW,
+    &RUNS,
+    &RUN,
+    &RUN_ACTIONS,
+    &RUN_ACTION,
+    &REPETITIONS,
+    &SCOPE_REPETITIONS,
+    &TRIGGERS,
+    &TRIGGER_HISTORY,
     &PLATFORM_FLOWS,
     &WORKFLOWS,
     &WORKFLOW,

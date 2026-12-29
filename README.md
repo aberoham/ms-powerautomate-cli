@@ -42,6 +42,9 @@ paflow flow list <environment>
 paflow flow get <environment> <flow>
 paflow flow definition <environment> <flow> --out flow.json
 paflow flow diff <environment> <flow> flow.json    # what has changed since
+paflow run list <environment> <flow> --status failed --since 7d
+paflow run actions <environment> <flow> <run>      # what each step did, in the order they started
+paflow trigger history <environment> <flow> <trigger>    # did it look at all, and why did it not start a run
 ```
 
 `--json` prints a result for a program. A list that could not be read to its end says so, and that exits

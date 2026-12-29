@@ -58,6 +58,24 @@ async fn planted_world() -> World {
     let table = "/api/data/v9.2/EntityDefinitions(LogicalName='workflow')";
     let about = json!({"IsOptimisticConcurrencyEnabled": true});
     answer(&world.dataverse, table, &[], 200, about).await;
+    let flow = json!({"name": ONE, "properties": {
+        "displayName": "planted flow", "state": "Started", "workflowEntityId": ONE,
+    }});
+    let at = format!("{flows}/{ENVIRONMENT}/flows/{ONE}");
+    answer(&world.flow, &at, &[], 200, flow).await;
+    let run = json!({"name": "planted-run", "properties": {
+        "status": "Failed", "error": {"message": "planted"}, "trigger": {"name": "planted"},
+    }});
+    let runs = format!("{at}/runs");
+    answer(&world.flow, &runs, &[], 200, json!({"value": [run]})).await;
+    let host = "environment.api.powerplatformusercontent.com";
+    let link = format!("https://{}.0a.{host}/planted", "00000000000048151");
+    let action = json!({"name": "planted", "properties": {
+        "status": "Failed", "actionType": "Compose", "error": {"message": "planted"},
+        "outputsLink": {"uri": link},
+    }});
+    let actions = format!("{runs}/planted-run/actions");
+    answer(&world.flow, &actions, &[], 200, json!({"value": [action]})).await;
     let at = format!("/powerautomate/environments/{ENVIRONMENT}/cloudFlows");
     let flow = json!({"workflowId": ONE, "name": "planted flow", "definition": "planted"});
     answer(&world.platform, &at, &[], 200, json!({"value": [flow]})).await;
@@ -85,6 +103,13 @@ async fn every_probe_answers_and_none_shows_what_was_planted() {
         ),
         ("ppapi-flows", "against the rows in Dataverse: equal"),
         ("environment-record", "properties.displayName: string"),
+        ("run-shape", "properties.status: string (Failed)"),
+        ("action-shape", "properties.actionType: string (Compose)"),
+        (
+            "content-link-hosts",
+            "outputsLink: https://<hexadecimal>.<hexadecimal>.environment.api.\
+             powerplatformusercontent.com",
+        ),
     ] {
         let args = [
             "doctor",
@@ -94,6 +119,8 @@ async fn every_probe_answers_and_none_shows_what_was_planted() {
             ENVIRONMENT,
             "--flow",
             &reference,
+            "--run",
+            "planted-run",
         ];
         for mode in [&[][..], &["--plain"], &["--json"]] {
             let run = world.run(&[&args[..], mode].concat()).await;

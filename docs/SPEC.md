@@ -424,6 +424,10 @@ raises `inherently-lossy` and exits 4**, with the retention setting and any inge
 recorded in `flowevents` when those can be read. `--accept-lossy` is the caller's statement that
 they know. It removes that one reason, and no other.
 
+**`run actions --repetitions`** takes an action in a loop or a loop. The service has two lists, `repetitions` for the one and
+`scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
+action itself is read first (Observed 2026-12-29).
+
 **`run actions`** returns actions in the order they started, in every output mode, with the
 service's own position kept as a field. One surveyed tool found failed actions returned
 alphabetically, and a container reporting `ActionFailed` for a failure inside it (Community). When
@@ -507,6 +511,7 @@ src/
     ppapi.rs                  api.powerplatform.com
     powerapps.rs              connections, only if needed
   model/  wire.rs definition.rs inventory.rs
+  run.rs                      runs, actions and triggers of the flow service
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -1257,8 +1262,8 @@ reads.
 - **A delete needs the flow to be positively off** on the route's own surface, and no other surface
   that was read may say that it is on. On, suspended or unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
   anything depended on it.
-- **A delete cancels runs that are in progress or waiting** (Docs). The plan says that this was not checked. Phase 2
-  reads runs; from then on the plan says whether any is running, where the flow service can be read.
+- **A delete cancels runs that are in progress or waiting** (Docs). The plan says whether one was seen, by two reads of the
+  flow service, one for each status, or that this could not be read. It decides nothing.
 - **A delete says what cannot come back**: the run history; for a flow outside a solution, the
   flow's id and its owner. Microsoft documents a restore within 21 days by an environment
   administrator, which comes back turned off (Docs). Whether that covers a delete through
@@ -1277,7 +1282,7 @@ reads.
 | Write | What must be known first |
 |---|---|
 | `flow enable` | The answer and the row's state after a failed activation |
-| `run cancel` | The statuses of cancel on a real and a missing run; how a cancelled run reads back |
+| `run cancel` | Cancel answers 200 and the run then reads `Cancelled` (Observed 2026-12-29). Open: a missing run, one that has ended |
 | `admin flow restore` | That phase 4's reads show deleted flows |
 | Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
 | Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
@@ -1369,8 +1374,8 @@ someone else.
     `none-stated` record and as its own unnamed row.
 - **State.** `on`, `off`, `suspended`, `deleted`, per source in `states`, with the raw value and the reason
   text. The only suspension reason with a code is the data loss prevention one (Docs).
-- **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled`
-  (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
+- **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled` and, of an action,
+  `Skipped` (Observed 2026-12-29), and others (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
   string (Docs). They are not unified until seen (Q16).
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
@@ -1499,6 +1504,7 @@ not be dropped without editing this table.
 | `w30` | A flow that changed after its copy was saved is left alone, and the result names the copy |
 | `w31` | Only the service's own 404 proves a deletion, and not that of a failed token renewal |
 | `w32` | A flow that one of two services calls on is not deleted |
+| `w33` | The plan of a deletion says whether a run is going, and a read of runs that fails stops nothing |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1642,8 +1648,8 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 ### Phase 2: run forensics
 
-- **2.1** `run list` from the flow service, `trigger list`, `trigger history`. Probes:
-  `run-shape`, `action-shape`, `content-link-hosts`, `flowrun-shape`, `ppapi-runs`.
+- **2.1** `run list` from the flow service, `trigger list`, `trigger history`. Probes: `run-shape`, `action-shape`,
+  `content-link-hosts`. (`flowrun-shape` and `ppapi-runs` come with 2.6, whose routes they need.)
 - **2.2 Live session B:** whether runs can be read without `Activity.Read.All` (Q1), paging and
   filters of runs (Q10, Q17), and the five probes (Q11, Q16).
 - **2.3** `run get`, `run actions`, repetitions (R-23, R-31). **2.4** The content allow-list, from
@@ -1749,14 +1755,14 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** for flows in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** for flows in `api-notes.md`. For runs: stop and exit 4 |
-| Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | `run content` is not built |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md` |
+| Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
 | Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
-| Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | Offer those two |
+| Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
 | Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | `sharing` | C | `flow owners` reads the flow service for roles |
 | Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | `workflow-kinds` | A | Mark anything not 0 |

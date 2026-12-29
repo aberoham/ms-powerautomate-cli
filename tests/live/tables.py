@@ -11,7 +11,9 @@ In a dict, `"*"` stands for every key that is not named. Such a key is a name so
 Null passes everywhere.
 """
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -22,7 +24,7 @@ class Nested:
 @dataclass(frozen=True)
 class Route:
     service: str
-    # `{id}` is an identifier.
+    # `{id}` is an identifier, `{run}` one of a run, `{step}` the name of an action or a trigger.
     path: str
     answer: object
 
@@ -83,7 +85,7 @@ WHO_AM_I = {"@odata.context": "context", "BusinessUnitId": "id", "UserId": "id",
 
 # --- Flows. All Observed 2026-12-29, with the flow made for tests.
 
-SUMMARY = {"triggers": [{"type": {"Request", "Recurrence"}, "kind": {"Button"}}], "actions": [{"type": {"Compose"}}]}
+SUMMARY = {"triggers": [{"type": {"Request", "Recurrence"}, "kind": {"Button"}}], "actions": [{"type": {"Compose", "Foreach", "If", "Scope", "Until"}}]}
 # Only what the flows made for tests have. A name in it was chosen by whoever made the flow.
 DEFINITION = {
     "$schema": {"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#"},
@@ -93,6 +95,21 @@ DEFINITION = {
         "type": {"object"}, "properties": {}, "required": []}}}},
     "actions": {"*": {"type": {"Compose"}, "inputs": "name", "runAfter": {}}},
 }
+# The flow whose runs are recorded. It is public, so the names in it are kept, and the whole of it is left out.
+RUN_FLOW = json.loads((Path(__file__).resolve().parent / "run-flow.json").read_text(encoding="utf-8"))
+
+
+def steps(inner):
+    """The names of the actions and triggers, at any depth."""
+    for kind in ("triggers", "actions"):
+        for name, one in inner.get(kind, {}).items():
+            yield name
+            yield from steps(one)
+    if "else" in inner:
+        yield from steps(inner["else"])
+
+
+STEPS = frozenset(steps(RUN_FLOW))
 FLOW = {
     "name": "id", "id": "resource", "type": {"Microsoft.ProcessSimple/environments/flows"},
     "properties": {
@@ -125,7 +142,49 @@ PLATFORM_FLOW = {
     "modernFlowType": {"PowerAutomateFlow"}, "definition": "definition", "createdBy": "id", "modifiedBy": "id",
     "ownerId": "id", "owningBusinessUnit": "id", "owningUser": "id",
 }
-CODES = {"FlowNotFound", "FlowSoftDeleted", "0x80040217", "EnvironmentAccessDenied", "EnvironmentNotFound", "ResourceNotFound", "Forbidden", "Unauthorized", "NotFound"}
+# --- Runs. All Observed 2026-12-29, with the flow of `run-flow.json`.
+
+RUN_STATUSES = {"Succeeded", "Failed", "Running", "Cancelled", "Skipped"}
+RUN_CODES = {"OK", "NotSpecified", "ActionFailed", "ActionSkipped", "BadRequest"}
+RUN_ERRORS = {"ActionFailed", "ActionConditionFailed", "ActionDependencyFailed", "ActionBranchingConditionNotSatisfied", "InvalidTemplate"}
+# What went in or came out. Its size can change with who asks, and is told in the output too.
+CONTENT = {
+    "uri": "trigger", "contentVersion": "token", "contentSize": "amount", "contentHash": {"algorithm": {"md5"}, "value": "token"},
+    "metadata": {"foreachItemsCount": "amount"}, "secureData": {"properties": [{"inputs", "outputs"}]},
+}
+CORRELATION = {"clientTrackingId": "run", "actionTrackingId": "id"}
+COURSE = {
+    "startTime": "time", "endTime": "time", "status": RUN_STATUSES, "code": RUN_CODES,
+    "error": {"code": RUN_ERRORS, "message": "message", "messageTemplate": "message"}, "correlation": CORRELATION,
+    "inputsLink": CONTENT, "outputsLink": CONTENT,
+}
+FLOWS = "Microsoft.ProcessSimple/environments/flows"
+RUN = {
+    "name": "run", "id": "resource", "type": {f"{FLOWS}/runs"}, "isMigrationSource": "flag",
+    "properties": {**COURSE, "isAborted": "flag", "trigger": {**COURSE, "name": "step", "originHistoryName": "run"}},
+}
+ACTION = {
+    "runName": "run", "name": "step", "id": "resource", "type": {f"{FLOWS}/runs/actions"},
+    "properties": {**COURSE, "actionType": {"Compose", "Foreach", "If", "Scope", "Until"}},
+}
+REPETITION = {
+    "runName": "run", "actionName": "step", "name": "round", "id": "resource",
+    "type": {f"{FLOWS}/runs/actions/{kind}" for kind in ("repetitions", "scopeRepetitions")},
+    "properties": {**ACTION["properties"], "trackingId": "id", "repetitionIndexes": [{"scopeName": "step", "itemIndex": "number"}]},
+}
+TRIGGER = {
+    "name": "step", "id": "resource", "type": {f"{FLOWS}/triggers"},
+    "properties": {"provisioningState": {"Succeeded"}, "createdTime": "time", "changedTime": "time", "state": ON_OFF},
+}
+FIRING = {
+    "name": "run", "id": "resource", "type": {f"{FLOWS}/triggers/histories"},
+    "properties": {**COURSE, "fired": "flag", "run": {
+        "name": "run", "id": "resource", "type": {f"{FLOWS}/runs"}, "isMigrationSource": "flag"}},
+}
+# These are as long as an encoded secret, and are none.
+KINDS = {f"{FLOWS}/{below}" for below in (
+    "runs", "runs/actions", "runs/actions/repetitions", "runs/actions/scopeRepetitions", "triggers", "triggers/histories")}
+CODES = {"AzureResourceManagerRequestFailed", "FlowNotFound", "FlowSoftDeleted", "0x80040217", "EnvironmentAccessDenied", "EnvironmentNotFound", "ResourceNotFound", "Forbidden", "Unauthorized", "NotFound"}
 REFUSAL = {"code": CODES, "message": "message"}
 ERROR = {**REFUSAL, "error": REFUSAL}
 
@@ -146,6 +205,11 @@ ROUTES = [
     Route("power-platform-api", "/powerautomate/environments/{id}/cloudFlows", rows(PLATFORM_FLOW)),
     Route("dataverse", "/api/data/v9.2/workflows", rows(ROW)),
     Route("dataverse", "/api/data/v9.2/workflows({id})", ROW),
+    *(Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/" + path, answer) for path, answer in (
+        ("runs", rows(RUN)), ("runs/{run}", RUN), ("runs/{run}/actions", rows(ACTION)),
+        ("runs/{run}/actions/{step}", ACTION), ("runs/{run}/actions/{step}/repetitions", rows(REPETITION)),
+        ("runs/{run}/actions/{step}/scopeRepetitions", rows(REPETITION)), ("triggers", rows(TRIGGER)),
+        ("triggers/{step}/histories", rows(FIRING)))),
     # Answers with nothing.
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
 ]
@@ -177,11 +241,12 @@ CHANGES = [
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
-    "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token",
+    "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
     "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING}, "$orderby": {"name,workflowid"},
     "$filter": "filter",
 }
-FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1"}
+FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1",
+           "status eq 'Failed'", "status eq 'Running'", "status eq 'Waiting'"}
 
 # --- Headers.
 
@@ -249,7 +314,22 @@ WRITE = {
                    "managed": {"true", "false"}, "state": STATES, "changed on": "told"},
     },
 }
+STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
+# `duration_ms` is told anew, from the times that stand for the real ones.
+WENT = {
+    "status": STATUSES, "raw_status": RUN_STATUSES, "code": RUN_CODES, "error": {"code": RUN_ERRORS, "message": "message"},
+    "started_at": "time", "ended_at": "time", "duration_ms": "duration",
+}
+PIECE = {"bytes": "amount", "hidden": "flag"}
+ONE_RUN = {**WENT, "id": "run", "trigger": "step", "tracking_id": "run"}
 OUTPUT = {
+    ("run", "list"): [ONE_RUN],
+    ("run", "get"): {**ONE_RUN, "flow": {"name": "name", "reference": "reference"}},
+    ("run", "actions"): [{
+        **WENT, "name": "step", "type": ACTION["properties"]["actionType"], "position": "number", "repetition": "round",
+        "rounds": [{"loop": "step", "index": "number"}], "inputs": PIECE, "outputs": PIECE}],
+    ("trigger", "list"): [{"name": "step", "state": ON_OFF, "created_at": "time", "changed_at": "time"}],
+    ("trigger", "history"): [{**WENT, "id": "run", "fired": "flag", "run": "run", "tracking_id": "run"}],
     ("flow", "disable"): WRITE,
     ("flow", "delete"): WRITE,
     ("flow", "list"): [ONE_FLOW],

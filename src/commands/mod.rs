@@ -21,6 +21,8 @@ pub mod auth;
 pub mod doctor;
 pub mod env;
 pub mod flow;
+pub mod run;
+pub mod trigger;
 
 /// The global options a command reads, once flags and variables are joined.
 #[derive(Debug, Clone)]

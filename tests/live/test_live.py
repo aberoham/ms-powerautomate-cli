@@ -41,6 +41,7 @@ VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
     "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "BARE_FLOW_ID": planted("bare flow"),
+    "RUN_FLOW_ID": planted("run flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -182,7 +183,7 @@ class Cleaning(Folder):
         self.stopped(lambda one: one[1][0].update(method="POST"), "not in CHANGES")
         self.stopped(lambda one: one[1][0].update(request={"json": {"canary": 1}}), "another body")
         self.stopped(lambda one: one[1][0].update(otherHeaders=["canary"]), "a header")
-        self.stopped(lambda one: one[1][0]["headers"].update({"canary": "x"}), "headers: field 3")
+        self.stopped(lambda one: one[1][0]["headers"].update({"canary": "x"}), "headers: field 2")
         self.stopped(lambda one: one[1][0].update(response={"notJson": 7}), "not JSON")
         self.stopped(lambda one: one[0]["stdout"].update(canary=1), "output: field")
         self.stopped(lambda one: one[0].update(stderr="warning: Canary"), "standard error: a word")
@@ -208,6 +209,37 @@ class Cleaning(Folder):
         self.assertEqual(["whole.json"], [path.name for path in out.iterdir()])
         self.assertNotIn("CanaryType", shown[0])
         self.assertIn("CanaryType", shown[1])
+
+    def runs(self, *actions):
+        """A step whose actions the service gave in this order."""
+        flow = f"/providers/Microsoft.ProcessSimple/environments/{SETTINGS.env_id}/flows/{SETTINGS.run_flow_id}"
+        rows = [{"name": name, "runName": SETTINGS.run_id, "id": f"{flow}/runs/{SETTINGS.run_id}/actions/{name}",
+                 "properties": {"startTime": start, "endTime": end, "status": "Succeeded",
+                                "inputsLink": {"uri": f"https://{NAME}.example/a?sig=left-out", "contentSize": 48151}}}
+                for name, start, end in actions]
+        shown = [{"name": row["name"], "started_at": row["properties"]["startTime"], "ended_at": row["properties"]["endTime"],
+                  "duration_ms": 62342, "inputs": {"bytes": 48151, "hidden": False}} for row in rows]
+        target = f"{flow}/runs/{SETTINGS.run_id}/actions?api-version=2016-11-01"
+        return [step(["run", "actions", "{env}", "workflow:{run_flow}", "{run}"], [exchange(target, {"value": rows}, host=FLOW)], shown)]
+
+    def test_a_run_keeps_its_order_and_loses_its_times(self):
+        # The later one comes first, and is told with fewer digits.
+        document, problems = self.cleaned(self.runs(
+            ("Loop", "2026-11-03T14:15:17.5Z", "2026-11-03T14:16:19.842Z"),
+            ("Inner", "2026-11-03T14:15:17.4999999Z", "2026-11-03T14:16:19.8419999Z")))
+        self.assertEqual([], [(str(problem), problem.shown) for problem in problems])
+        text = json.dumps(document)
+        for value in (SETTINGS.run_id, SETTINGS.run_flow_id, "14:1", "48151", "62342", NAME, "sig="):
+            self.assertNotIn(value, text)
+        loop, inner = document["steps"][0]["stdout"]["results"]
+        self.assertLess(inner["started_at"][:19], loop["started_at"][:19])
+        self.assertEqual(2000, loop["duration_ms"])
+
+    def test_a_step_of_another_flow_stops_it(self):
+        _, problems = self.cleaned(self.runs(("Canary", "2026-11-03T14:15:17Z", "2026-11-03T14:15:18Z")))
+        told = "\n".join(map(str, problems))
+        self.assertIn("not in run-flow.json", told)
+        self.assertNotIn("Canary", told)
 
     def test_nested_json_and_names_as_keys(self):
         """A flow's definition is JSON in a string, and its actions are keyed by names that people chose."""

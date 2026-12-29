@@ -24,8 +24,9 @@ use crate::output::{sanitize, Completeness, Source, SourceStatus};
 use crate::routes::{
     WriteRequest, CHANGE_WORKFLOW, DELETE_FLOW, DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
 };
+use crate::run;
 use crate::safety::{self, Answer, Approval, Consequence, Found, PlanInput, Planned, WritePlan};
-use crate::subject::Subject;
+use crate::subject::{At, Subject};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
@@ -345,6 +346,31 @@ impl OneFlow {
     }
 }
 
+/// What it takes to read something of a flow that the flow service alone has.
+pub fn need_on_service(words: &[String], target: Target) -> Result<Need> {
+    let (place, flow) = read_flow(words, target, Target::place)?;
+    match need_of_one(&place, &flow, Some(Surface::Service))? {
+        Some(need) => Ok(need),
+        None => need(&place, Some(Surface::Service)),
+    }
+}
+
+/// The place and the flow, as the flow service shows it.
+pub async fn open_on_service(
+    env: &mut Env,
+    options: &Options,
+    session: &Session,
+    words: &[String],
+) -> Result<(Place, Flow)> {
+    let default = default_environment(env, &session.credential)?;
+    need_on_service(words, options.target(default.as_deref()))?;
+    let target = options.target(default.as_deref());
+    let (target, reference) = read_flow(words, target, Target::place)?;
+    let place = Place::find(session, &target).await?;
+    let flow = flow::find(session, &place, &reference, Some(Surface::Service)).await?;
+    Ok((place, flow))
+}
+
 impl FlowCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         match self {
@@ -590,8 +616,7 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
         let mut warnings = vec![
-            "whether a run is still going was not checked. Deleting a flow cancels its runs"
-                .to_owned(),
+            going(&session, at).await.to_owned(),
             "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
              whatever secrets the definition holds"
                 .to_owned(),
@@ -663,6 +688,24 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
     };
     let approval = &args.change.approval;
     safety::run(env, options, &session, approval, plan, keep, look).await
+}
+
+/// What a deletion does to runs, for its plan. It decides nothing, so a read
+/// that fails is told and stops nothing.
+async fn going(session: &Session, at: &At) -> &'static str {
+    let there = match &at.environment {
+        Some(environment) if Surface::Service.reachable(&session.credential) => {
+            run::any_going(session, environment, &at.id).await
+        }
+        _ => None,
+    };
+    match there {
+        Some(true) => "a run of it is going or waiting. Deleting a flow cancels its runs",
+        Some(false) => {
+            "no run of it was seen going or waiting. Deleting a flow cancels those that are"
+        }
+        None => "whether a run is still going could not be read. Deleting a flow cancels its runs",
+    }
 }
 
 /// The form of a saved copy.

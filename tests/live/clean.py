@@ -51,7 +51,9 @@ ACCOUNT = "alex@contoso.example"
 STAND_INS = re.compile("|".join([
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
-    r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+",
+    r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"0858\d{25}CU01",
+    # What stands between the ids in the path of something below a flow.
+    r"/(?:runs|actions|triggers|histories|repetitions|scopeRepetitions)(?=/)",
     r"Made-up name \d+", r"A message of the service, number \d+\."]), re.I)
 
 
@@ -91,6 +93,8 @@ def route_of(host, path):
 def id_in(part, segment):
     """What stands in `segment` where `part` of a route has `{id}`, as in `workflows({id})`."""
     before, mark, after = part.partition("{id}")
+    if not mark and part in ("{run}", "{step}"):
+        return segment or None
     found = mark and re.fullmatch(f"{re.escape(before)}([^()]+){re.escape(after)}", segment)
     return found[1] if found else None
 
@@ -98,7 +102,8 @@ def id_in(part, segment):
 class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
-                    settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33"}
+                    settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33",
+                    settings.run_flow_id: "34"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.
@@ -106,6 +111,7 @@ class Cleaner:
         self.problems = []
         # The parts of sentences that are not replaced values, with their places.
         self.sentences = []
+        self.kind_run(settings.run_id, "")
         for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME),
                           (settings.account, ACCOUNT)):
             self.note(real, new)
@@ -124,9 +130,17 @@ class Cleaner:
 
     # The walk.
 
+    def times(self, texts):
+        """Gives the times their numbers in their own order, because `paflow` sorts by them."""
+        known = {text for text in texts if TIME.fullmatch(text) and text[-1] == "Z"}
+        for text in sorted(known, key=lambda text: (text[:19], text[19:-1].ljust(20, "0"))):
+            self.number("time", text)
+
     def value(self, table, value, at):
         if value is None:
             return None
+        if table is tables.DEFINITION and value == tables.RUN_FLOW:
+            return {}
         if isinstance(table, dict):
             if not isinstance(value, dict):
                 return self.stop(at, "not an object")
@@ -151,6 +165,8 @@ class Cleaner:
             if type(value) is not (bool if table == "flag" else int):
                 return self.stop(at, f"not a {table}")
             return 1 if table == "amount" else value
+        if table == "duration":
+            return value if type(value) is int else self.stop(at, "not a duration")
         if not isinstance(value, str):
             return self.stop(at, "not text")
         if value == "":
@@ -169,6 +185,9 @@ class Cleaner:
                 made[key] = self.value(table["*"], item, f"{at}.{key}")
             else:
                 self.stop(at, f"field {number} of {len(value)} is not in its table", name)
+        if made.get("duration_ms") is not None:
+            ends = [datetime.datetime.fromisoformat(made[name]) for name in ("started_at", "ended_at")]
+            made["duration_ms"] = (ends[1] - ends[0]) // datetime.timedelta(milliseconds=1)
         return made
 
     # The kinds. Each gets text that is not empty.
@@ -209,6 +228,23 @@ class Cleaner:
         if text.casefold() not in self.replaced:
             self.note(text, f"Made-up name {self.number('name', text.casefold())}")
         return self.replaced[text.casefold()]
+
+    def kind_run(self, text, at):
+        """The id of a run, which the service also takes for what the run is tracked by."""
+        if text == UNKNOWN:
+            return text
+        if text.casefold() in self.replaced:
+            return self.replaced[text.casefold()]
+        if not tenant.RUN.fullmatch(text):
+            return self.stop(at, "not the id of a run in a known form")
+        return self.note(text, f"0858{self.number('run', text):025}CU01")
+
+    def kind_step(self, text, at):
+        """An action or a trigger: as it is when the public flow has it, or when no flow does."""
+        return text if text in tables.STEPS or text == "nothing" else self.stop(at, "a step that is not in run-flow.json", text)
+
+    def kind_round(self, text, at):
+        return text if re.fullmatch(r"\d{6}(-\d{6})*", text) else self.stop(at, "not the number of a round")
 
     def kind_message(self, text, at):
         return self.note(text, f"A message of the service, number {self.number('message', text)}.")
@@ -300,7 +336,17 @@ class Cleaner:
         return host and f"https://{host}{found[2]}{found[3]}"
 
     def kind_resource(self, text, at):
-        """`/providers/<type>/<id>`, and `/flows/<id>` below it."""
+        """`/providers/<type>/<id>`, `/flows/<id>` below it, and what is below that."""
+        found = re.fullmatch(r"(/providers/Microsoft\.ProcessSimple/environments/[^/]+/flows/[^/]+)"
+                             r"/(runs|triggers)/([^/]+)(?:/(actions|histories)/([^/]+)(?:/(repetitions|scopeRepetitions)/([^/]+))?)?", text)
+        if found:
+            kinds = {"runs": self.kind_run, "triggers": self.kind_step, "actions": self.kind_step, "histories": self.kind_run,
+                     "repetitions": self.kind_round, "scopeRepetitions": self.kind_round}
+            parts = [self.kind_resource(found[1], at)]
+            for name, one in zip(found.groups()[1::2], found.groups()[2::2]):
+                if name:
+                    parts += [name, kinds[name](urllib.parse.unquote(one), at)]
+            return None if None in parts else "/".join(parts)
         found = re.fullmatch(r"/providers/Microsoft\.ProcessSimple/environments/([^/]+)(?:/flows/([^/]+))?", text)
         if not found:
             return self.stop(at, "a path that is not known")
@@ -363,13 +409,16 @@ class Cleaner:
         route = route_of(host, path)
         if not route:
             return self.stop(at, "a path that is not in ROUTES")
-        made = [part if "{id}" not in part else
+        kinds = {"{run}": self.kind_run, "{step}": self.kind_step}
+        made = [urllib.parse.quote(kinds[part](segment, at) or "", safe="") if part in kinds else part if "{id}" not in part else
                 part.replace("{id}", urllib.parse.quote(self.kind_id(id_in(part, segment), at) or "", safe=""))
                 for part, segment in zip(route.path.split("/"), path.split("/"))]
         pairs = []
         for number, pair in enumerate(query.split("&") if query else [], 1):
             name, _, value = pair.partition("=")
-            name, value = urllib.parse.unquote(name), urllib.parse.unquote(value)
+            # The flow service writes the spaces of a filter in its links as `+`.
+            name = urllib.parse.unquote(name)
+            value = (urllib.parse.unquote_plus if name == "$filter" else urllib.parse.unquote)(value)
             if name not in tables.QUERY:
                 self.stop(at, f"query parameter {number} is not in QUERY", name)
                 continue
@@ -399,8 +448,8 @@ class Cleaner:
             # A code that the service gave, such as `0x80040217`.
             own = re.sub(r"(?<!\w)(?:" + "|".join(sorted(tables.CODES)) + r")(?!\w)", " ", own)
             self.sentences.append((at, own))
-            # The only numbers that `paflow` says are a status, and `HTTP` stands before it.
-            plain = re.sub(r"\bHTTP [1-5]\d\d\b", " ", own)
+            # The only numbers that `paflow` says are a status, after `HTTP`, and how long runs are kept.
+            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b", " ", own)
             if re.search(r"\d", plain):
                 return self.stop(at, "a number that is not a status")
             if re.search(r"[^\w .,:;()'\"/<>=|_-]", plain):
@@ -432,13 +481,16 @@ class Cleaner:
         sent = raw["request"]
         if (sent is None) != (change is None or change.body is None) or sent and "json" not in sent:
             self.stop(at, "a request with another body than its route has")
+        # `paflow` tells the ids of a request only when it was refused.
+        kept = {name: value for name, value in raw["headers"].items()
+                if raw["status"] >= 400 or tables.RESPONSE_HEADERS.get(name) != "request id"}
         made = {
             "method": change.method if change else "GET",
             "host": self.host(raw["host"], f"{at} host"),
             "target": self.target(raw["host"], raw["target"], f"{at} address"),
             "requestHeaders": self.object(tables.REQUEST_HEADERS, raw["requestHeaders"], f"{at} request headers"),
             "status": raw["status"],
-            "headers": self.object(tables.RESPONSE_HEADERS, raw["headers"], f"{at} headers"),
+            "headers": self.object(tables.RESPONSE_HEADERS, kept, f"{at} headers"),
         }
         if change and change.body and sent and "json" in sent:
             made["request"] = self.value(change.body, sent["json"], f"{at} request")
@@ -561,7 +613,7 @@ def left(document, settings, replaced=()):
         else:
             needles |= set(spellings(word))
     for at, text in strings(document):
-        if STAND_INS.fullmatch(text) or SCHEMA.fullmatch(text):
+        if STAND_INS.fullmatch(text) or SCHEMA.fullmatch(text) or text in tables.KINDS:
             continue
         for layer in layers(text):
             rest = STAND_INS.sub(" ", SCHEMA.sub(" ", layer))
@@ -599,6 +651,7 @@ def clean(folder, settings):
     if not told["good"]:
         return None, [Unrecognised("the run", "did not end as expected, so it is no recording")]
     cleaner, made = Cleaner(settings), []
+    cleaner.times(text for _, exchanges in steps for raw in exchanges for _, text in strings(raw["response"]))
     for number, (step, exchanges) in enumerate(steps, 1):
         at = f"step {number}"
         if len(exchanges) != step["exchanges"]:
