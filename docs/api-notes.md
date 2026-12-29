@@ -70,3 +70,9 @@ Microsoft puts into a new environment.
   `EndpointInvalid`.
 - A flow that was created as stopped cannot be started at once: 409 with
   `CannotStartUnpublishedSolutionFlow`. Saving it once, or setting the state of its row, turns it on.
+- **The Power Platform API's `workflowId` is the `workflowid` of Dataverse.** The two lists held the same set
+  of ids (probe `ppapi-flows`).
+- **Q14, for Dataverse.** `clientdata` is JSON in a string, with `schemaVersion` and `properties`.
+  `properties` holds `connectionReferences` and `definition`, and `definition` holds `$schema`,
+  `contentVersion`, `parameters`, `triggers`, `actions` and `outputs` (probe `clientdata-shape`). The flow
+  service gives `definition` and `connectionReferences` in the `properties` of the flow itself.

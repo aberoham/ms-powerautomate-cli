@@ -318,8 +318,8 @@ came from. **No id is ever tried as another kind of id** (R-18).
 | either | the surface a saved envelope names (`flow diff`) | That surface, by the rows above. `flow diff` has no `--source` |
 
 **The Power Platform API is addressed by `workflowid`.** Microsoft's reference calls its parameter
-`workflowId` and the research reads it as the Dataverse key (Docs for the name; Derived for the
-equality; Observed 2026-12-29). So for references it counts as Dataverse: `run list --source dataverse` and
+`workflowId` and the research reads it as the Dataverse key (Docs for the name; Observed
+2026-12-29 for the equality). So for references it counts as Dataverse: `run list --source dataverse` and
 `--source ppapi` take `workflow:`, a bare id or a name, and refuse `service:`. The flow-service
 run commands (`run list` by default, `run get`, `run actions`, `run content`, `trigger`) take
 `service:`, a portal address, a bare id or a name, and refuse `workflow:`.
@@ -382,8 +382,10 @@ prints the **shape** of the answers and nothing that belongs to the tenant:
 - quantities only as `none`, `one` or `several`, never a count;
 - values only of fields whose vocabulary the service defines (a status, a `type`, a
   `modernflowtype`), never free text, a name or an id;
-- a comparison only as `equal`, `subset` or `differs`;
-- the host of a link with every identifier in it replaced by a placeholder.
+- a comparison only as `equal`, `subset` or `differs`, or that a record without an id prevents it;
+- in a stored definition, only keys that the tool knows. Another is told as `<another key>`, without what is
+  below it;
+- of a failure, its kind, its status and the service's code.
 
 A probe that looks at one flow or one run takes `--flow` or `--run`, and prints neither.
 
@@ -1555,9 +1557,9 @@ could not answer stays a gate on that work: it is not built on a guess.
   R-36 for `--select`, R-37. `doctor --probe` comes with the first probe, in 1.5.
 - **1.5 Plain flow reads and the probes for session A.** Built: `flow list --source service` (both
   requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time. Translation between
-  surfaces arrives with 1.8. R-15 within a surface, R-18, R-23, R-24, R-25. To do: the probes
+  surfaces arrives with 1.8. R-15 within a surface, R-18, R-23, R-24, R-25. The probes
   `flow-list-variants`, `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`,
-  `ppapi-flows`, `environment-record`.
+  `ppapi-flows` and `environment-record`.
 - **1.6 Live session A** (section 11.1).
 - **1.7 Definitions**, in the shape Q14 found. `flow definition`, `flow diff`. R-21, R-22, R-28,
   R-38.
@@ -1701,7 +1703,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | `run content` is not built |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
-| Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | `flow definition` is not built |
+| Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
 | Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | Offer those two |
