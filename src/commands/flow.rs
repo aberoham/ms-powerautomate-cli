@@ -210,7 +210,8 @@ impl From<OneSource> for Surface {
     }
 }
 
-const ENVIRONMENTS: &[ResourceName] = &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
+pub(crate) const ENVIRONMENTS: &[ResourceName] =
+    &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
 
 /// What it takes to ask `source` about a place.
 fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {

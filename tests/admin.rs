@@ -83,6 +83,34 @@ async fn r06_no_other_level_uses_an_administrative_route() {
     }
 }
 
+/// The environment is found through another service than the flows.
+#[tokio::test]
+async fn doctor_counts_the_service_that_finds_the_environment() {
+    let world = world("admin-read", true).await;
+    let judged = async || {
+        let told = run(&world, &["doctor"], 0).await;
+        let rows = told["results"].as_array().unwrap().clone();
+        let of = |command: &str| {
+            let row = rows.iter().find(|row| row["check"] == command);
+            row.unwrap_or_else(|| panic!("{command}")).clone()
+        };
+        ["list", "get", "owners"]
+            .map(|what| of(&format!("admin flow {what}")))
+            .into_iter()
+            .chain([of("admin run list")])
+            .collect::<Vec<Value>>()
+    };
+    let list = "/providers/Microsoft.ProcessSimple/environments";
+    answer(&world.flow, list, &[], 200, json!({"value": []})).await;
+    let platform = "/environmentmanagement/environments";
+    answer(&world.platform, platform, &[], 403, json!({})).await;
+    for row in judged().await {
+        assert_eq!(row["status"], "missing", "{row}");
+        let why = row["evidence"].as_str().unwrap();
+        assert!(why.contains("power-platform-api"), "{row}");
+    }
+}
+
 #[tokio::test]
 async fn an_organisation_alone_has_no_administrative_route() {
     let world = world("admin-read", true).await;
