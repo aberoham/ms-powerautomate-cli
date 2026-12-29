@@ -1309,9 +1309,9 @@ someone else.
 ### 7.5 Secrets and files
 
 - **The redactor** knows tokens, content links, trigger addresses and their `sig` values. It runs
-  before an error is built and before a trace is written. A content link that a command only
-  passes over is dropped as its record is read, and its signature is taken out of the record's
-  error message there.
+  before an error is built and before a trace is written. The signatures of
+  a record's links are registered as it arrives, and an address in a run's error message loses its
+  query, whoever signed it.
 - **A trace holds an allow-list of fields**: method, route, status, timings, request ids, counts.
   It never holds a response body, a query value, a definition, a variable's value or an action's
   content, and there is no flag that makes it (R-27).

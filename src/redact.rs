@@ -8,6 +8,7 @@
 //! Adapted from `ms-spo-cli` (`src/redact.rs`). That tool keeps some query
 //! values of an address it shows; this one keeps none.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::{self, Write};
 use std::sync::{Arc, RwLock};
@@ -19,7 +20,46 @@ pub const REDACTED: &str = "[redacted]";
 
 #[derive(Default)]
 pub struct Redactor {
-    secrets: RwLock<Vec<Box<[u8]>>>,
+    secrets: RwLock<Secrets>,
+}
+
+/// A long list of runs brings thousands of signatures, so a text is compared
+/// with those alone that start with the byte it has there.
+#[derive(Default)]
+struct Secrets {
+    known: HashSet<Box<[u8]>>,
+    by_first: HashMap<u8, Vec<Box<[u8]>>>,
+}
+
+impl Secrets {
+    fn add(&mut self, secret: &[u8]) {
+        if let Some(first) = secret.first() {
+            if self.known.insert(secret.into()) {
+                self.by_first.entry(*first).or_default().push(secret.into());
+            }
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &[u8]> {
+        self.known.iter().map(|secret| &**secret)
+    }
+
+    fn starting_with(&self, first: u8) -> &[Box<[u8]>] {
+        self.by_first.get(&first).map_or(&[], Vec::as_slice)
+    }
+
+    /// Every occurrence in `bytes`, overlapping ones included.
+    fn occurrences(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
+        let mut found = Vec::new();
+        for (start, first) in bytes.iter().enumerate() {
+            for secret in self.starting_with(*first) {
+                if bytes[start..].starts_with(secret) {
+                    found.push((start, start + secret.len()));
+                }
+            }
+        }
+        found
+    }
 }
 
 impl fmt::Debug for Redactor {
@@ -50,15 +90,26 @@ impl Redactor {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for value in values {
-            if value.is_empty() || secrets.iter().any(|known| **known == *value.as_bytes()) {
-                continue;
+            secrets.add(value.as_bytes());
+        }
+    }
+
+    /// Registers each signature in the query of a signed address, as it is
+    /// written there and decoded. The rest of an address gives nobody access.
+    pub fn register_signatures(&self, address: &str) {
+        let query = address.split_once('?').map_or("", |(_, query)| query);
+        for pair in query.split('&') {
+            if let Some(written) = pair.strip_prefix("sig=") {
+                self.register(written);
+                for (_, plain) in ::url::form_urlencoded::parse(pair.as_bytes()) {
+                    self.register(&plain);
+                }
             }
-            secrets.push(value.as_bytes().into());
         }
     }
 
     pub fn secret_count(&self) -> usize {
-        self.read_secrets().len()
+        self.read_secrets().known.len()
     }
 
     pub fn redact(&self, text: &str) -> String {
@@ -127,10 +178,18 @@ impl Redactor {
         let bytes = text.as_bytes();
         let mut spans = self.spans(bytes);
         if bytes.contains(&b'%') {
-            for secret in self.read_secrets().iter() {
-                spans.extend((0..bytes.len()).filter_map(|start| {
-                    encoded_match(bytes, start, secret).map(|end| (start, end))
-                }));
+            let secrets = self.read_secrets();
+            for (start, first) in bytes.iter().enumerate() {
+                let mut add = |secret: &[u8]| {
+                    spans.extend(encoded_match(bytes, start, secret).map(|end| (start, end)));
+                };
+                match first {
+                    b'%' => secrets.iter().for_each(add),
+                    first => secrets
+                        .starting_with(*first)
+                        .iter()
+                        .for_each(|secret| add(secret)),
+                }
             }
         }
         String::from_utf8_lossy(&replace(bytes, &merged(spans))).into_owned()
@@ -139,9 +198,7 @@ impl Redactor {
     /// Every match, sorted, with overlapping and adjacent spans merged.
     fn spans(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
         let mut spans = jwt_spans(bytes);
-        for secret in self.read_secrets().iter() {
-            spans.extend(occurrences(bytes, secret));
-        }
+        spans.extend(self.read_secrets().occurrences(bytes));
         merged(spans)
     }
 
@@ -169,7 +226,7 @@ impl Redactor {
         hold
     }
 
-    fn read_secrets(&self) -> std::sync::RwLockReadGuard<'_, Vec<Box<[u8]>>> {
+    fn read_secrets(&self) -> std::sync::RwLockReadGuard<'_, Secrets> {
         self.secrets
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -258,19 +315,6 @@ fn escape_of(wanted: u8, text: &[u8], at: usize) -> Option<usize> {
     };
     let byte = hex(digits)? * 16 + hex(digits + 1)?;
     (byte == u32::from(wanted)).then_some(digits + 2)
-}
-
-/// Every occurrence of `needle`, overlapping ones included, as byte spans.
-fn occurrences(haystack: &[u8], needle: &[u8]) -> Vec<(usize, usize)> {
-    if needle.is_empty() || needle.len() > haystack.len() {
-        return Vec::new();
-    }
-    haystack
-        .windows(needle.len())
-        .enumerate()
-        .filter(|(_, window)| *window == needle)
-        .map(|(start, _)| (start, start + needle.len()))
-        .collect()
 }
 
 fn is_jwt_byte(byte: u8) -> bool {
@@ -738,6 +782,20 @@ mod tests {
             redactor.redact(&format!("{token} {token}")),
             "[redacted] [redacted]"
         );
+    }
+
+    #[test]
+    fn a_signature_is_known_as_it_is_written_and_decoded() {
+        let redactor = Redactor::new();
+        let address = format!(
+            "https://content.contoso.example/a?se=1&{}=canary%2Bone",
+            "sig"
+        );
+        redactor.register_signatures(&address);
+        for told in ["canary%2Bone", "canary+one", "canary%252Bone"] {
+            assert_eq!(redactor.redact_encoded(told), REDACTED, "{told}");
+        }
+        assert_eq!(redactor.redact_encoded("se=1"), "se=1");
     }
 
     #[test]

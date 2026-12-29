@@ -17,7 +17,7 @@ use crate::flow::{Flow, Place, Surface};
 use crate::http::Listing;
 use crate::ids::{ActionName, FlowName, RunId, TriggerName, WorkflowId};
 use crate::output::{Completeness, Reason};
-use crate::redact::{urls_in_text, Redactor, REDACTED};
+use crate::redact::{urls_in_text, Redactor};
 use crate::routes::{
     Request, Route, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS, TRIGGERS,
     TRIGGER_HISTORY,
@@ -79,31 +79,18 @@ impl Status {
     }
 }
 
-/// A message of the service, or of whatever an action called, without the signed
-/// addresses that it could repeat: no address in it keeps its query, and no
-/// signature of this record is left.
-fn without_links(message: &str, properties: &Value) -> String {
-    let trigger = &properties["trigger"];
-    let mut message = message.to_owned();
-    for link in ["inputsLink", "outputsLink"]
-        .iter()
-        .flat_map(|side| [&properties[side], &trigger[side]])
-    {
-        let Some(address) = link["uri"].as_str() else {
-            continue;
-        };
-        let query = address.split_once('?').map_or("", |(_, query)| query);
-        for pair in query.split('&') {
-            let Some(raw) = pair.strip_prefix("sig=").filter(|raw| !raw.is_empty()) else {
-                continue;
-            };
-            message = message.replace(raw, REDACTED);
-            for (_, plain) in url::form_urlencoded::parse(pair.as_bytes()) {
-                message = message.replace(&*plain, REDACTED);
+/// The addresses in a record are signed, and each signature gives access to
+/// what a run handled. Each is known to the redactor before anything is made of
+/// the record.
+fn hide(redactor: &Redactor, record: &Value) {
+    let properties = &record["properties"];
+    for owner in [properties, &properties["trigger"]] {
+        for side in ["inputsLink", "outputsLink"] {
+            if let Some(address) = owner[side]["uri"].as_str() {
+                redactor.register_signatures(address);
             }
         }
     }
-    urls_in_text(&message, &Redactor::new())
 }
 
 /// What every record has: how it went, and when.
@@ -130,7 +117,8 @@ impl Course {
         let message = text(properties, "/error/message");
         let error = (
             text(properties, "/error/code"),
-            message.map(|message| without_links(&message, properties)),
+            // An action can have called an address with a secret of its own.
+            message.map(|message| urls_in_text(&message, &Redactor::new())),
         );
         Self {
             status: Status::read(raw_status.as_deref()),
@@ -540,7 +528,54 @@ impl<'a> Runs<'a> {
         let size = limit.and_then(|limit| u32::try_from(limit).ok());
         let size = size.map(|size| size.clamp(1, LARGEST_PAGE));
         let size = size.filter(|_| route.page_size.is_some());
-        self.session.transport.list(&request, size, limit).await
+        let transport = &self.session.transport;
+        let listing = transport.list(&request, size, limit).await?;
+        for record in &listing.rows {
+            hide(transport.redactor(), record);
+        }
+        Ok(listing)
+    }
+
+    /// One record, by itself.
+    async fn one(&self, route: &'static Route, more: &[&str]) -> Result<Value> {
+        let request = self.request(route, more, &[])?;
+        let transport = &self.session.transport;
+        let record = transport.get(&request).await?;
+        hide(transport.redactor(), &record);
+        Ok(record)
+    }
+
+    /// `all`, with each record once, by its name. Two pages can overlap while
+    /// runs start, and what is there twice does not count for the limit.
+    async fn once(
+        &self,
+        route: &'static Route,
+        more: &[&str],
+        query: &[(&str, &str)],
+        limit: Option<usize>,
+    ) -> Result<Listing> {
+        let mut asked = limit;
+        loop {
+            let mut listing = self.all(route, more, query, asked).await?;
+            let read = listing.rows.len();
+            let mut seen = HashSet::new();
+            listing.rows.retain(|row| match row["name"].as_str() {
+                Some(name) => seen.insert(name.to_ascii_lowercase()),
+                None => true,
+            });
+            let Some(limit) = limit else {
+                return Ok(listing);
+            };
+            if listing.limited && listing.rows.len() < limit {
+                asked = Some(limit + read - listing.rows.len());
+                continue;
+            }
+            if listing.rows.len() > limit {
+                listing.rows.truncate(limit);
+                listing.limited = true;
+            }
+            return Ok(listing);
+        }
     }
 
     fn outcome(listing: &Listing, covers: &str) -> Completeness {
@@ -552,8 +587,8 @@ impl<'a> Runs<'a> {
     pub async fn list(&self, wanted: &Wanted, now: Timestamp) -> Result<Rows<Run>> {
         let filter = wanted.filter();
         let query: Vec<(&str, &str)> = filter.iter().map(|text| ("$filter", &**text)).collect();
-        let mut listing = self.all(&RUNS, &[], &query, wanted.limit).await?;
-        let mut rows = listing.read(|record| {
+        let mut listing = self.once(&RUNS, &[], &query, wanted.limit).await?;
+        let rows = listing.read(|record| {
             let run = Run::read(record)?;
             match wanted.admits(&run.course) {
                 true => Ok(run),
@@ -563,7 +598,6 @@ impl<'a> Runs<'a> {
                 )),
             }
         })?;
-        once(&mut rows, |row| row.id.as_str());
         let mut outcome = Self::outcome(&listing, RUNS_COVER);
         let kept = now.checked_sub(KEPT).ok();
         if wanted
@@ -577,8 +611,7 @@ impl<'a> Runs<'a> {
     }
 
     pub async fn get(&self, run: &RunId) -> Result<Run> {
-        let request = self.request(&RUN, &[run.as_str()], &[])?;
-        let found = Run::read(&self.session.transport.get(&request).await?)?;
+        let found = Run::read(&self.one(&RUN, &[run.as_str()]).await?)?;
         if !found.id.as_str().eq_ignore_ascii_case(run.as_str()) {
             return Err(PaflowError::message(
                 "the flow service answered with another run than the one asked for",
@@ -598,8 +631,8 @@ impl<'a> Runs<'a> {
     }
 
     async fn action(&self, run: &RunId, name: &ActionName) -> Result<Action> {
-        let request = self.request(&RUN_ACTION, &[run.as_str(), name.as_str()], &[])?;
-        let found = Action::read(&self.session.transport.get(&request).await?, 0, run, None)?;
+        let more = [run.as_str(), name.as_str()];
+        let found = Action::read(&self.one(&RUN_ACTION, &more).await?, 0, run, None)?;
         if !found.name.eq_ignore_ascii_case(name.as_str()) {
             return Err(PaflowError::message(
                 "the flow service answered with another action than the one asked for",
@@ -651,21 +684,14 @@ impl<'a> Runs<'a> {
         limit: Option<usize>,
     ) -> Result<Rows<Firing>> {
         let mut listing = self
-            .all(&TRIGGER_HISTORY, &[trigger.as_str()], &[], limit)
+            .once(&TRIGGER_HISTORY, &[trigger.as_str()], &[], limit)
             .await?;
-        let mut rows = listing.read(Firing::read)?;
-        once(&mut rows, |row| &row.id);
+        let rows = listing.read(Firing::read)?;
         let covers = "each time that the trigger looked or was called, as far back as the flow \
                       service keeps it";
         let outcome = Self::outcome(&listing, covers);
         Ok(Rows { rows, outcome })
     }
-}
-
-/// Two pages can overlap while runs start.
-fn once<T>(rows: &mut Vec<T>, id: impl Fn(&T) -> &str) {
-    let mut seen = HashSet::new();
-    rows.retain(|row| seen.insert(id(row).to_ascii_lowercase()));
 }
 
 fn in_order(
@@ -733,27 +759,6 @@ mod tests {
             assert_eq!(course.status, status);
             assert_eq!(json!(course.raw_status), raw);
         }
-    }
-
-    #[test]
-    fn a_message_that_repeats_a_signed_address_loses_the_signature() {
-        let address = format!(
-            "https://content.contoso.example/a?se=1&{}=canary%2Bone",
-            "sig"
-        );
-        let record =
-            |message: &str| json!({"outputsLink": {"uri": address}, "error": {"message": message}});
-        for message in [
-            format!("could not read {address} in time"),
-            "the signature canary%2Bone is wrong".to_owned(),
-            "the signature canary+one is wrong".to_owned(),
-            format!("see https://other.contoso.example/b?{}=canary-two", "sig"),
-        ] {
-            let course = Course::read(&record(&message));
-            assert!(!course.why().contains("canary"), "{}", course.why());
-        }
-        let plain = "An action failed. No dependent actions succeeded.";
-        assert_eq!(Course::read(&record(plain)).why(), plain);
     }
 
     #[test]

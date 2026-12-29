@@ -387,6 +387,50 @@ async fn pages_that_overlap_show_a_run_once() {
 }
 
 #[tokio::test]
+async fn what_is_there_twice_does_not_count_for_the_limit() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", at("/runs"));
+    let newer = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
+    let older = a_run(OLDER, "2026-01-01T00:00:00Z", "Failed");
+    let first = json!({"value": [newer.clone()], "nextLink": next});
+    for size in ["2", "3"] {
+        answer(
+            &world.flow,
+            &at("/runs"),
+            &[("$top", size)],
+            200,
+            first.clone(),
+        )
+        .await;
+    }
+    let second = json!({"value": [newer, older]});
+    answer(&world.flow, &at("/runs"), &[("page", "2")], 200, second).await;
+    let args = ["run", "list", ENVIRONMENT, SERVICE, "--limit", "2"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+}
+
+#[tokio::test]
+async fn a_signature_is_printed_nowhere() {
+    let world = world().await;
+    let mut failed = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
+    // Its own link, one of the other record, and one that no record has.
+    failed["properties"]["error"] = json!({
+        "code": "canary-signature",
+        "message": format!("not {LINK} nor canary%252Dsignature nor https://contoso.example/?code=canary-other"),
+    });
+    let listed = json!({"value": [failed, a_run(OLDER, "2026-01-01T00:00:00Z", "Failed")]});
+    answer(&world.flow, &at("/runs"), &[], 200, listed).await;
+    for format in [&["--json"][..], &["--plain"], &[]] {
+        let shown = world
+            .run(&[&["run", "list", ENVIRONMENT, SERVICE], format].concat())
+            .await;
+        let told = [shown.captured.stdout.text(), shown.captured.stderr.text()].concat();
+        assert!(told.contains("nor") && !told.contains("canary"), "{told}");
+    }
+}
+
+#[tokio::test]
 async fn an_action_of_another_run_is_not_taken_for_one_of_this() {
     let world = world().await;
     let mut other = action("Alpha", json!("2026-01-01T00:00:05Z"), json!({}));
