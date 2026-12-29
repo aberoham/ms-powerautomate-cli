@@ -75,6 +75,13 @@ impl Subject {
                 "the service suspended the flow, and a change could hide why".to_owned(),
             ));
         }
+        let mut states = found.states.iter().map(|(_, state, _)| *state);
+        if states.any(|state| matches!(state, State::Deleted | State::Unknown)) {
+            return Err(PaflowError::NotSent(
+                "a service did not say in words that this version knows whether the flow is on"
+                    .to_owned(),
+            ));
+        }
         let environment = place.environment.as_ref();
         let environment = environment.map(|found| found.id.as_str().to_owned());
         let at = if source.is_none() {

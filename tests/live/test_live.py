@@ -319,7 +319,7 @@ class Recording(Folder):
     def flow(self, host, method="GET", answer=b"{}", port=443, query="?sig=canary-signature"):
         token = "canary-token-0001"
         request = types.SimpleNamespace(
-            pretty_host=host, port=port, method=method, path=LIST + query, content=b"",
+            pretty_host=host, host=host, port=port, method=method, path=LIST + query, content=b"",
             headers=Headers({"accept": "application/json", "authorization": f"Bearer {token}", "cookie": "a=canary+cookie"}))
         response = types.SimpleNamespace(
             status_code=200, content=answer, headers=Headers({"set-cookie": "b=canary/setting; path=/", "date": "canary-date"}))
@@ -327,7 +327,7 @@ class Recording(Folder):
 
     def setUp(self):
         super().setUp()
-        self.killed = []
+        self.killed, self.elsewhere = [], False
         (self.folder / "step").write_text("001")
 
     def test_no_secret_reaches_the_disk(self):
@@ -454,12 +454,20 @@ class Recording(Folder):
                     request = self.flow(host, method)
                     request.request.path = path + "?x=1"
                     request.request.content = json.dumps(body).encode() if body else b""
+                    if self.elsewhere:
+                        request.request.host = "contoso.crm4.dynamics.com"
                     if tag:
                         request.request.headers["if-match"] = tag
                     self.killed.clear()
                     addon.Recorder(self.folder, True).request(request)
                     return not self.killed
                 permit = self.folder / addon.PERMIT
+                # A request that goes elsewhere than it says is not one of them.
+                permit.touch()
+                self.elsewhere = True
+                self.assertFalse(send(), path)
+                self.elsewhere = False
+                permit.unlink()
                 # Nothing without the permit, and one change with it.
                 self.assertFalse(send(), path)
                 permit.touch()

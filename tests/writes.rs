@@ -736,7 +736,7 @@ async fn w27_a_secret_of_the_definition_is_not_printed() {
         assert!(!told.contains("canary-key-77"), "{told}");
     }
     // Encoded, and in the lines after the change.
-    leaky["name"] = json!("Uses canary%2Dkey%2D77");
+    leaky["name"] = json!("Uses canary%2D\u{200b}key%2D77");
     let mut off = leaky.clone();
     off["statecode"] = json!(0);
     off["statuscode"] = json!(1);
@@ -762,15 +762,17 @@ async fn w27_a_secret_of_the_definition_is_not_printed() {
 /// The flow service may know of a suspension that the row does not show.
 #[tokio::test]
 async fn w28_a_suspension_that_only_one_service_reports_counts() {
-    let world = World::at_level(&ALL, "write").await;
-    environment(&world, true).await;
-    let mut suspended = record("Suspended");
-    suspended["properties"]["workflowEntityId"] = json!(FLOW);
-    reads(&world.flow, &flow_path(), vec![Some(suspended)]).await;
-    reads(&world.dataverse, &row_path(), vec![Some(row(1, 7))]).await;
-    let told = yes(&world, &[], 1).await;
-    assert_eq!(told["error"]["code"], "NotSent", "{told}");
-    assert!(changes(&world.dataverse).await.is_empty());
+    for state in ["Suspended", "Deleted", "Resting"] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        let mut other = record(state);
+        other["properties"]["workflowEntityId"] = json!(FLOW);
+        reads(&world.flow, &flow_path(), vec![Some(other)]).await;
+        reads(&world.dataverse, &row_path(), vec![Some(row(1, 7))]).await;
+        let told = yes(&world, &[], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        assert!(changes(&world.dataverse).await.is_empty());
+    }
 }
 
 /// The service did something, and said too much about it.
