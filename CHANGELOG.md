@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.3
+
+The first version that changes anything: four commands turn a flow off or delete one, each by a plan that is approved. It has run
+against one small tenant made for tests, with an administrator's account.
 
 - `paflow flow disable` turns one flow off. It shows a plan, asks, sends one request and reads the flow
   again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
