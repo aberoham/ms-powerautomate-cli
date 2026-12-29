@@ -39,10 +39,14 @@ specification. No name, address, id or count of the tenant is here.
 Seen with flows made for this, in an environment with a database and one without, and with the flows that
 Microsoft puts into a new environment.
 
-- **Q12. Every record of the flow service in an environment with a database states its row,** in a list and
+- **Q12. A record of the flow service states the row of its flow, where there is one,** in a list and
   in a single read, for a flow in a solution and for one outside: `workflowEntityId` equals `workflowid`.
   `workflowUniqueId` equals `workflowidunique` where it is given. It is missing after the flow service itself
   saved the flow. In an environment without a database there is neither.
+- **A flow that is older than the database of its environment has no row** (Observed 2026-12-29). Three flows were made in an
+  environment without a database, which then got one. Their records still had neither field, and Dataverse listed no row for them.
+  Turning one on afterwards made no row either. `stop` and `DELETE` of the flow service, the maker's and the administrator's,
+  changed them as they do without a database.
 - **The name of a flow on the flow service can change.** A list gives a flow that was never on under its
   `workflowid`, and one that was ever on under its `resourceid`, which is empty until then. Turning it off
   again changes nothing more.

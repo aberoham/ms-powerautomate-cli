@@ -873,6 +873,29 @@ async fn one_row(
     only(rows)?.ok_or(PaflowError::FlowNotFound)
 }
 
+/// Refuses unless no row in Dataverse, of any kind, has one of the three ids
+/// `id`. The service's own silence about a row is not enough (R-24).
+pub async fn has_no_row(transport: &Transport, host: OrgHost, id: &Guid) -> Result<()> {
+    let id = id.as_str();
+    let filter = format!("workflowid eq {id} or workflowidunique eq {id} or resourceid eq {id}");
+    let query = [("$select", "workflowid"), ("$filter", filter.as_str())];
+    let resource = Resource::Dataverse(host);
+    let request = Request::new(transport.cloud(), &WORKFLOWS, resource, &[], &query)?;
+    let mut listing = transport.list(&request, None, None).await?;
+    let rows = listing.read(|record| Ok(record.clone()))?;
+    if listing.stopped.is_some() {
+        return Err(cut_short());
+    }
+    match rows.is_empty() {
+        true => Ok(()),
+        false => Err(PaflowError::NotSent(
+            "the flow service names no row in Dataverse for the flow, and Dataverse has one with \
+             its id, so it is not known where the flow is stored"
+                .to_owned(),
+        )),
+    }
+}
+
 pub fn is_cloud_flow(record: &Value) -> bool {
     let is = |column: &str, value| record[column].as_i64() == Some(value);
     is("category", CLOUD_FLOW) && is("type", DEFINITION)

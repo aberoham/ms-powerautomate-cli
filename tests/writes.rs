@@ -1328,10 +1328,11 @@ async fn w38_an_administrator_deletes_only_what_is_off_and_not_managed_and_guess
     for (database, found) in [
         (false, theirs("Started", false)),
         (false, managed),
-        // The environment has a database, and nothing says that the flow has no row there.
+        // The environment has a database, and it has a row with the flow's id.
         (true, theirs("Stopped", false)),
     ] {
         let world = administrator(database).await;
+        rows_of_the_id(&world, json!([{"workflowid": FLOW}])).await;
         answer(&world.flow, &admin_path(), &[], 200, found).await;
         let told = admin(&world, "delete", &["--dry-run"], 1).await;
         assert_eq!(told["error"]["code"], "NotSent", "{told}");
@@ -1483,5 +1484,65 @@ async fn w43_a_refusal_of_the_flow_service_stays_missing_for_an_administrators_c
             let row = rows.iter().find(|row| row["check"] == command).unwrap();
             assert_eq!(row["status"], "missing", "{row}");
         }
+    }
+}
+
+/// What Dataverse has with an id that the flow service gave for a flow.
+async fn rows_of_the_id(world: &World, rows: Value) {
+    let filter =
+        format!("workflowid eq {FLOW} or workflowidunique eq {FLOW} or resourceid eq {FLOW}");
+    let query = [("$filter", filter.as_str())];
+    let at = "/api/data/v9.2/workflows";
+    answer(&world.dataverse, at, &query, 200, json!({"value": rows})).await;
+}
+
+/// A flow that is older than the database of its environment (Observed
+/// 2026-12-29).
+#[tokio::test]
+async fn w44_a_flow_without_a_row_is_changed_only_when_dataverse_has_none_either() {
+    let reference = format!("service:{FLOW}");
+    let command = [
+        "flow",
+        "disable",
+        ENVIRONMENT,
+        &reference,
+        "--dry-run",
+        "--json",
+    ];
+    for (rows, code) in [(json!([]), 0), (json!([{"workflowid": OTHER}]), 1)] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        answer(&world.flow, &flow_path(), &[], 200, record("Started")).await;
+        rows_of_the_id(&world, rows).await;
+        let told = document(&world.run(&command).await, code);
+        if code == 0 {
+            let plan = &told["results"]["plan"];
+            let text = plan.to_string();
+            assert!(text.contains("which states no row in Dataverse"), "{text}");
+            assert!(text.contains("no precondition"), "{text}");
+        } else {
+            assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        }
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// A list that is cut short does not show that there is no row.
+#[tokio::test]
+async fn w44_an_administrator_needs_dataverses_whole_answer_too() {
+    for (rows, code) in [(json!({"value": []}), 0), (json!({}), 1)] {
+        let world = administrator(true).await;
+        answer(
+            &world.flow,
+            &admin_path(),
+            &[],
+            200,
+            theirs("Started", false),
+        )
+        .await;
+        let at = "/api/data/v9.2/workflows";
+        answer(&world.dataverse, at, &[], 200, rows).await;
+        admin(&world, "disable", &["--dry-run"], code).await;
+        assert!(changes(&world.flow).await.is_empty());
     }
 }
