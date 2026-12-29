@@ -1,6 +1,6 @@
 # Request to an administrator
 
-Copy the text below, fill in the two gaps, and send it to whoever manages Microsoft Entra ID in your
+Copy the text below, fill in the gaps, which stand in brackets, and send it to whoever manages Microsoft Entra ID in your
 organisation. A Cloud Application Administrator, Application Administrator or Global Administrator can
 do it.
 
@@ -49,8 +49,8 @@ permission to change flows through the Power Automate service.
 
 **Safeguards you can set.** Single tenant; assignment required, with only me assigned; and your
 Conditional Access policies apply to it as to any other app. The tool signs in with a device code by
-default, so a policy that blocks device codes will stop that; it will also be able to sign in through a
-browser.
+default, so a policy that blocks device codes will stop that; it can also sign in through a browser
+(`--browser`).
 
 **How.** Either run the script in the repository, which prints its plan and changes nothing until it is
 given `--apply`:

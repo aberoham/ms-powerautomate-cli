@@ -13,10 +13,11 @@ In most organisations only an administrator can do this. If you are not one, sen
 
 ### With the script
 
-You need the Azure CLI, and Cloud Application Administrator, Application Administrator or a higher
+The script is in the repository and not in the installed package. You need the Azure CLI, and Cloud Application Administrator, Application Administrator or a higher
 role.
 
 ```bash
+git clone https://github.com/aberoham/ms-powerautomate-cli && cd ms-powerautomate-cli
 az login --tenant <tenant-id>
 export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 ./contrib/create-paflow-app.sh            # reads the tenant and prints the plan; changes nothing
@@ -69,7 +70,10 @@ nothing else from your tenant.
 
 ## 2. What each resource gives
 
-| Resource | What it will give | Without it |
+Today `paflow` reads environments, flows and their definitions. Runs, trigger history, connections and what is
+in a solution come in later versions.
+
+| Resource | What it gives, now or later | Without it |
 |---|---|---|
 | Power Automate (`flow-service`) | Flows you own or share, in a solution or not; runs, their actions, trigger history | No flows outside solutions, and only incomplete run history |
 | Power Platform API (`power-platform-api`) | Environments; flows in solutions; connections | Environments come from the flow service, if that is allowed |
@@ -85,8 +89,8 @@ other programs calling it** (Docs). It can change without notice.
    service, or the other way round. `paflow` works with what it gets, and says what it could not see.
 2. **Dataverse has no read-only permission.** `user_impersonation` gives the tool everything your security
    roles allow in that environment (Docs).
-3. **An access level limits the tool, not whoever holds the credential.** `paflow` will refuse to change
-   anything at the level `read`. On the flow service the level also decides which permissions the token
+3. **An access level limits the tool, not whoever holds the credential.** `--access` of `auth login` sets
+   it: `read`, which is the default, `admin-read` or `write`. `paflow` refuses to change anything below `write`. On the flow service the level also decides which permissions the token
    holds. On Dataverse it limits nothing. **It is not containment:** any program running as you can read the
    same credential.
 
@@ -105,8 +109,9 @@ instead, which is what to use where your organisation blocks device codes. You m
 if a service still needs consent. `paflow auth status` then shows which services you have.
 
 - `--resources flow-service,power-platform-api` leaves a service out.
-- Dataverse needs to know which organisation: add `--dataverse-org https://contoso.crm.dynamics.com`, now
-  or later with `paflow auth add-resource dataverse`.
+- **Dataverse is left out until you say which organisation.** The easy way is after the sign-in, with the name
+  that `paflow env list` shows: `paflow auth add-resource dataverse --env <environment>`. Or name the
+  organisation, at sign-in or later: `--dataverse-org https://contoso.crm.dynamics.com`.
 - `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). It needs
   a registration made with `--with-writes`. The default is `read`.
 - Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input` they refuse.
