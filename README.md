@@ -55,6 +55,9 @@ paflow admin flow uses <environment> --connector shared_office365
 paflow connref list <environment>                  # which references no connection is bound to
 ```
 
+A job without a person can sign in [as an application](docs/auth.md#6-as-an-application-with-a-certificate), with a
+certificate, and read what Dataverse holds.
+
 `--json` prints a result for a program. A list that could not be read to its end says so, and that exits
 with code 4 unless you asked for fewer with `--limit`. What you see is what your account may see: **an empty list does not prove that a tenant has no
 flows.**

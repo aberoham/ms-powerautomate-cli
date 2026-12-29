@@ -377,16 +377,24 @@ const SAMPLES: &[(&str, &str)] = &[
     ("envvar list", "contoso-dev"),
 ];
 
-fn needs() -> Vec<(String, Need)> {
+/// `application` is for a sign-in that can name no environment. A command that
+/// takes `org:<host>` is then judged with it, also where only `--source
+/// dataverse` allows that.
+fn needs(application: bool) -> Vec<(String, Need)> {
+    let need = |name: &str, rest: &str| {
+        let words = name.split(' ').chain(rest.split_whitespace());
+        let cli = Cli::try_parse_from(std::iter::once("paflow").chain(words)).ok()?;
+        Some((name.to_owned(), cli.command.need(Target::default()).ok()?))
+    };
+    let alone = |name: &str, rest: &str| {
+        let rest = rest.replacen("contoso-dev", "org:contoso.crm.dynamics.com", 1);
+        need(name, &rest).or_else(|| need(&format!("{name} --source dataverse"), &rest))
+    };
     SAMPLES
         .iter()
         .filter_map(|(name, rest)| {
-            let words = name.split(' ').chain(rest.split_whitespace());
-            let cli = Cli::try_parse_from(std::iter::once("paflow").chain(words)).ok()?;
-            Some((
-                (*name).to_owned(),
-                cli.command.need(Target::default()).ok()?,
-            ))
+            let found = application.then(|| alone(name, rest)).flatten();
+            found.or_else(|| need(name, rest))
         })
         .collect()
 }
@@ -505,7 +513,7 @@ async fn dispatch(
                     Some(need_of(text, &options, default.as_deref())?)
                 }
             };
-            let commands = needs();
+            let commands = needs(credential.is_application());
             crate::commands::doctor::run(env, &options, credential, args, &commands, asked).await
         }
         Command::Auth(command) => crate::commands::auth::run(env, &options, command).await,
@@ -1065,9 +1073,13 @@ mod tests {
         leaves(&Cli::command(), "", &mut found);
         // These work on the sign-in itself, or on nothing.
         found.retain(|name| !name.starts_with("auth ") && name != "version" && name != "doctor");
-        let listed: Vec<String> = needs().into_iter().map(|(name, _)| name).collect();
+        let listed: Vec<String> = needs(false).into_iter().map(|(name, _)| name).collect();
         assert_eq!(found, listed);
-        assert!(needs().iter().all(|(_, need)| *need != Need::Nothing));
+        for application in [false, true] {
+            let needs = needs(application);
+            assert_eq!(needs.len(), found.len());
+            assert!(needs.iter().all(|(_, need)| *need != Need::Nothing));
+        }
     }
 
     #[tokio::test]

@@ -118,6 +118,12 @@ impl Cloud {
         }
     }
 
+    /// The only form of a scope that an application may ask for: everything
+    /// that it was given on one service.
+    pub fn application_scope(&self, host: &OrgHost) -> String {
+        format!("https://{host}/.default")
+    }
+
     /// Whether `url` is on a host that serves the contents of runs.
     pub(crate) fn serves_content(&self, url: &Url) -> bool {
         let host = url.host_str().unwrap_or_default();

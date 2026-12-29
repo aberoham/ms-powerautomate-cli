@@ -62,8 +62,12 @@ pub struct Config {
 pub struct Account {
     pub cloud: String,
     pub tenant_id: Guid,
+    /// Who signed in. For an application, its client id.
     pub oid: Guid,
     pub client_id: Guid,
+    /// The application itself signs in, and no person.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub application: bool,
     pub signed_in_at: String,
     /// The id of the environment that reads use when none is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +100,13 @@ impl Account {
 
     /// Its key in the credential store.
     pub fn store_key(&self) -> String {
+        if self.application {
+            return crate::credential::application_key(
+                &self.cloud,
+                &self.tenant_id,
+                &self.client_id,
+            );
+        }
         crate::credential::store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
     }
 }

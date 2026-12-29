@@ -1,16 +1,17 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
 ALL = {}
 
 
-def scenario(writes):
+def scenario(writes, application=False):
+    """`application` is for one that an application runs, which signed in as itself."""
     def add(function):
-        function.writes = writes
+        function.writes, function.application = writes, application
         ALL[function.__name__] = function
         return function
     return add
@@ -171,3 +172,19 @@ def flow_delete(paflow):
         paflow("flow", "delete", *flow, "--yes", expect=3)
         paflow("flow", "delete", *flow, "--yes", "--expect-digest", "{digest}", *more)
         paflow("flow", "get", *flow, expect=1)
+
+
+@scenario(writes=False, application=True)
+def application(paflow):
+    """What an application user with a role that reads can see, by its organisation alone."""
+    paflow("flow", "list", "{org}")
+    paflow("flow", "get", "{org}", "workflow:{flow}")
+    paflow("flow", "get", "{org}", "workflow:{unknown}", expect=1)
+    paflow("flow", "owners", "{org}", "workflow:{bound_flow}")
+    paflow("flow", "connections", "{org}", "workflow:{bound_flow}")
+    paflow("run", "list", "{org}", "workflow:{run_flow}", "--source", "dataverse", expect=4)
+    paflow("solution", "list", "{org}")
+    paflow("solution", "flows", "{org}", "{solution}")
+    paflow("connref", "list", "{org}")
+    paflow("envvar", "list", "{org}")
+    paflow("doctor", "--env", "{org}")

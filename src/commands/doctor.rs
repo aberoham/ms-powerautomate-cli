@@ -171,8 +171,12 @@ pub async fn run(
         })
         .collect();
     let title = format!(
-        "{}, signed in as a person, access level {}, cloud {}. Credentials in {}",
+        "{}, signed in as {}, access level {}, cloud {}. Credentials in {}",
         session.credential.account,
+        match session.credential.is_application() {
+            true => "an application",
+            false => "a person",
+        },
         session.credential.access.as_str(),
         session.credential.cloud,
         env.credentials.kind(),
@@ -266,6 +270,13 @@ async fn everything(session: &Session, report: &mut Report) -> Seen {
     }
     let state = session.credential.state(ResourceName::Dataverse);
     let dataverse = match state {
+        State::Have if session.credential.is_application() => (
+            Status::Unknown,
+            "depends on the organisation: paflow doctor --env org:<host>. Each needs an application \
+             user for this application, with a security role. The commands below are judged with \
+             org:<host> as their target, where they take it"
+                .to_owned(),
+        ),
         State::Have | State::Deferred => (
             Status::Unknown,
             "depends on the environment: paflow doctor --env <environment>".to_owned(),
@@ -273,6 +284,19 @@ async fn everything(session: &Session, report: &mut Report) -> Seen {
         _ => (Status::Missing, state.explanation().to_owned()),
     };
     report.add("Services", ResourceName::Dataverse.as_str(), dataverse);
+    if session.credential.is_application() {
+        report.add(
+            "Services",
+            "management application",
+            (
+                Status::Unknown,
+                "not looked at. It is an application that an administrator registered with Power \
+                 Platform, so that it can call the administration of the whole tenant. paflow \
+                 needs none and never registers one"
+                    .to_owned(),
+            ),
+        );
+    }
     seen
 }
 

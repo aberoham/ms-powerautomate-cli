@@ -7,10 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use ms_powerautomate_cli::credential::{store_key, StateLock};
+use ms_powerautomate_cli::credential::{application_key, store_key, StateLock};
 use ms_powerautomate_cli::env::{test_epoch, Env};
 use ms_powerautomate_cli::ids::Guid;
-use ms_powerautomate_cli::secrets::{store_value_repairing, MemoryStore};
+use ms_powerautomate_cli::secrets::{find_value, store_value_repairing, MemoryStore};
 use serde_json::{json, Value};
 use url::Url;
 use wiremock::matchers::{method, path, query_param};
@@ -21,6 +21,8 @@ use crate::support::{Harness, Run};
 pub const ACCOUNT: &str = "alex@contoso.example";
 pub const TENANT: &str = "00000000-0000-4000-8000-000000000002";
 pub const PERSON: &str = "00000000-0000-4000-8000-000000000011";
+/// An application that signs in as itself.
+pub const APPLICATION: &str = "00000000-0000-4000-8000-000000000013";
 const CLIENT: &str = "00000000-0000-4000-8000-000000000001";
 /// The organisation of `ENVIRONMENT`.
 pub const HOST: &str = "contoso.crm.dynamics.com";
@@ -79,6 +81,40 @@ impl World {
         world
     }
 
+    /// An application that signed in to Dataverse as itself.
+    pub async fn of_application() -> Self {
+        let world = Self::with(&["dataverse"]).await;
+        let id = |text: &str| Guid::parse(text).unwrap();
+        let person = store_key("public", &id(TENANT), &id(PERSON), &id(CLIENT));
+        let stored = find_value(world.store.as_ref(), &person).unwrap().unwrap();
+        let mut credential: Value = serde_json::from_str(&stored).unwrap();
+        credential["account"] = json!(APPLICATION);
+        credential["oid"] = json!(APPLICATION);
+        credential["client_id"] = json!(APPLICATION);
+        credential["refresh_token"] = json!("");
+        // Read only when a token is needed, and there is one.
+        credential["certificate"] = json!("/nowhere/app.pem");
+        for name in ["flow-service", "power-platform-api"] {
+            credential["resources"][name] = json!({"state": "person-only"});
+        }
+        let key = application_key("public", &id(TENANT), &id(APPLICATION));
+        store_value_repairing(world.store.as_ref(), &key, &credential.to_string()).unwrap();
+        world.name(json!({
+            "version": 1,
+            "default_account": APPLICATION,
+            "accounts": { APPLICATION: {
+                "cloud": "public",
+                "tenant_id": TENANT,
+                "oid": APPLICATION,
+                "client_id": APPLICATION,
+                "application": true,
+                "signed_in_at": "2026-01-01T00:00:00Z",
+                "store": "system",
+            }},
+        }));
+        world
+    }
+
     fn sign_in(&self, services: &[&str], access: &str, scope: &str) {
         let id = |text: &str| Guid::parse(text).unwrap();
         let state = |name: &str| match services.contains(&name) {
@@ -134,6 +170,11 @@ impl World {
                 "store": "system",
             }},
         });
+        self.name(config);
+    }
+
+    /// Writes `config.json`.
+    fn name(&self, config: Value) {
         let folder = self.harness.config_dir();
         let file = folder.join("config.json");
         ms_powerautomate_cli::files::replace_own_file(&file, config.to_string().as_bytes())

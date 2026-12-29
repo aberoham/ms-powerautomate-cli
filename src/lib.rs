@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod auth;
 pub mod capability;
+pub mod certificate;
 pub mod cli;
 pub mod cloud;
 pub mod commands;

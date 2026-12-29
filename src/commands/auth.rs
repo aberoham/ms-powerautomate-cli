@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::{Args, Subcommand};
@@ -9,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::auth::{IdentityClient, Interaction, SignedIn, TokenAnswer};
 use crate::capability::Need;
+use crate::certificate::Certificate;
 use crate::cli::Outcome;
 use crate::cloud::{OrgHost, EXAMPLE_ORGANISATION};
 use crate::commands::{
@@ -17,7 +19,7 @@ use crate::commands::{
 use crate::config::Account;
 use crate::credential::{Access, Credential, NewTokens, ResourceName, ResourceRecord, State};
 use crate::env::Env;
-use crate::environment::{self, Database, Source};
+use crate::environment::{self, Database, OrgBinding, Source};
 use crate::error::{PaflowError, Result};
 use crate::ids::Guid;
 use crate::routes::{Request, FLOW_ENVIRONMENTS, PLATFORM_ENVIRONMENTS, WHO_AM_I};
@@ -72,6 +74,15 @@ pub struct LoginArgs {
         help = "What the tool may do"
     )]
     access: Access,
+    #[arg(
+        long,
+        value_name = "FILE",
+        conflicts_with_all = ["browser", "resources"],
+        requires = "dataverse_org",
+        help = "Sign in as the application itself, to read one Dataverse organisation. The PEM file \
+                holds its certificate and its private key"
+    )]
+    certificate: Option<PathBuf>,
     #[arg(long, value_parser = cloud, default_value = "public", help = "The cloud")]
     cloud: String,
     #[command(flatten)]
@@ -99,6 +110,19 @@ struct HowArgs {
         help = format!("The Dataverse organisation to sign in to, such as {EXAMPLE_ORGANISATION}")
     )]
     dataverse_org: Option<String>,
+}
+
+impl LoginArgs {
+    fn ids(&self) -> Result<(Guid, Guid)> {
+        let id = |text: &str, what: &str| {
+            Guid::parse(text.trim())
+                .ok_or_else(|| PaflowError::message(format!("the {what} must be an id, a GUID")))
+        };
+        Ok((
+            id(&self.client_id, "client id")?,
+            id(&self.tenant_id, "tenant id")?,
+        ))
+    }
 }
 
 impl HowArgs {
@@ -197,17 +221,15 @@ fn about_the_service(error: &PaflowError) -> Option<State> {
 }
 
 async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outcome> {
+    if let Some(file) = &args.certificate {
+        return login_application(env, options, &args, file).await;
+    }
     if options.no_input {
         return Err(PaflowError::message(
             "a sign-in needs a person, and --no-input was given; nothing was sent",
         ));
     }
-    let id = |text: &str, what: &str| {
-        Guid::parse(text.trim())
-            .ok_or_else(|| PaflowError::message(format!("the {what} must be an id, a GUID")))
-    };
-    let client_id = id(&args.client_id, "client id")?;
-    let tenant_id = id(&args.tenant_id, "tenant id")?;
+    let (client_id, tenant_id) = args.ids()?;
     let organisation = args.how.organisation()?;
     let mut chosen = match args.resources.is_empty() {
         true => ResourceName::ALL.to_vec(),
@@ -348,6 +370,92 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     describe(env, options, &credential)
 }
 
+/// Signs in as the application itself. No person takes part, so a check that
+/// fails saves nothing: the command can be run again at no cost.
+async fn login_application(
+    env: &mut Env,
+    options: &Options,
+    args: &LoginArgs,
+    file: &Path,
+) -> Result<Outcome> {
+    if args.access != Access::Read {
+        return Err(PaflowError::message(
+            "an application only reads: --certificate goes with --access read alone",
+        ));
+    }
+    let (client_id, tenant_id) = args.ids()?;
+    let Some(Resource::Dataverse(host)) = args.how.organisation()? else {
+        return Err(PaflowError::message(format!(
+            "say which organisation: --dataverse-org {EXAMPLE_ORGANISATION}"
+        )));
+    };
+    let asked = options.account.as_deref().map(str::trim);
+    if asked.is_some_and(|name| !name.eq_ignore_ascii_case(client_id.as_str())) {
+        return Err(PaflowError::message(
+            "the account of an application is named by its client id, and --account or \
+             PAFLOW_ACCOUNT names another",
+        ));
+    }
+    // It is read again later, perhaps from another folder.
+    let file = std::path::absolute(file)?;
+    let file = file
+        .to_str()
+        .ok_or_else(|| PaflowError::message("the path of the certificate file is not UTF-8"))?;
+    load_config(env)?;
+    let settings = options.settings(env);
+    let mut credential = Credential::of_application(
+        settings.cloud,
+        tenant_id.clone(),
+        client_id.clone(),
+        file.to_owned(),
+    )?;
+    let identity = IdentityClient::new(
+        options.client()?,
+        settings,
+        client_id,
+        tenant_id,
+        env.redactor.clone(),
+        env.clock.clone(),
+    );
+    ask_as_application(env, options, &identity, &mut credential, &host).await?;
+    store(env, &credential).await?;
+    describe(env, options, &credential)
+}
+
+/// Gets a token for one organisation, and asks there who is asking.
+async fn ask_as_application(
+    env: &Env,
+    options: &Options,
+    identity: &IdentityClient,
+    credential: &mut Credential,
+    host: &OrgHost,
+) -> Result<()> {
+    let resource = Resource::Dataverse(host.clone());
+    let scope = crate::cloud::PUBLIC.application_scope(host);
+    let file = credential
+        .certificate()
+        .ok_or_else(|| PaflowError::message("internal error: this sign-in has no certificate"))?;
+    let answer = identity.redeem_certificate(file, &scope).await?;
+    credential.accept(&resource, &answer, None, env.clock.now());
+    let tokens = Arc::new(NewTokens(credential.clone()));
+    let transport = options.transport(env, options.client()?, tokens);
+    OrgBinding::direct(&transport, host)
+        .await
+        .map_err(|error| match error.api().map(|refusal| refusal.status) {
+            Some(401 | 403) => error.context(format!(
+                "the application signed in, and Dataverse at {host} does not let it in. Its \
+                 environment needs an application user for this client id, with a security role; an \
+                 administrator makes one. Nothing was saved"
+            )),
+            _ => error.context(format!(
+                "the application signed in, and Dataverse at {host} did not say who it is. Nothing \
+                 was saved"
+            )),
+        })?;
+    credential.set_read(&resource, "permitted".to_owned());
+    Ok(())
+}
+
 fn warn_of_breadth(env: &mut Env, access: Access) -> Result<()> {
     if access.reads_as_administrator() {
         writeln!(
@@ -473,6 +581,7 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
         tenant_id: credential.tenant_id.clone(),
         oid: credential.oid.clone(),
         client_id: credential.client_id.clone(),
+        application: credential.is_application(),
         signed_in_at: env.clock.now().to_string(),
         default_environment: None,
         store: env.credentials.name().to_owned(),
@@ -584,6 +693,16 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         env.redactor.clone(),
         env.clock.clone(),
     );
+    if credential.is_application() {
+        let Resource::Dataverse(host) = &resource else {
+            let (name, state) = (ResourceName::of(&resource), State::PersonOnly);
+            return Err(PaflowError::SignInNeeded { name, state });
+        };
+        let mut checked = credential.clone();
+        ask_as_application(env, options, &identity, &mut checked, host).await?;
+        let newest = change(env, &credential, |newest| newest.take_from(checked)).await?;
+        return describe(env, options, &newest);
+    }
     let how = args.how.interaction(env);
     if resource == Resource::FlowService {
         warn_of_breadth(env, credential.asks_as())?;
@@ -682,13 +801,24 @@ fn describe(env: &mut Env, options: &Options, credential: &Credential) -> Result
             })
         })
         .collect();
+    let certificate = credential.certificate().map(|file| {
+        // As it is now: a new one can be put in the same file.
+        let found = Certificate::read(file, &env.redactor);
+        json!({
+            "file": file.display().to_string(),
+            "thumbprint": found.as_ref().ok().map(Certificate::thumbprint),
+            "expires_at": found.as_ref().ok().map(|found| found.ends().to_string()),
+            "error": found.err().map(|error| error.to_string()),
+        })
+    });
     let results = json!({
         "account": credential.account,
         "default": default,
         "cloud": credential.cloud,
         "tenant_id": credential.tenant_id,
-        "user_id": credential.oid,
+        "user_id": (!credential.is_application()).then_some(&credential.oid),
         "client_id": credential.client_id,
+        "certificate": certificate,
         "access": credential.access,
         "resources": credential.resources,
         "tokens": tokens,
@@ -707,6 +837,17 @@ fn describe(env: &mut Env, options: &Options, credential: &Credential) -> Result
         ),
         ("access".to_owned(), credential.access.as_str().to_owned()),
     ];
+    for (name, title) in [
+        ("file", "certificate"),
+        ("thumbprint", "thumbprint"),
+        ("expires_at", "certificate ends"),
+        ("error", "certificate error"),
+    ] {
+        let value = certificate.as_ref().and_then(|found| found[name].as_str());
+        if let Some(value) = value {
+            lines.push((title.to_owned(), value.to_owned()));
+        }
+    }
     for (name, record) in &credential.resources {
         let mut text = record.state.explanation().to_owned();
         if let Some(code) = &record.code {
@@ -740,8 +881,9 @@ fn list(env: &mut Env, options: &Options) -> Result<Outcome> {
                 "default": is_default(name),
                 "cloud": account.cloud,
                 "tenant_id": account.tenant_id,
-                "user_id": account.oid,
+                "user_id": (!account.application).then_some(&account.oid),
                 "client_id": account.client_id,
+                "application": account.application,
                 "signed_in_at": account.signed_in_at,
             })
         })

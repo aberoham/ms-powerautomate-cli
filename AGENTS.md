@@ -6,6 +6,7 @@ how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an
 registration, the transport, signing in, environments, `doctor`, the `flow`
 commands that read, `flow disable` and `flow delete`. **Phases 2 and 3 are built:** runs, their
 actions and contents, triggers, the two copies of the runs, solutions, connections and owners. **Phase 4 is built:** `paflow admin`.
+**Phase 5 is built:** an application that signs in with a certificate and reads Dataverse.
 
 ## Rules that hold now
 
@@ -59,6 +60,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `routes.rs`, `http.rs`, `paging.rs` | every request as a row of data, the one place that sends, the next page of a list |
 | `token.rs` | what a token is for, and who supplies it |
 | `auth.rs` | the identity protocol: the only requests that are not routes |
+| `certificate.rs` | the certificate of an application, and the assertion that it signs |
 | `credential.rs` | what is stored about a sign-in, its lock, and the silent renewal of tokens |
 | `environment.rs` | environments, and which Dataverse organisation belongs to one |
 | `flow.rs` | flows on each service, and finding the one that a person means |

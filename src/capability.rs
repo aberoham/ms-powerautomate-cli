@@ -59,6 +59,12 @@ impl Need {
     pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
         let groups = match self {
             Self::Nothing => return (Status::Have, "needs no service".to_owned()),
+            Self::Change(_) | Self::Admin(_) | Self::AdminChange(_)
+                if credential.is_application() =>
+            {
+                let why = "needs a signed-in person, and this sign-in is an application";
+                return (Status::Missing, why.to_owned());
+            }
             Self::Change(_) if !credential.access.writes() => {
                 let why = format!(
                     "needs the access level write, and this sign-in has {}",

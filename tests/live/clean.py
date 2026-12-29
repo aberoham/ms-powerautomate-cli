@@ -111,7 +111,7 @@ class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
                     settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33",
-                    settings.run_flow_id: "34", settings.bound_flow_id: "35"}
+                    settings.run_flow_id: "34", settings.bound_flow_id: "35", settings.application_id: "13"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.

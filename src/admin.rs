@@ -22,6 +22,11 @@ pub fn allowed(credential: &Credential) -> Result<()> {
     if credential.administers() {
         return Ok(());
     }
+    if credential.is_application() {
+        return Err(PaflowError::message(
+            "an administrative route needs a signed-in person, and this sign-in is an application",
+        ));
+    }
     if credential.access.reads_as_administrator() {
         return Err(PaflowError::message(
             "this sign-in is of a version of paflow that did not ask for the permission that the \
