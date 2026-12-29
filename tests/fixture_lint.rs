@@ -828,6 +828,13 @@ fn is_synthetic_organisation(host: &str) -> bool {
     match suffix {
         ".sharepoint.com" => matches!(name, "contoso" | "contoso-my" | "contoso-admin"),
         ".onmicrosoft.com" => name == "contoso",
+        // The id of a synthetic environment without its dashes, and a dot before
+        // its last two characters.
+        ".environment.api.powerplatformusercontent.com" => {
+            let id = name.strip_prefix("default").unwrap_or(name);
+            id.strip_prefix("000000000000400080000000000000.")
+                .is_some_and(|end| end.len() == 2 && end.bytes().all(|b| b.is_ascii_hexdigit()))
+        }
         _ if suffix.starts_with(".environment.") => false,
         _ => {
             let named = matches!(labels[0], "contoso" | "globaldisco");
@@ -1255,6 +1262,7 @@ fn only_the_synthetic_organisations_hosts_pass() {
         "contoso-my.sharepoint.com and contoso.onmicrosoft.com",
         "<tenant>-my.sharepoint.com and <tenant>-admin.sharepoint.com",
         "{prefix}.{shard}.environment.api.powerplatform.com",
+        "https://000000000000400080000000000000.31.environment.api.powerplatformusercontent.com/x",
     ] {
         assert!(refused(text).is_empty(), "{text}: {:?}", refused(text));
     }

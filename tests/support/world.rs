@@ -36,6 +36,8 @@ pub struct World {
     pub platform: MockServer,
     pub dataverse: MockServer,
     pub other: MockServer,
+    /// Serves the contents of runs of `ENVIRONMENT`, without a token.
+    pub content: MockServer,
     /// Anything asked of it is a mistake: every stored token is good.
     pub identity: MockServer,
 }
@@ -64,6 +66,7 @@ impl World {
             platform: refusing().await,
             dataverse: refusing().await,
             other: refusing().await,
+            content: refusing().await,
             identity: refusing().await,
         };
         world.sign_in(services, access, scope);
@@ -148,6 +151,7 @@ impl World {
                     ("login.microsoftonline.com".into(), at(&self.identity)),
                     ("api.flow.microsoft.com".into(), at(&self.flow)),
                     ("api.powerplatform.com".into(), at(&self.platform)),
+                    (content_host(), at(&self.content)),
                     (HOST.into(), at(&self.dataverse)),
                     (OTHER_HOST.into(), at(&self.other)),
                 ]));
@@ -190,6 +194,14 @@ pub async fn answer(
     mock.respond_with(ResponseTemplate::new(status).set_body_json(body))
         .mount(server)
         .await;
+}
+
+/// Its form is that of a real one: the id of `ENVIRONMENT`, and a dot before its
+/// last two characters.
+pub fn content_host() -> String {
+    let id = ENVIRONMENT.replace('-', "");
+    let (start, end) = id.split_at(id.len() - 2);
+    format!("{start}.{end}.environment.api.powerplatformusercontent.com")
 }
 
 pub async fn sent(server: &MockServer) -> Vec<Request> {

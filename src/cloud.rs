@@ -16,6 +16,8 @@ use url::Url;
 use crate::credential::Access;
 use crate::error::{PaflowError, Result};
 use crate::origin::Origin;
+use crate::output::sanitize;
+use crate::redact::{Redactor, REDACTED};
 use crate::token::Resource;
 
 /// What an organisation's address looks like, for help and messages.
@@ -38,6 +40,9 @@ pub struct Cloud {
     /// Where Dataverse organisations live, one per region (Docs, "New
     /// datacenter regions"). `crm9` is the government's and is left out.
     dataverse_suffixes: &'static [&'static str],
+    /// Below this, each environment has a host that serves what went into an
+    /// action and what came out (Q11, Observed 2026-12-29).
+    content_suffix: &'static str,
     /// The portals whose addresses name a flow.
     portals: &'static [&'static str],
 }
@@ -70,6 +75,7 @@ pub const PUBLIC: Cloud = Cloud {
         "crm21.dynamics.com",
         "crm22.dynamics.com",
     ],
+    content_suffix: ".environment.api.powerplatformusercontent.com",
     portals: &["make.powerautomate.com", "flow.microsoft.com"],
 };
 
@@ -103,12 +109,80 @@ impl Cloud {
         }
     }
 
+    /// Whether `url` is on a host that serves the contents of runs.
+    pub(crate) fn serves_content(&self, url: &Url) -> bool {
+        let host = url.host_str().unwrap_or_default();
+        let labels = host
+            .strip_suffix(self.content_suffix)
+            .and_then(|name| name.split_once('.'));
+        let known = labels.is_some_and(|(start, end)| {
+            let id = format!("{start}{end}");
+            let digits = id.strip_prefix("default").unwrap_or(&id);
+            end.len() == 2 && digits.len() == 32 && digits.bytes().all(|b| b.is_ascii_hexdigit())
+        });
+        known && is_https(url) && url.fragment().is_none()
+    }
+
+    /// Whether that host is the one of `environment`.
+    fn serves_content_of(&self, environment: &str, url: &Url) -> bool {
+        let host = url.host_str().unwrap_or_default();
+        let name = host.strip_suffix(self.content_suffix).unwrap_or_default();
+        let id = environment.replace('-', "");
+        self.serves_content(url) && name.replace('.', "").eq_ignore_ascii_case(&id)
+    }
+
     /// Whether `url` is an address in one of this cloud's portals.
     pub fn is_portal(&self, url: &Url) -> bool {
         is_https(url)
             && url
                 .host_str()
                 .is_some_and(|host| self.portals.contains(&host))
+    }
+}
+
+/// The signed address of one content (R-10). Whoever has it can read the
+/// content, so it is a secret as a whole: this type prints nothing of it, and
+/// there is none that the redactor does not know.
+#[derive(Clone)]
+pub struct ContentLink(Url);
+
+impl fmt::Debug for ContentLink {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(REDACTED)
+    }
+}
+
+impl ContentLink {
+    /// Only an address on the host that the environment's contents were seen on:
+    /// its id without its dashes, and a dot before its last two
+    /// characters. The default environment has `default` in front.
+    pub fn parse(
+        cloud: &Cloud,
+        environment: &str,
+        text: &str,
+        redactor: &Redactor,
+    ) -> Result<Self> {
+        redactor.register(text);
+        let Ok(url) = Url::parse(text) else {
+            return Err(PaflowError::message(
+                "the service gave an address of this content that cannot be read",
+            ));
+        };
+        redactor.register(url.as_str());
+        redactor.register_signatures(text);
+        if !cloud.serves_content_of(environment, &url) {
+            let host = sanitize(url.host_str().unwrap_or("[no host]"));
+            return Err(PaflowError::message(format!(
+                "the service says that this content is at {host}, which is not where this \
+                 version knows the contents of this environment to be, or not in the form it knows. \
+                 Nothing was sent there"
+            )));
+        }
+        Ok(Self(url))
+    }
+
+    pub(crate) fn url(&self) -> &Url {
+        &self.0
     }
 }
 
@@ -222,5 +296,22 @@ mod tests {
         assert!(!portal("http://make.powerautomate.com/environments/x"));
         assert!(!portal("https://make.powerautomate.com.evil.example/"));
         assert!(!portal("https://api.flow.microsoft.com/"));
+    }
+
+    #[test]
+    fn a_content_is_on_the_host_of_its_own_environment() {
+        let id = "00000000-0000-4000-8000-0000000000AB";
+        let start = "000000000000400080000000000000.ab";
+        let default = format!("Default-{id}");
+        let link = |host: &str| {
+            let text = format!("https://{host}{}/x?y", PUBLIC.content_suffix);
+            Url::parse(&text).unwrap()
+        };
+        let known =
+            |environment: &str, host: &str| PUBLIC.serves_content_of(environment, &link(host));
+        assert!(known(id, start) && known(&default, &format!("default{start}")));
+        assert!(!known(&default, start) && !known(id, &format!("default{start}")));
+        assert!(!known("00000000-0000-4000-8000-0000000000ac", start));
+        assert!(!known("", "") && !known(id, ""));
     }
 }

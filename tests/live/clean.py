@@ -37,6 +37,10 @@ TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?")
 MADE_UP = "00000000-0000-4000-8000-0000000000"
 UNKNOWN = f"{MADE_UP}ff"
 SAVED = "(saved copy)"
+# Where `run.py` has a content saved: `{out}`.
+SAVED_CONTENT = "saved.out"
+# Serves what went into an action and what came out. It holds the id of its environment.
+CONTENT_HOST = r"(?:default)?[0-9a-f]{30}\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com"
 SAVED_COPY = re.compile(r"/[^\n]*/backups/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}\.json")
 SAVED_NOTE = "note: what is stored of it was saved to "
 NOBODY = "00000000-0000-0000-0000-000000000000"
@@ -50,6 +54,7 @@ ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
+    r"(?:default)?" + re.escape(MADE_UP.replace("-", "")) + r"\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"08580{22}\d{3}CU01",
     # What stands between the ids in the path of something below a flow.
@@ -76,6 +81,8 @@ def service_of(host):
     for service, fixed in tables.HOSTS.items():
         if host == fixed:
             return service
+    if re.fullmatch(CONTENT_HOST, host):
+        return "run-content"
     return "dataverse" if re.fullmatch(r"[a-z0-9-]+(\.api)?\.crm\d*\.dynamics\.com", host) else None
 
 
@@ -93,7 +100,7 @@ def route_of(host, path):
 def id_in(part, segment):
     """What stands in `segment` where `part` of a route has `{id}`, as in `workflows({id})`."""
     before, mark, after = part.partition("{id}")
-    if not mark and part in ("{run}", "{step}"):
+    if not mark and part in ("{run}", "{step}", "{round}"):
         return segment or None
     found = mark and re.fullmatch(f"{re.escape(before)}([^()]+){re.escape(after)}", segment)
     return found[1] if found else None
@@ -161,10 +168,11 @@ class Cleaner:
             if not isinstance(value, str) or value not in table:
                 return self.stop(at, "a word that its table does not have", value)
             return value
-        if table in ("flag", "number", "amount"):
+        if table in ("flag", "number", "amount", "size"):
             if type(value) is not (bool if table == "flag" else int):
                 return self.stop(at, f"not a {table}")
-            return 1 if table == "amount" else value
+            # Only the size of a content of `run-flow.json` says nothing of what a person sent.
+            return 1 if table == "amount" or table == "size" and value not in tables.SIZES else value
         if table == "duration":
             return value if type(value) is int else self.stop(at, "not a duration")
         if not isinstance(value, str):
@@ -297,6 +305,11 @@ class Cleaner:
         service = service_of(host)
         if service is None:
             return self.stop(at, "a host that is not known")
+        if service == "run-content":
+            start, end = host.split(".")[:2]
+            named = "default" if start.startswith("default") else ""
+            made = self.kind_id(start[len(named):] + end, at)
+            return made and self.note(host, f"{named}{made[:-2]}.{made[-2:]}." + host.split(".", 2)[2])
         if service != "dataverse":
             return host
         plain = host.replace(".api.", ".")
@@ -360,6 +373,16 @@ class Cleaner:
         host = f"service-{self.number('endpoint', text)}.contoso.example"
         return self.note(text, f"https://{host}/start")
 
+    def kind_content(self, text, at):
+        """The signed address of one content. The request that follows it gets the same number."""
+        found = re.fullmatch(rf"https://({CONTENT_HOST})/.+", text)
+        host = self.host(found[1], at) if found else self.stop(at, "an address that is not one of a content")
+        return host and self.note(text, f"https://{host}/contents/{self.number('content', text)}")
+
+    def kind_out(self, text, at):
+        """Where a content was saved: a path of this computer."""
+        return SAVED if text.endswith(f"/{SAVED_CONTENT}") else self.stop(at, "not the path that run.py gave")
+
     def kind_reference(self, text, at):
         """`service:<id>`, as `paflow` prints it."""
         kind, _, one = text.partition(":")
@@ -404,12 +427,15 @@ class Cleaner:
     def target(self, host, text, at):
         """The path and the query of an address. Both are written in one way, so that a link and the request that
         follows it stay the same text."""
+        if service_of(host) == "run-content":
+            made = self.kind_content(f"https://{host}{text}", at)
+            return made and "/" + made.split("/", 3)[3]
         path, _, query = text.partition("?")
         path = urllib.parse.unquote(path)
         route = route_of(host, path)
         if not route:
             return self.stop(at, "a path that is not in ROUTES")
-        kinds = {"{run}": self.kind_run, "{step}": self.kind_step}
+        kinds = {"{run}": self.kind_run, "{step}": self.kind_step, "{round}": self.kind_round}
         made = [urllib.parse.quote(kinds[part](segment, at) or "", safe="") if part in kinds else part if "{id}" not in part else
                 part.replace("{id}", urllib.parse.quote(self.kind_id(id_in(part, segment), at) or "", safe=""))
                 for part, segment in zip(route.path.split("/"), path.split("/"))]
@@ -497,6 +523,12 @@ class Cleaner:
         answer = raw["response"]
         if answer and "json" not in answer:
             self.stop(at, "a body that is not JSON")
+        elif answer and service_of(raw["host"]) == "run-content" and raw["status"] == 200:
+            # As text, since `True == 1` here.
+            if json.dumps(answer["json"]) in map(json.dumps, tables.CONTENTS):
+                made["response"] = answer["json"]
+            else:
+                self.stop(at, "a content that is not in CONTENTS")
         elif answer:
             table = tables.ERROR if raw["status"] >= 400 else route and route.answer
             if table:

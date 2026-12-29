@@ -136,4 +136,5 @@ one without it can read runs was not tried (Q1).
   `<id>.<two characters>.environment.api.powerplatformusercontent.com`, where the two parts are the environment's id without
   its dashes, with `default` in front for the default one. The address is signed, needs no token, and is valid for hours. With another signature it answers 401. When
   the maker hid an input or an output, there is a link without an address, with `secureData`.
-- `contentSize` was a few bytes more than what the address gave.
+- `contentSize` was the size of a short content, and three bytes more than a long one (229 kB), whose
+  `contentVersion` is a quoted ETag (`"0x…"`) and not a hash. An action in a loop has no link of its own. Each of its repetitions has.

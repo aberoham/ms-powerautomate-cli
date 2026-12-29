@@ -244,13 +244,24 @@ pub fn finish(
     results: &Value,
     lines: &[(String, String)],
 ) -> Result<Outcome> {
+    finish_as(env, options, results, lines, &Completeness::local())
+}
+
+/// The same for a result that may not be whole.
+pub fn finish_as(
+    env: &mut Env,
+    options: &Options,
+    results: &Value,
+    lines: &[(String, String)],
+    outcome: &Completeness,
+) -> Result<Outcome> {
+    let code = outcome.exit_code();
     if options.output.format == OutputFormat::Json {
         let count = results.as_array().map_or(1, Vec::len);
-        let document = options
-            .output
-            .document(results, count, &Completeness::local())?;
-        return Ok(Outcome::finished(0, Some(document)));
+        let document = options.output.document(results, count, outcome)?;
+        return Ok(Outcome::finished(code, Some(document)));
     }
+    tell_scope(env, outcome)?;
     let plain = options.output.format == OutputFormat::Plain;
     let width = lines
         .iter()
@@ -265,7 +276,21 @@ pub fn finish(
             false => writeln!(env.stdout, "{name:width$}  {value}")?,
         }
     }
-    Ok(Outcome::finished(0, None))
+    Ok(Outcome::finished(code, None))
+}
+
+/// The scope comes first, as in JSON: what has a scope that cannot be told is not
+/// printed.
+fn tell_scope(env: &mut Env, outcome: &Completeness) -> Result<()> {
+    if !outcome.is_plainly_complete() {
+        let told = serde_json::json!({ "outcome": outcome });
+        let (_, line) = printable(env, &told, false).ok_or_else(|| {
+            PaflowError::message("what the list leaves out cannot be told without a secret")
+        })?;
+        env.stderr.write_all(&line)?;
+        env.stderr.flush()?;
+    }
+    Ok(())
 }
 
 /// A table for people and for `--plain`. `--select` picks its columns. JSON
@@ -368,16 +393,7 @@ pub fn finish_table(
         let document = options.output.document(results, count, outcome)?;
         return Ok(Outcome::finished(code, Some(document)));
     }
-    // The scope comes first, as in JSON: rows whose scope cannot be told are
-    // not printed.
-    if !outcome.is_plainly_complete() {
-        let told = serde_json::json!({ "outcome": outcome });
-        let (_, line) = printable(env, &told, false).ok_or_else(|| {
-            PaflowError::message("what the list leaves out cannot be told without a secret")
-        })?;
-        env.stderr.write_all(&line)?;
-        env.stderr.flush()?;
-    }
+    tell_scope(env, outcome)?;
     let plain = options.output.format == OutputFormat::Plain;
     if !plain {
         let title = env.redactor.redact_encoded(&sanitize(title));

@@ -24,7 +24,7 @@ class Nested:
 @dataclass(frozen=True)
 class Route:
     service: str
-    # `{id}` is an identifier, `{run}` one of a run, `{step}` the name of an action or a trigger.
+    # `{id}` is an identifier, `{run}` one of a run, `{step}` the name of an action or a trigger, `{round}` one repetition.
     path: str
     answer: object
 
@@ -149,9 +149,12 @@ RUN_CODES = {"OK", "NotSpecified", "ActionFailed", "ActionSkipped", "BadRequest"
 RUN_ERRORS = {"ActionFailed", "ActionConditionFailed", "ActionDependencyFailed", "ActionBranchingConditionNotSatisfied", "InvalidTemplate"}
 # What went in or came out. Its size can change with who asks, and is told in the output too.
 CONTENT = {
-    "uri": "trigger", "contentVersion": "token", "contentSize": "amount", "contentHash": {"algorithm": {"md5"}, "value": "token"},
+    "uri": "content", "contentVersion": "token", "contentSize": "size", "contentHash": {"algorithm": {"md5"}, "value": "token"},
     "metadata": {"foreachItemsCount": "amount"}, "secureData": {"properties": [{"inputs", "outputs"}]},
 }
+# What a content may be: values of `run-flow.json`.
+CONTENTS = ["contoso", 1, 2, 3]
+SIZES = {len(json.dumps(content)) for content in CONTENTS}
 CORRELATION = {"clientTrackingId": "run", "actionTrackingId": "id"}
 COURSE = {
     "startTime": "time", "endTime": "time", "status": RUN_STATUSES, "code": RUN_CODES,
@@ -207,7 +210,7 @@ ROUTES = [
     Route("dataverse", "/api/data/v9.2/workflows({id})", ROW),
     *(Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/" + path, answer) for path, answer in (
         ("runs", rows(RUN)), ("runs/{run}", RUN), ("runs/{run}/actions", rows(ACTION)),
-        ("runs/{run}/actions/{step}", ACTION), ("runs/{run}/actions/{step}/repetitions", rows(REPETITION)),
+        ("runs/{run}/actions/{step}", ACTION), ("runs/{run}/actions/{step}/repetitions/{round}", REPETITION), ("runs/{run}/actions/{step}/repetitions", rows(REPETITION)),
         ("runs/{run}/actions/{step}/scopeRepetitions", rows(REPETITION)), ("triggers", rows(TRIGGER)),
         ("triggers/{step}/histories", rows(FIRING)))),
     # Answers with nothing.
@@ -251,7 +254,7 @@ FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq
 # --- Headers.
 
 REQUEST_HEADERS = {
-    "accept": {"application/json"}, "content-type": {"application/json"}, "if-match": "etag", "odata-version": {"4.0"}, "odata-maxversion": {"4.0"},
+    "accept": {"application/json", "*/*"}, "content-type": {"application/json"}, "if-match": "etag", "odata-version": {"4.0"}, "odata-maxversion": {"4.0"},
     "prefer": {"odata.maxpagesize=500"},
 }
 RESPONSE_HEADERS = {
@@ -320,7 +323,7 @@ WENT = {
     "status": STATUSES, "raw_status": RUN_STATUSES, "code": RUN_CODES, "error": {"code": RUN_ERRORS, "message": "message"},
     "started_at": "time", "ended_at": "time", "duration_ms": "duration",
 }
-PIECE = {"bytes": "amount", "hidden": "flag"}
+PIECE = {"bytes": "size", "hidden": "flag"}
 ONE_RUN = {**WENT, "id": "run", "trigger": "step", "tracking_id": "run"}
 OUTPUT = {
     ("run", "list"): [ONE_RUN],
@@ -328,6 +331,10 @@ OUTPUT = {
     ("run", "actions"): [{
         **WENT, "name": "step", "type": ACTION["properties"]["actionType"], "position": "number", "repetition": "round",
         "rounds": [{"loop": "step", "index": "number"}], "inputs": PIECE, "outputs": PIECE}],
+    ("run", "content"): {
+        "file": "out", "bytes": "size", "stated_bytes": "size", "size_agrees": "flag", "content_type": "media type",
+        "side": {"input", "output"}, "action": "step", "repetition": "round", "run": "run",
+        "flow": {"name": "name", "reference": "reference"}},
     ("trigger", "list"): [{"name": "step", "state": ON_OFF, "created_at": "time", "changed_at": "time"}],
     ("trigger", "history"): [{**WENT, "id": "run", "fired": "flag", "run": "run", "tracking_id": "run"}],
     ("flow", "disable"): WRITE,

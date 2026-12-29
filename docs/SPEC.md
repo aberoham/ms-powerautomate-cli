@@ -363,7 +363,7 @@ the phase in section 11.
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
-| `run content <env> <flow> <run> <action> [--repetition N] --input\|--output --out FILE` | read | F, C | 2 |
+| `run content <env> <flow> <run> <action> [--repetition NAME] --input\|--output --out FILE [--force]` | read | F, C | 2 |
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
 | `solution list <env>`, `solution flows <env> <solution>` | read | D | 3 |
 | `connref list <env>`, `envvar list <env> [--show-values]` | read | D | 3 |
@@ -587,12 +587,14 @@ definition to the service, and nothing read shows what the service does with it.
   necessary, it is read from the environment record and checked like a Dataverse host (Q9).
 - **Content links carry no token.** An action's `inputsLink` and `outputsLink` are signed
   addresses. Sending `Authorization` with one fails with
-  `DirectApiRequestHasMoreThanOneAuthorization` (Community). Which hosts serve them is not known:
-  one reported form is `{env}.environment.api.powerplatformusercontent.com` (rcb#12), and others
-  may exist. **The allow-list is written from what the live session finds (Q11), not before**, and
-  a link on any other host is refused and named. The fetch is `https`, port 443, no redirect, with
-  a size limit and a timeout. The links are **secrets**: registered with the redactor, never
-  printed or traced.
+  `DirectApiRequestHasMoreThanOneAuthorization` (Community). **The allow-list holds the one form of
+  host that was seen** (Q11, Observed 2026-12-29): the environment's id without its dashes, with a
+  dot before its last two characters and `default` in front for the default environment, below
+  `.environment.api.powerplatformusercontent.com`. Other
+  forms may exist (rcb#12), and a link on any other host is refused and named. The fetch is
+  `https`, port 443, no redirect, at most 256 MiB, with ten times the usual timeout. It goes through
+  the one transport, without a token, and a refusal renews none. The links are **secrets**:
+  registered with the redactor, never printed or traced. A trace has `/{signed}` for them.
 - **Retries.** Three attempts on connection errors, 429, 502, 503 and 504, honouring `Retry-After`
   in both forms up to 60 s, otherwise exponential back-off with jitter. The wait can be
   interrupted. Never without a limit (m365 `request.ts:202`; tf#1246: 401 retried for ever;
@@ -609,7 +611,8 @@ definition to the service, and nothing read shows what the service does with it.
   error. Dataverse requests send `OData-Version: 4.0` and `OData-MaxVersion: 4.0`, and do not ask
   for every annotation.
 - **Limits.** 8 MiB per JSON body. 64 MiB where the answer holds a definition (section 4.9;
-  pp#302: a definition cut at a fixed size). An action's content may be larger and is streamed to a file. Every request has a timeout.
+  pp#302: a definition cut at a fixed size). 256 MiB for an action's content, which is read whole before any of it is written, so that a
+  broken download leaves no file. Every request has a timeout.
 - **TLS and proxies.** One HTTP client. System trust store plus `--ca-bundle`. No flag disables
   verification.
 - **Check status, then content type, then parse** (R-13). A sign-in or proxy page with HTTP 200 is
@@ -1320,7 +1323,13 @@ someone else.
 - **Environment variable values are masked** unless `--show-values` is given. A variable of the
   secret type holds a Key Vault reference, shown as a reference (Docs).
 - **A run's inputs and outputs are other people's data**: mail, files, records. `run content`
-  writes to the file the user named and prints nothing of it to the terminal.
+  writes to the file the user named and prints nothing of it to the terminal. Only HTTP 200
+  counts as the whole of it. When the size is not the one that the record states, the file is kept
+  and the command exits 4 with `stopped-early`. A long content, which the service keeps in a file
+  of its own, is stated three bytes larger than it is sent (Observed 2026-12-29), and that passes.
+  What the host of the contents says in a refusal is not shown, since it could be content. The host
+  must be the one that belongs to the environment. What the maker
+  hid has no address, and the command says so.
 - **The secret warning is a best effort** and says so. It looks for JWTs; `sig=`, `code=` and
   `client_secret` in addresses and bodies; `AccountKey=` and `SharedAccessSignature`; Basic
   credentials; and literal values of headers named `Authorization`, `x-api-key`, `api-key`,

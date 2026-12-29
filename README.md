@@ -44,6 +44,7 @@ paflow flow definition <environment> <flow> --out flow.json
 paflow flow diff <environment> <flow> flow.json    # what has changed since
 paflow run list <environment> <flow> --status failed --since 7d
 paflow run actions <environment> <flow> <run>      # what each step did, in the order they started
+paflow run content <environment> <flow> <run> <action> --output --out result.json   # save what came out of one step
 paflow trigger history <environment> <flow> <trigger>    # did it look at all, and why did it not start a run
 ```
 

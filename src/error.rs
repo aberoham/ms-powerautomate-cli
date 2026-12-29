@@ -414,7 +414,12 @@ impl ErrorKind {
     /// The most specific evidence wins: a claims challenge, a known code, the
     /// status. A known code with a status it never comes with is `Unknown`.
     pub fn classify(service: Service, status: u16, code: &str, claims_challenge: bool) -> Self {
-        if claims_challenge && matches!(status, 401 | 403) {
+        let refused = matches!(status, 401 | 403);
+        // No sign-in is behind a signed address.
+        if service == Service::RunContent && refused {
+            return Self::Unknown;
+        }
+        if claims_challenge && refused {
             return Self::ClaimsChallenge;
         }
         let number = dataverse_code(code).filter(|_| service == Service::Dataverse);

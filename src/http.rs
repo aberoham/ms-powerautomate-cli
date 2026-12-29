@@ -27,14 +27,16 @@ use reqwest::header::{
 use serde_json::{json, Value};
 use url::Url;
 
-use crate::cloud::Cloud;
+use crate::cloud::{Cloud, ContentLink};
 use crate::env::Clock;
 use crate::error::{is_plain_code, ApiError, ErrorKind, PaflowError, Result};
 use crate::origin::Origin;
 use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
 use crate::redact::{message_for_people, Redactor};
-use crate::routes::{Method, Paging, Request, Route, Service, SizeParameter, WriteRequest};
+use crate::routes::{
+    Method, Paging, Request, Route, Service, SizeParameter, WriteRequest, RUN_CONTENT,
+};
 use crate::safety::{Answer, ApprovedWrite, WritePlan};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
 
@@ -332,8 +334,33 @@ impl Transport {
                 route.name
             )));
         }
-        let reply = self.fetch(request, request.url(), None).await?;
+        let resource = Some(request.resource());
+        let reply = self.fetch(route, resource, request.url(), None).await?;
         Ok((self.object(request, &reply)?, reply.body))
+    }
+
+    /// What a signed address leads to, as it came, and the type that the
+    /// service gives it. No token goes there (R-10).
+    pub async fn content(&self, link: &ContentLink) -> Result<(Vec<u8>, Option<String>)> {
+        let reply = self
+            .fetch(&RUN_CONTENT, None, link.url(), None)
+            .await
+            .map_err(|error| match error.api().map(|refusal| refusal.status) {
+                Some(401 | 403) => error.context(
+                    "the address that the service gave for this content was refused; each is good \
+                     for some hours",
+                ),
+                _ => error,
+            })?;
+        // A part of it (206), or nothing (204), is a success too.
+        if reply.status != 200 {
+            return Err(PaflowError::message(format!(
+                "the service answered HTTP {}, which is not the whole content",
+                reply.status
+            )));
+        }
+        let kind = header(&reply.headers, CONTENT_TYPE.as_str());
+        Ok((reply.body, kind))
     }
 
     /// Every page of a list, or its first `limit` rows. A failure before the
@@ -414,7 +441,8 @@ impl Transport {
     }
 
     async fn page(&self, request: &Request, url: &Url, size: Option<u32>) -> Result<Page> {
-        let reply = self.fetch(request, url, size).await?;
+        let (route, resource) = (request.route(), Some(request.resource()));
+        let reply = self.fetch(route, resource, url, size).await?;
         if reply.status == 204 && request.route().no_content_is_empty {
             return Ok(Page {
                 rows: Vec::new(),
@@ -434,10 +462,15 @@ impl Transport {
         }
     }
 
-    /// The retry loop. What it returns is a 2xx.
-    async fn fetch(&self, request: &Request, url: &Url, size: Option<u32>) -> Result<Reply> {
-        let route = request.route();
-        let resource = request.resource();
+    /// The retry loop. What it returns is a 2xx. Without a `resource`, `url` is
+    /// a signed address, and no token is asked for.
+    async fn fetch(
+        &self,
+        route: &'static Route,
+        resource: Option<&Resource>,
+        url: &Url,
+        size: Option<u32>,
+    ) -> Result<Reply> {
         self.admit(route, resource, url)?;
         let host = host_of(url);
         let mut renewed = false;
@@ -445,7 +478,10 @@ impl Transport {
         let mut waited = Duration::ZERO;
         loop {
             // The token first: the wait must be the last thing before sending.
-            let token = self.token(resource).await?;
+            let token = match resource {
+                Some(resource) => Some(self.token(resource).await?),
+                None => None,
+            };
             waited += self.wait_for_host(&host).await?;
             let outcome = self.recorded(route, url, token, size, None, attempt).await;
             let reply = match outcome {
@@ -470,7 +506,9 @@ impl Transport {
             let error = self.refusal(route, &host, &reply, waited);
             // Once, whatever the attempt: only a new token can tell whether
             // the old one was the trouble.
-            if error.kind == ErrorKind::Unauthorized && !renewed {
+            if let Some(resource) =
+                resource.filter(|_| error.kind == ErrorKind::Unauthorized && !renewed)
+            {
                 renewed = true;
                 if self.tokens.invalidate(resource).await {
                     continue;
@@ -519,7 +557,7 @@ impl Transport {
 
     async fn deliver(&self, request: &WriteRequest) -> Result<Answer> {
         let (route, url) = (&request.route.at, request.url());
-        self.admit(route, request.resource(), url)?;
+        self.admit(route, Some(request.resource()), url)?;
         let host = host_of(url);
         // Nobody waits here: the plan was read a moment ago.
         let token = self.token(request.resource()).await?;
@@ -534,7 +572,7 @@ impl Transport {
             }
         }
         let sent = self
-            .recorded(route, url, token, None, Some(request), 1)
+            .recorded(route, url, Some(token), None, Some(request), 1)
             .await;
         let answer = match sent {
             Err(Failure::Final(error)) => return Err(error),
@@ -571,11 +609,18 @@ impl Transport {
     }
 
     /// Only the exact origin of the route's service, and only the callers that
-    /// it takes.
-    fn admit(&self, route: &'static Route, resource: &Resource, url: &Url) -> Result<()> {
-        let base = Url::parse(&resource.base(self.settings.cloud)).ok();
-        let origin = base.as_ref().and_then(Origin::of);
-        if origin.is_none() || Origin::of(url) != origin {
+    /// it takes. For a content, any host that serves them.
+    fn admit(&self, route: &'static Route, resource: Option<&Resource>, url: &Url) -> Result<()> {
+        let cloud = self.settings.cloud;
+        let fits = match resource {
+            None => route.service == Service::RunContent && cloud.serves_content(url),
+            Some(resource) => {
+                let base = Url::parse(&resource.base(cloud)).ok();
+                let origin = base.as_ref().and_then(Origin::of);
+                origin.is_some() && Origin::of(url) == origin
+            }
+        };
+        if !fits {
             return Err(PaflowError::ForeignOrigin(host_of(url)));
         }
         self.check_caller(route)
@@ -586,14 +631,14 @@ impl Transport {
         &self,
         route: &'static Route,
         url: &Url,
-        token: AccessToken,
+        token: Option<AccessToken>,
         size: Option<u32>,
         change: Option<&WriteRequest>,
         attempt: u32,
     ) -> std::result::Result<Reply, Failure> {
         let at = self.clock.now();
         let started = self.clock.elapsed();
-        let outcome = self.attempt(route, url, &token, size, change).await;
+        let outcome = self.attempt(route, url, token.as_ref(), size, change).await;
         drop(token);
         let took = self.clock.elapsed().saturating_sub(started);
         self.exchanges.push(Exchange {
@@ -668,7 +713,7 @@ impl Transport {
         &self,
         route: &Route,
         url: &Url,
-        token: &AccessToken,
+        token: Option<&AccessToken>,
         size: Option<u32>,
         change: Option<&WriteRequest>,
     ) -> std::result::Result<Reply, Failure> {
@@ -685,10 +730,17 @@ impl Transport {
             Some(Method::Delete) => client.delete(wire),
         };
         let mut request = request
-            .timeout(self.settings.timeout)
-            .header(ACCEPT, "application/json")
-            .header("x-ms-client-request-id", id)
-            .bearer_auth(token.secret.expose());
+            .timeout(match route.service {
+                // It can be a whole file.
+                Service::RunContent => self.settings.timeout * 10,
+                _ => self.settings.timeout,
+            })
+            .header("x-ms-client-request-id", id);
+        if let Some(token) = token {
+            request = request
+                .header(ACCEPT, "application/json")
+                .bearer_auth(token.secret.expose());
+        }
         if route.service == Service::Dataverse {
             request = request
                 .header("OData-Version", "4.0")
@@ -734,6 +786,12 @@ impl Transport {
                     // A change was carried out, or not, whatever its answer is.
                     if success && change.is_some() {
                         return Err(Failure::Transient("the answer was too long to read"));
+                    }
+                    if success && route.service == Service::RunContent {
+                        return Err(Failure::Final(PaflowError::TooLarge {
+                            what: "this content".to_owned(),
+                            limit: route.largest_answer as u64,
+                        }));
                     }
                     if success {
                         return Err(Failure::Final(PaflowError::message(format!(
@@ -807,7 +865,12 @@ impl Transport {
         reply: &Reply,
         waited: Duration,
     ) -> ApiError {
-        let body: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
+        // What the host of the contents says can be a content, which is only
+        // ever saved.
+        let body: Value = match route.service {
+            Service::RunContent => Value::Null,
+            _ => serde_json::from_slice(&reply.body).unwrap_or_default(),
+        };
         let error = body.get("error").unwrap_or(&body);
         let text = |names: &[&str]| {
             names

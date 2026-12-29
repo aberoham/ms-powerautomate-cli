@@ -1,6 +1,7 @@
 //! `paflow run …`.
 
 use std::io::Write;
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
@@ -8,12 +9,14 @@ use serde_json::{json, Value};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::{need_on_service, open_on_service};
-use crate::commands::{finish, finish_table, Options, Session, Table, Target};
+use crate::commands::{finish, finish_as, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::ids::{ActionName, RunId};
-use crate::output::OutputFormat;
-use crate::run::{moment, Action, Rows, Run, Runs, Status, Wanted};
+use crate::files::{Existing, NewFile};
+use crate::ids::{ActionName, RepetitionName, RunId};
+use crate::output::{Completeness, OutputFormat, Reason};
+use crate::routes::MAX_CONTENT_BYTES;
+use crate::run::{moment, Action, Rows, Run, Runs, Side, Status, Wanted};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum RunCommand {
@@ -23,6 +26,8 @@ pub enum RunCommand {
     Get(OneRun),
     #[command(about = "List what each action of a run did, in the order they started")]
     Actions(ActionsArgs),
+    #[command(about = "Save what went into one action of a run, or what came out of it")]
+    Content(ContentArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -73,6 +78,53 @@ pub struct ActionsArgs {
     repetitions: Option<String>,
 }
 
+#[derive(Debug, Clone, Args)]
+#[command(group = clap::ArgGroup::new("side").required(true).args(["input", "output"]))]
+pub struct ContentArgs {
+    #[arg(
+        num_args = 3..=4,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW", "RUN", "ACTION"],
+        help = "The environment, which can be left out, the flow as in 'flow get', the run's id, \
+                and the action's name from 'run actions'"
+    )]
+    target: Vec<String>,
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "For an action in a loop: which time, as 'run actions --repetitions' names it"
+    )]
+    repetition: Option<String>,
+    #[arg(long, help = "What went into the action")]
+    input: bool,
+    #[arg(long, help = "What came out of it")]
+    output: bool,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Where to save it. It can hold other people's data, so nothing of it is printed"
+    )]
+    out: PathBuf,
+    #[arg(long, help = "Replace the file if it exists")]
+    force: bool,
+}
+
+type OneAction<'a> = (&'a [String], RunId, ActionName, Option<RepetitionName>);
+
+impl ContentArgs {
+    fn read(&self) -> Result<OneAction<'_>> {
+        let (rest, action) = split(&self.target, "a run and an action")?;
+        let (flow, run) = split(rest, "a run and an action")?;
+        let repetition = self.repetition.as_deref().map(RepetitionName::parse);
+        Ok((
+            flow,
+            RunId::parse(run)?,
+            ActionName::parse(action)?,
+            repetition.transpose()?,
+        ))
+    }
+}
+
 /// The last word, and the ones before it that name the flow.
 pub fn split<'a>(words: &'a [String], what: &str) -> Result<(&'a [String], &'a str)> {
     let (last, flow) = words
@@ -107,6 +159,7 @@ impl RunCommand {
                 args.action()?;
                 args.run.read()?.0
             }
+            Self::Content(args) => args.read()?.0,
         };
         need_on_service(flow, target)
     }
@@ -117,6 +170,7 @@ pub async fn run(env: &mut Env, options: &Options, command: RunCommand) -> Resul
         RunCommand::List(args) => list(env, options, args).await,
         RunCommand::Get(args) => get(env, options, args).await,
         RunCommand::Actions(args) => actions(env, options, args).await,
+        RunCommand::Content(args) => content(env, options, args).await,
     }
 }
 
@@ -208,6 +262,65 @@ async fn get(env: &mut Env, options: &Options, args: OneRun) -> Result<Outcome> 
     let mut document = found.document();
     document["flow"] = json!({ "name": flow.name, "reference": flow.reference() });
     finish(env, options, &document, &lines)
+}
+
+async fn content(env: &mut Env, options: &Options, args: ContentArgs) -> Result<Outcome> {
+    let (words, id, action, repetition) = args.read()?;
+    let existing = match args.force {
+        true => Existing::Replace,
+        false => Existing::Keep,
+    };
+    let side = match args.input {
+        true => Side::Input,
+        false => Side::Output,
+    };
+    // A file that cannot be written costs no request.
+    let mut file = NewFile::create(&args.out, existing, MAX_CONTENT_BYTES as u64)?;
+    let session = Session::open(env, options)?;
+    let (place, flow) = open_on_service(env, options, &session, words).await?;
+    let runs = Runs::of(&session, &place, &flow)?;
+    let found = runs
+        .content(&id, &action, repetition.as_ref(), side)
+        .await?;
+    file.append(&found.bytes)?;
+    // A warning that cannot be printed leaves no file.
+    let agrees = found.has_stated_size();
+    let mut outcome = Completeness::local();
+    if !agrees {
+        outcome = outcome.short_of(Reason::StoppedEarly);
+        writeln!(
+            env.stderr,
+            "warning: the service states another size for this content than what it sent, so \
+             nothing shows that the file is whole"
+        )?;
+    }
+    let shown = file.place()?.display().to_string();
+    let bytes = found.bytes.len();
+    let document = json!({
+        "file": shown,
+        "bytes": bytes,
+        "stated_bytes": found.stated,
+        "size_agrees": agrees,
+        "content_type": found.kind,
+        "side": side.as_str(),
+        "action": found.action.name,
+        "repetition": found.action.repetition,
+        "run": id.as_str(),
+        "flow": { "name": flow.name, "reference": flow.reference() },
+    });
+    let lines: Vec<(String, String)> = [
+        ("flow", flow.name.clone()),
+        ("action", Some(found.action.name.clone())),
+        ("repetition", found.action.repetition.clone()),
+        ("content", Some(side.as_str().to_owned())),
+        ("type", found.kind.clone()),
+        ("saved to", Some(shown)),
+        ("bytes", Some(bytes.to_string())),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+    .collect();
+    finish_as(env, options, &document, &lines, &outcome)
 }
 
 async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<Outcome> {

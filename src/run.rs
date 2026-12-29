@@ -11,18 +11,19 @@ use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::cloud::ContentLink;
 use crate::commands::Session;
 use crate::error::{ErrorKind, PaflowError, Result};
 use crate::flow::{Flow, Place, Surface};
 use crate::http::Listing;
-use crate::ids::{ActionName, FlowName, RunId, TriggerName, WorkflowId};
+use crate::ids::{ActionName, FlowName, RepetitionName, RunId, TriggerName, WorkflowId};
 use crate::output::{Completeness, Reason};
 use crate::redact::{urls_in_text, Redactor};
 use crate::routes::{
-    Request, Route, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS, TRIGGERS,
-    TRIGGER_HISTORY,
+    Request, Route, REPETITION, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS,
+    TRIGGERS, TRIGGER_HISTORY,
 };
-use crate::token::Resource;
+use crate::token::{Resource, SecretString};
 
 /// How long the flow service keeps a run, from its start (Docs).
 const KEPT: jiff::SignedDuration = jiff::SignedDuration::from_hours(30 * 24);
@@ -219,14 +220,59 @@ pub struct Content {
     pub bytes: Option<u64>,
     /// The maker hid it, so the service gives no address.
     pub hidden: bool,
+    /// It is long, and the service keeps it in a file of its own. Its version is
+    /// then the quoted ETag of that file, and else a hash (Observed 2026-12-29).
+    in_a_file: bool,
+    address: Option<SecretString>,
+}
+
+/// Which of the two contents of an action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Input,
+    Output,
+}
+
+impl Side {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Output => "output",
+        }
+    }
+}
+
+/// One content, read.
+pub struct Fetched {
+    pub action: Action,
+    pub bytes: Vec<u8>,
+    /// The size that the record states.
+    pub stated: Option<u64>,
+    in_a_file: bool,
+    pub kind: Option<String>,
+}
+
+impl Fetched {
+    /// Of a content that the service keeps in a file of its own it states three
+    /// bytes more than it sends (Observed 2026-12-29): a byte order mark.
+    pub fn has_stated_size(&self) -> bool {
+        let sent = self.bytes.len() as u64;
+        self.stated
+            .is_none_or(|stated| stated == sent || self.in_a_file && stated == sent + 3)
+    }
 }
 
 impl Content {
     fn read(link: Option<&Value>) -> Option<Self> {
         let link = link.filter(|link| link.is_object())?;
+        let address = link["uri"].as_str().filter(|address| !address.is_empty());
         Some(Self {
             bytes: link["contentSize"].as_u64(),
-            hidden: link["uri"].as_str().is_none_or(str::is_empty),
+            hidden: address.is_none(),
+            in_a_file: link["contentVersion"]
+                .as_str()
+                .is_some_and(|version| version.starts_with("\"0x")),
+            address: address.map(SecretString::new),
         })
     }
 
@@ -640,6 +686,81 @@ impl<'a> Runs<'a> {
         if !found.name.eq_ignore_ascii_case(name.as_str()) {
             return Err(PaflowError::message(
                 "the flow service answered with another action than the one asked for",
+            ));
+        }
+        Ok(found)
+    }
+
+    /// What went into an action, or came out of it. The address is asked for
+    /// here, because one is good for some hours only.
+    pub async fn content(
+        &self,
+        run: &RunId,
+        name: &ActionName,
+        repetition: Option<&RepetitionName>,
+        side: Side,
+    ) -> Result<Fetched> {
+        let action = match repetition {
+            None => self.action(run, name).await?,
+            Some(one) => self.repetition(run, name, one).await?,
+        };
+        let what = side.as_str();
+        let content = match side {
+            Side::Input => &action.inputs,
+            Side::Output => &action.outputs,
+        };
+        let Some(content) = content else {
+            return Err(PaflowError::message(match repetition {
+                None => format!(
+                    "the service has no {what} of this action here. For an action in a loop, name \
+                     one time with --repetition, from 'paflow run actions --repetitions'"
+                ),
+                Some(_) => format!("the service has no {what} of this repetition"),
+            }));
+        };
+        let Some(address) = &content.address else {
+            return Err(PaflowError::message(format!(
+                "the service does not give this {what}: the flow's maker hid it"
+            )));
+        };
+        let transport = &self.session.transport;
+        let link = ContentLink::parse(
+            transport.cloud(),
+            &self.environment,
+            address.expose(),
+            transport.redactor(),
+        )?;
+        let (stated, in_a_file) = (content.bytes, content.in_a_file);
+        let (bytes, kind) = transport.content(&link).await?;
+        Ok(Fetched {
+            action,
+            bytes,
+            stated,
+            in_a_file,
+            kind,
+        })
+    }
+
+    async fn repetition(
+        &self,
+        run: &RunId,
+        name: &ActionName,
+        one: &RepetitionName,
+    ) -> Result<Action> {
+        let more = [run.as_str(), name.as_str(), one.as_str()];
+        let record = self.one(&REPETITION, &more).await.map_err(|error| {
+            match error.api().map(|refusal| refusal.kind) {
+                Some(ErrorKind::NotFoundOrHidden) => error.context(
+                    "this run has no such repetition of an action with that name; 'paflow run \
+                     actions --repetitions' lists them",
+                ),
+                _ => error,
+            }
+        })?;
+        let found = Action::read(&record, 0, run, Some(name.as_str()))?;
+        if found.repetition.as_deref() != Some(one.as_str()) {
+            return Err(PaflowError::message(
+                "the flow service answered with another repetition than the one asked for",
             ));
         }
         Ok(found)

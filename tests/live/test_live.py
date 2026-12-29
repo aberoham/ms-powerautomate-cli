@@ -210,17 +210,24 @@ class Cleaning(Folder):
         self.assertNotIn("CanaryType", shown[0])
         self.assertIn("CanaryType", shown[1])
 
-    def runs(self, *actions):
+    def runs(self, *actions, content=None):
         """A step whose actions the service gave in this order."""
+        bare = SETTINGS.env_id.replace("-", "")
+        content = content or f"{bare[:-2]}.{bare[-2:]}.environment.api.powerplatform" + "usercontent.com"
         flow = f"/providers/Microsoft.ProcessSimple/environments/{SETTINGS.env_id}/flows/{SETTINGS.run_flow_id}"
         rows = [{"name": name, "runName": SETTINGS.run_id, "id": f"{flow}/runs/{SETTINGS.run_id}/actions/{name}",
                  "properties": {"startTime": start, "endTime": end, "status": "Succeeded",
-                                "inputsLink": {"uri": f"https://{NAME}.example/a?sig=left-out", "contentSize": 48151}}}
+                                "inputsLink": {"uri": f"https://{content}/a?sig=left-out", "contentSize": 48151}}}
                 for name, start, end in actions]
         shown = [{"name": row["name"], "started_at": row["properties"]["startTime"], "ended_at": row["properties"]["endTime"],
                   "duration_ms": 62342, "inputs": {"bytes": 48151, "hidden": False}} for row in rows]
         target = f"{flow}/runs/{SETTINGS.run_id}/actions?api-version=2016-11-01"
         return [step(["run", "actions", "{env}", "workflow:{run_flow}", "{run}"], [exchange(target, {"value": rows}, host=FLOW)], shown)]
+
+    def test_a_content_on_another_host_stops_it(self):
+        one = ("Loop", "2026-11-03T14:15:17Z", "2026-11-03T14:16:19Z")
+        _, problems = self.cleaned(self.runs(one, content=f"{NAME}.example"))
+        self.assertIn("not one of a content", str(problems[0]))
 
     def test_a_run_keeps_its_order_and_loses_its_times(self):
         # The later one comes first, and is told with fewer digits.
@@ -240,6 +247,17 @@ class Cleaning(Folder):
         told = "\n".join(map(str, problems))
         self.assertIn("not in run-flow.json", told)
         self.assertNotIn("Canary", told)
+
+    def test_a_number_is_a_round_and_no_name_of_a_step(self):
+        cleaner = clean.Cleaner(SETTINGS)
+        self.assertEqual("000001-000002", cleaner.value("round", "000001-000002", "x"))
+        cleaner.value("step", "123456", "x")
+        self.assertIn("not in run-flow.json", str(cleaner.problems[0]))
+
+    def test_only_the_size_of_a_known_content_is_kept(self):
+        cleaner = clean.Cleaner(SETTINGS)
+        self.assertEqual([9, 1, 1, 1], [cleaner.value("size", size, "x") for size in (9, 1, 47, 228898)])
+        self.assertEqual([], cleaner.problems)
 
     def test_nested_json_and_names_as_keys(self):
         """A flow's definition is JSON in a string, and its actions are keyed by names that people chose."""
