@@ -324,8 +324,8 @@ came from. **No id is ever tried as another kind of id** (R-18).
 run commands (`run list` by default, `run get`, `run actions`, `run content`, `trigger`) take
 `service:`, a portal address, a bare id or a name, and refuse `workflow:`.
 
-A bare id is looked up on every surface **the target has** and this sign-in can reach, **and every
-one of them must answer**. An `org:` target has Dataverse alone: there a bare id is a
+With `--source`, a bare id is an id of that surface. Without it, it is looked up on every surface **the
+target has** and this sign-in can reach, **and every one of them must answer**. An `org:` target has Dataverse alone: there a bare id is a
 `workflowid`, and the default source of every command is `dataverse`.
 
 | Result | Outcome |

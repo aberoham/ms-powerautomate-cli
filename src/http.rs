@@ -303,6 +303,11 @@ impl Transport {
         }
     }
 
+    /// Where secrets that arrive in an answer are registered.
+    pub fn redactor(&self) -> &Redactor {
+        &self.redactor
+    }
+
     pub fn cloud(&self) -> &'static Cloud {
         self.settings.cloud
     }

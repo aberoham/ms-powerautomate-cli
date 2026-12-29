@@ -82,7 +82,7 @@ impl Need {
                 uses.push(told);
             }
         }
-        (worst, format!("uses {}", uses.join(" and ")))
+        (worst, format!("would use {}", uses.join(" and ")))
     }
 }
 
