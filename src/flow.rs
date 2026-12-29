@@ -64,6 +64,17 @@ impl Surface {
         )
     }
 
+    /// An error, unless this sign-in has it.
+    pub fn is_had(self, credential: &Credential) -> Result<()> {
+        match self.reachable(credential) {
+            true => Ok(()),
+            false => Err(PaflowError::SignInNeeded {
+                name: self.name(),
+                state: credential.state(self.name()),
+            }),
+        }
+    }
+
     /// The first that the sign-in has. `org:` has Dataverse alone.
     pub fn choose(credential: &Credential, place: &Place) -> Result<Self> {
         if place.environment.is_none() {
@@ -727,6 +738,38 @@ pub async fn find(
         }
         _ => on_dataverse(transport, place, row.as_str()).await,
     }
+}
+
+/// The one flow as the Power Platform API shows it, for a sign-in that may have
+/// nothing else. It knows a flow by its row in Dataverse alone.
+pub async fn on_platform(session: &Session, place: &Place, reference: &FlowRef) -> Result<Flow> {
+    let id = match reference {
+        FlowRef::Name(name) => return by_name(session, place, Surface::Ppapi, name).await,
+        FlowRef::Workflow(id) => id.as_str(),
+        FlowRef::Bare(id) => id.as_str(),
+        _ => {
+            return Err(PaflowError::message(
+                "the Power Platform API knows a flow by its name or as workflow:<id> alone",
+            ))
+        }
+    };
+    let transport = &session.transport;
+    let environment = place.environment(Surface::Ppapi)?;
+    // It would answer 404, as for a flow that is not there (R-25).
+    if environment.database == Database::None {
+        return Err(PaflowError::NoDataverse);
+    }
+    let resource = Resource::PowerPlatformApi;
+    let query = [("workflowId", id)];
+    let ids = [environment.id.as_str()];
+    let request = Request::new(transport.cloud(), &PLATFORM_FLOWS, resource, &ids, &query)?;
+    let mut listing = transport.list(&request, None, None).await?;
+    let mut rows = distinct(listing.read(|record| Flow::read(Surface::Ppapi, record))?);
+    if listing.stopped.is_some() {
+        return Err(cut_short());
+    }
+    rows.retain(|row| row.workflow.as_ref().map(WorkflowId::as_str) == Some(id));
+    only(rows)?.ok_or(PaflowError::FlowNotFound)
 }
 
 async fn find_there(

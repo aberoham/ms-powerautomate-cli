@@ -36,7 +36,7 @@ pub async fn list(
             (Vec::new(), source)
         }
     };
-    let read = match signed_in(session, Surface::Service) {
+    let read = match Surface::Service.is_had(&session.credential) {
         Ok(()) => flow::from_service(transport, place).await,
         Err(error) => Err(error),
     };
@@ -49,7 +49,7 @@ pub async fn list(
         );
         (Vec::new(), source)
     } else {
-        let read = match signed_in(session, Surface::Dataverse) {
+        let read = match Surface::Dataverse.is_had(&session.credential) {
             Ok(()) => match place.organisation(transport).await {
                 Ok(organisation) => {
                     host = Some(organisation.host.clone());
@@ -129,16 +129,6 @@ fn source(status: SourceStatus, reason: &str) -> Source {
         pages: None,
         items: None,
         covers: None,
-    }
-}
-
-fn signed_in(session: &Session, surface: Surface) -> Result<()> {
-    match surface.reachable(&session.credential) {
-        true => Ok(()),
-        false => Err(PaflowError::SignInNeeded {
-            name: surface.name(),
-            state: session.credential.state(surface.name()),
-        }),
     }
 }
 

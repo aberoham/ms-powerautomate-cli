@@ -26,6 +26,7 @@ pub mod probe;
 pub mod redact;
 pub mod routes;
 pub mod run;
+pub mod run_copy;
 pub mod safety;
 pub mod secrets;
 pub mod subject;

@@ -70,6 +70,13 @@ pub struct Completeness {
     /// Records whose links contradict each other.
     pub unresolved: u64,
     pub reasons: Vec<Reason>,
+    /// How long the source keeps what is asked for, where tenants choose that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retention: Option<String>,
+    /// What the source notes of records that it lacks. Absent when that was not
+    /// asked, or not answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gaps: Option<Vec<String>>,
     pub sources: BTreeMap<String, Source>,
 }
 
@@ -82,6 +89,8 @@ impl Completeness {
             lossy: false,
             unresolved: 0,
             reasons: Vec::new(),
+            retention: None,
+            gaps: None,
             sources: BTreeMap::new(),
         }
     }
@@ -122,6 +131,17 @@ impl Completeness {
     pub fn short_of(mut self, reason: Reason) -> Self {
         self.complete = false;
         self.reasons.push(reason);
+        self
+    }
+
+    /// Of a source that does not hold everything that happened. The caller can
+    /// accept that. The result still does not pass for a whole one.
+    pub fn lossy(mut self, accepted: bool) -> Self {
+        self.lossy = true;
+        self.complete = false;
+        if !accepted {
+            self.reasons.push(Reason::InherentlyLossy);
+        }
         self
     }
 

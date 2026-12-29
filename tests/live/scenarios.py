@@ -79,6 +79,16 @@ def run_actions(paflow):
 
 
 @scenario(writes=False)
+def run_copy(paflow):
+    """The runs have to be in Dataverse already, some 25 minutes after they ended."""
+    flow = ("{env}", "workflow:{run_flow}")
+    for source in ("dataverse", "ppapi"):
+        paflow("run", "list", *flow, "--source", source, expect=4)
+        paflow("run", "list", *flow, "--source", source, "--status", "succeeded", "--accept-lossy")
+        paflow("run", "list", "{env}", "workflow:{unknown}", "--source", source, expect=1)
+
+
+@scenario(writes=False)
 def run_content(paflow):
     flow = ("{env}", "workflow:{run_flow}", "{run}")
     paflow("run", "content", *flow, "Zebra_first", "--output", "--out", "{out}")

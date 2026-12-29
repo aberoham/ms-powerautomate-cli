@@ -80,7 +80,9 @@ COLUMNS = ("workflowid,workflowidunique,resourceid,name,category,type,statecode,
            "createdon,modifiedon,_ownerid_value")
 # What a change is planned from.
 EVERYTHING = COLUMNS + ",clientdata"
-CONTEXTS = {f"workflows({EVERYTHING})/$entity", "Microsoft.Dynamics.CRM.WhoAmIResponse", f"workflows({COLUMNS})", f"workflows({COLUMNS})/$entity"}
+CONTEXTS = {f"workflows({EVERYTHING})/$entity", "Microsoft.Dynamics.CRM.WhoAmIResponse", f"workflows({COLUMNS})", f"workflows({COLUMNS})/$entity",
+            "organizations(flowruntimetoliveinseconds)", "flowevents(eventcode,createdon)",
+            "flowruns(name,status,starttime,endtime,triggertype,errorcode,errormessage,clienttrackingid,_workflow_value)"}
 WHO_AM_I = {"@odata.context": "context", "BusinessUnitId": "id", "UserId": "id", "OrganizationId": "id"}
 
 # --- Flows. All Observed 2026-12-29, with the flow made for tests.
@@ -184,6 +186,20 @@ FIRING = {
     "properties": {**COURSE, "fired": "flag", "run": {
         "name": "run", "id": "resource", "type": {f"{FLOWS}/runs"}, "isMigrationSource": "flag"}},
 }
+# The copy of a run in Dataverse, and as the Power Platform API gives it.
+RUN_COLUMNS = "name,status,starttime,endtime,triggertype,errorcode,errormessage,clienttrackingid,_workflow_value"
+TRIGGER_TYPES = {"Instant", "Scheduled", "Automated"}
+COPIED_RUN = {
+    "@odata.etag": "etag", "name": "run", "status": RUN_STATUSES, "starttime": "time", "endtime": "time", "triggertype": TRIGGER_TYPES,
+    "errorcode": RUN_ERRORS, "errormessage": Nested({"code": RUN_ERRORS, "message": "message", "messageTemplate": "message"}),
+    "clienttrackingid": "run", "_workflow_value": "id", "flowrunid": "id", "partitionid": "run", "versionnumber": "amount",
+}
+PLATFORM_RUN = {
+    "flowRunId": "id", "name": "run", "createdOn": "time", "modifiedOn": "time", "startTime": "time", "endTime": "time", "status": RUN_STATUSES,
+    "durationMs": "amount", "ttlInSeconds": "number", "workflowId": "id", "triggerType": TRIGGER_TYPES, "runningUser": "id", "ownerId": "id",
+}
+# How long the copy is kept: 28 days unless somebody chose otherwise.
+ORGANISATION = {"@odata.etag": "etag", "organizationid": "id", "flowruntimetoliveinseconds": "number"}
 # These are as long as an encoded secret, and are none.
 KINDS = {f"{FLOWS}/{below}" for below in (
     "runs", "runs/actions", "runs/actions/repetitions", "runs/actions/scopeRepetitions", "triggers", "triggers/histories")}
@@ -207,6 +223,10 @@ ROUTES = [
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}", FLOW),
     Route("power-platform-api", "/powerautomate/environments/{id}/cloudFlows", rows(PLATFORM_FLOW)),
     Route("dataverse", "/api/data/v9.2/workflows", rows(ROW)),
+    Route("dataverse", "/api/data/v9.2/flowruns", rows(COPIED_RUN)),
+    Route("dataverse", "/api/data/v9.2/flowevents", rows({"eventcode": CODES, "createdon": "time"})),
+    Route("dataverse", "/api/data/v9.2/organizations", rows(ORGANISATION)),
+    Route("power-platform-api", "/powerautomate/environments/{id}/flowRuns", rows(PLATFORM_RUN)),
     Route("dataverse", "/api/data/v9.2/workflows({id})", ROW),
     *(Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/" + path, answer) for path, answer in (
         ("runs", rows(RUN)), ("runs/{run}", RUN), ("runs/{run}/actions", rows(ACTION)),
@@ -245,10 +265,11 @@ HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.po
 QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
-    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING}, "$orderby": {"name,workflowid"},
+    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon"},
+    "$orderby": {"name,workflowid", "starttime desc"}, "workflowId": "id",
     "$filter": "filter",
 }
-FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1",
+FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
            "status eq 'Failed'", "status eq 'Running'", "status eq 'Waiting'"}
 
 # --- Headers.
@@ -279,7 +300,8 @@ LEFT_OUT_PREFIXES = ("access-control-", "x-ms-")
 
 SOURCE = {"status": "told", "reason": "told", "pages": "number", "items": "number", "covers": "told"}
 OUTCOME = {
-    "complete": "flag", "limited": "flag", "lossy": "flag", "unresolved": "number", "reasons": ["told"],
+    "complete": "flag", "limited": "flag", "lossy": "flag", "unresolved": "number", "reasons": [{"inherently-lossy", "beyond-retention", "ingestion-gap", "stopped-early"}],
+    "retention": {"28-days", "assumed-default"}, "gaps": ["told"],
     "sources": {"flow-service": SOURCE, "power-platform-api": SOURCE, "dataverse": SOURCE},
 }
 FAILURE = {"error": {
@@ -324,7 +346,7 @@ WENT = {
     "started_at": "time", "ended_at": "time", "duration_ms": "duration",
 }
 PIECE = {"bytes": "size", "hidden": "flag"}
-ONE_RUN = {**WENT, "id": "run", "trigger": "step", "tracking_id": "run"}
+ONE_RUN = {**WENT, "id": "run", "trigger": "step", "tracking_id": "run", "trigger_type": TRIGGER_TYPES}
 OUTPUT = {
     ("run", "list"): [ONE_RUN],
     ("run", "get"): {**ONE_RUN, "flow": {"name": "name", "reference": "reference"}},

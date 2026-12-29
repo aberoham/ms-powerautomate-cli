@@ -18,14 +18,18 @@ fn at(rest: &str) -> String {
     format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows/{FLOW}{rest}")
 }
 
-async fn world() -> World {
-    let world = World::new().await;
+async fn knows_environment(world: &World) {
     let record = json!({
         "id": ENVIRONMENT, "displayName": "Contoso Dev", "type": "Developer",
         "url": format!("https://{HOST}"), "dataverseId": ORGANISATION,
     });
     let environment = format!("/environmentmanagement/environments/{ENVIRONMENT}");
     answer(&world.platform, &environment, &[], 200, record).await;
+}
+
+async fn world() -> World {
+    let world = World::new().await;
+    knows_environment(&world).await;
     let flow = json!({"name": FLOW, "properties": {
         "displayName": "Contoso Flow", "state": "Started", "workflowEntityId": FLOW,
         "owningUser": {"id": PERSON},
@@ -645,7 +649,8 @@ async fn a_content_that_does_not_come_whole_leaves_no_file() {
         let elsewhere = address("files.contoso.example", "canary");
         Mock::given(path("/powerautomate/contents/ActionOutputs"))
             .respond_with({
-                let said = json!({"error": {"code": "canary", "message": "canary"}});
+                // Nothing knows this word as a secret.
+                let said = json!({"error": {"code": "private", "message": "private"}});
                 let answer = ResponseTemplate::new(status).set_body_json(said);
                 answer.insert_header("location", &*elsewhere)
             })
@@ -654,6 +659,7 @@ async fn a_content_that_does_not_come_whole_leaves_no_file() {
         let (shown, out) = save(&world, OUTPUT).await;
         let told = document(&shown, 1).to_string();
         assert!(told.contains(why) && !told.contains("canary"), "{told}");
+        assert!(!told.contains("private"), "{told}");
         assert!(!out.exists());
         // No new token could help, so it is asked once.
         assert_eq!(sent(&world.content).await.len(), 1);
@@ -742,4 +748,301 @@ async fn neither_a_trace_nor_what_is_printed_has_the_address_of_a_content() {
         !traced.contains("canary") && !traced.contains("ActionOutputs"),
         "{traced}"
     );
+}
+
+const ROWS: &str = "/api/data/v9.2/flowruns";
+
+/// `world`, with the row of the flow, two copied runs and what the organisation
+/// chose.
+async fn copied(kept: Value, gaps: Value) -> World {
+    let world = world().await;
+    let row = json!({
+        "workflowid": FLOW, "name": "Contoso Flow", "category": 5, "type": 1, "statecode": 1,
+    });
+    let at = format!("/api/data/v9.2/workflows({FLOW})");
+    answer(&world.dataverse, &at, &[], 200, row).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let copy = |id: &str, started: &str, status: &str| {
+        json!({
+            "name": id, "_workflow_value": FLOW, "status": status, "starttime": started,
+            "endtime": "2026-01-01T00:00:09Z", "triggertype": "Instant", "errorcode": "ActionFailed",
+            "errormessage": "{\r\n  \"code\": \"x\",\r\n  \"message\": \"An action failed.\"\r\n}",
+            "clienttrackingid": id,
+        })
+    };
+    let rows = json!({"value": [
+        copy(RUN, "2026-01-01T00:00:05Z", "Failed"), copy(RUN, "2026-01-01T00:00:05Z", "Failed"),
+        copy(OLDER, "2026-01-01T00:00:00Z", "Cancelled"),
+    ]});
+    answer(&world.dataverse, ROWS, &[], 200, rows).await;
+    let chosen = json!({"value": [{"flowruntimetoliveinseconds": kept}]});
+    let at = "/api/data/v9.2/organizations";
+    answer(&world.dataverse, at, &[], 200, chosen).await;
+    let at = "/api/data/v9.2/flowevents";
+    answer(&world.dataverse, at, &[], 200, json!({ "value": gaps })).await;
+    world
+}
+
+const ROW: &str = concat!("workflow", ":00000000-0000-4000-8000-00000000004a");
+const COPY: &[&str] = &["run", "list", ENVIRONMENT, ROW, "--source", "dataverse"];
+
+#[tokio::test]
+async fn r26_a_list_from_the_copy_never_passes_for_the_whole() {
+    let world = copied(json!(2_419_200), json!([])).await;
+    let listed = run(&world, COPY, 4).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+    assert_eq!(column(&listed, "status"), ["failed", "cancelled"]);
+    assert_eq!(
+        listed["results"][0]["error"]["message"],
+        "An action failed."
+    );
+    assert_eq!(listed["results"][0]["trigger_type"], "Instant");
+    let outcome = &listed["outcome"];
+    assert_eq!(outcome["reasons"], json!(["inherently-lossy"]));
+    assert_eq!(
+        (&outcome["retention"], &outcome["gaps"]),
+        (&json!("28-days"), &json!([]))
+    );
+
+    // Accepting that removes that reason, and says no less.
+    let listed = run(&world, &[COPY, &["--accept-lossy"]].concat(), 0).await;
+    let outcome = &listed["outcome"];
+    assert_eq!(outcome["reasons"], json!([]));
+    assert_eq!(
+        (&outcome["lossy"], &outcome["complete"]),
+        (&json!(true), &json!(false))
+    );
+    let args = [COPY, &["--accept-lossy", "--since", "2020-01-01"]].concat();
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(listed["outcome"]["reasons"], json!(["beyond-retention"]));
+
+    let args = [COPY, &["--limit", "1", "--status", "cancelled"]].concat();
+    assert_eq!(column(&run(&world, &args, 4).await, "id"), [OLDER]);
+    // What is there twice takes nobody's place.
+    let listed = run(&world, &[COPY, &["--limit", "2"]].concat(), 4).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+    assert!(sent(&world.flow).await.is_empty());
+    // And it is not what a limit left out.
+    let twice = copied(json!(2_419_200), json!([])).await;
+    let mut only = json!({"name": RUN, "_workflow_value": FLOW, "status": "Success"});
+    only["starttime"] = json!("2026-01-01T00:00:05Z");
+    let body = json!({"value": [only, only]});
+    Mock::given(path(ROWS))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .with_priority(1)
+        .mount(&twice.dataverse)
+        .await;
+    let listed = run(&twice, &[COPY, &["--limit", "1"]].concat(), 4).await;
+    assert_eq!(column(&listed, "status"), ["succeeded"]);
+    assert_eq!(listed["outcome"]["limited"], false);
+    // It is for a copy alone.
+    let args = ["run", "list", ENVIRONMENT, SERVICE, "--accept-lossy"];
+    run(&world, &args, 1).await;
+}
+
+#[tokio::test]
+async fn r26_a_gap_that_the_copy_notes_is_told_whatever_is_accepted() {
+    let noted = json!([{"eventcode": "IngestionRateDataLoss"}, {"eventcode": "not a code"},
+        {"eventcode": "TtlSettingEqual0", "createdon": "2020-01-01T00:00:00Z"}]);
+    let world = copied(json!(604_800), noted).await;
+    let accepted = [COPY, &["--accept-lossy"]].concat();
+    let outcome = run(&world, &accepted, 4).await["outcome"].clone();
+    assert_eq!(outcome["reasons"], json!(["ingestion-gap"]));
+    assert_eq!(outcome["gaps"], json!(["IngestionRateDataLoss", "unknown"]));
+    assert_eq!(outcome["retention"], "7-days");
+
+    let world = copied(json!(0), json!([])).await;
+    let outcome = run(&world, &accepted, 4).await["outcome"].clone();
+    assert_eq!(outcome["reasons"], json!(["ingestion-gap"]));
+    assert_eq!(outcome["retention"], "off");
+
+    // Whoever may not read the setting is told what is only documented.
+    let world = copied(Value::Null, json!([])).await;
+    let outcome = run(&world, &accepted, 0).await["outcome"].clone();
+    assert_eq!(outcome["retention"], "assumed-default");
+}
+
+#[tokio::test]
+async fn r32_the_copy_is_asked_by_its_lookup_and_nothing_is_expanded() {
+    let world = copied(json!(2_419_200), json!([])).await;
+    let args = [COPY, &["--since", "2026-01-01", "--until", "2026-01-02"]].concat();
+    run(&world, &args, 4).await;
+    let asked = sent(&world.dataverse).await;
+    let asked = asked
+        .iter()
+        .find(|request| request.url.path() == ROWS)
+        .unwrap();
+    let query: Vec<(String, String)> = asked.url.query_pairs().into_owned().collect();
+    let of = |name: &str| {
+        query
+            .iter()
+            .find(|(given, _)| given == name)
+            .map(|(_, value)| &**value)
+    };
+    assert_eq!(
+        of("$filter").unwrap(),
+        format!(
+            "_workflow_value eq {FLOW} and starttime ge 2026-01-01T00:00:00Z and starttime lt \
+             2026-01-02T00:00:00Z"
+        )
+    );
+    assert_eq!(of("$expand"), None);
+}
+
+#[tokio::test]
+async fn the_power_platform_api_needs_no_other_service_and_gets_the_id_in_small_letters() {
+    const CAPITALS: &str = "00000000-0000-4000-8000-0000000000AB";
+    let small = CAPITALS.to_ascii_lowercase();
+    let world = World::with(&["power-platform-api"]).await;
+    knows_environment(&world).await;
+    let below = format!("/powerautomate/environments/{ENVIRONMENT}");
+    let flow = json!({"value": [{"workflowId": small, "name": "Contoso Flow"}]});
+    answer(
+        &world.platform,
+        &format!("{below}/cloudFlows"),
+        &[],
+        200,
+        flow,
+    )
+    .await;
+    let copy = |id: &str, started: &str, status: &str| {
+        json!({"name": id, "workflowId": small, "status": status, "startTime": started,
+               "endTime": "2026-01-01T00:00:09Z", "triggerType": "Scheduled"})
+    };
+    // Its filters do nothing, so what it sends is looked through here.
+    let runs = json!({"value": [
+        copy(OLDER, "2026-01-01T00:00:00Z", "Succeeded"), copy(RUN, "2026-01-01T00:00:05Z", "Succeeded"),
+        copy("08580000000000000000000000003CU03", "2026-01-01T00:00:06Z", "Failed"),
+    ]});
+    let query = [("workflowId", &*small)];
+    answer(
+        &world.platform,
+        &format!("{below}/flowRuns"),
+        &query,
+        200,
+        runs,
+    )
+    .await;
+    let reference = format!("workflow:{CAPITALS}");
+    let list = ["run", "list", ENVIRONMENT, &reference, "--source", "ppapi"];
+    let listed = run(&world, &[&list[..], &["--status", "succeeded"]].concat(), 4).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+    assert_eq!(listed["outcome"]["retention"], "assumed-default");
+    assert_eq!(listed["outcome"]["gaps"], Value::Null);
+    let since = [
+        &list[..],
+        &["--since", "2026-01-01T00:00:06Z", "--accept-lossy"],
+    ]
+    .concat();
+    assert_eq!(run(&world, &since, 0).await["count"], 1);
+    assert!(sent(&world.flow).await.is_empty() && sent(&world.dataverse).await.is_empty());
+    // Neither copy knows the flow service's own name of a flow.
+    for source in ["ppapi", "dataverse"] {
+        let args = ["run", "list", ENVIRONMENT, SERVICE, "--source", source];
+        run(&world, &args, 1).await;
+    }
+}
+
+#[tokio::test]
+async fn a_run_of_another_flow_is_not_taken_from_a_copy() {
+    let world = world().await;
+    let below = format!("/powerautomate/environments/{ENVIRONMENT}");
+    let flow = json!({"value": [{"workflowId": FLOW, "name": "Contoso Flow"}]});
+    answer(
+        &world.platform,
+        &format!("{below}/cloudFlows"),
+        &[],
+        200,
+        flow,
+    )
+    .await;
+    let runs = json!({"value": [{"name": RUN, "workflowId": PERSON, "status": "Failed"}]});
+    answer(
+        &world.platform,
+        &format!("{below}/flowRuns"),
+        &[],
+        200,
+        runs,
+    )
+    .await;
+    let args = [
+        "run",
+        "list",
+        ENVIRONMENT,
+        "Contoso Flow",
+        "--source",
+        "ppapi",
+    ];
+    let told = run(&world, &args, 1).await.to_string();
+    assert!(told.contains("another flow"), "{told}");
+}
+
+#[tokio::test]
+async fn a_copy_that_the_sign_in_lacks_is_refused_before_anything_is_sent() {
+    for (has, source) in [
+        ("flow-service", "ppapi"),
+        ("power-platform-api", "dataverse"),
+    ] {
+        let world = World::with(&[has]).await;
+        let args = ["run", "list", ENVIRONMENT, ROW, "--source", source];
+        let told = run(&world, &args, 1).await;
+        assert_eq!(told["error"]["code"], "SignInNeeded", "{told}");
+        assert!(sent(&world.flow).await.is_empty() && sent(&world.platform).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn half_a_list_of_gaps_does_not_say_that_there_is_none() {
+    let world = copied(json!(129_600), json!([])).await;
+    let next = format!("https://{HOST}/api/data/v9.2/flowevents?page=2");
+    let old = json!({"eventcode": "TtlSettingEqual0", "createdon": "2020-01-01T00:00:00Z"});
+    let first = json!({ "value": [old], "@odata.nextLink": next });
+    let events = || Mock::given(path("/api/data/v9.2/flowevents"));
+    events()
+        .respond_with(ResponseTemplate::new(200).set_body_json(first))
+        .with_priority(2)
+        .mount(&world.dataverse)
+        .await;
+    events()
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let outcome = run(&world, &[COPY, &["--accept-lossy"]].concat(), 4).await["outcome"].clone();
+    assert_eq!(outcome["reasons"], json!(["stopped-early"]));
+    assert_eq!(outcome["gaps"], Value::Null);
+    assert_eq!(outcome["retention"], "129600-seconds");
+}
+
+#[tokio::test]
+async fn r25_an_environment_without_a_database_has_no_copy_and_says_so() {
+    let world = World::with(&["power-platform-api"]).await;
+    let record = json!({"id": ENVIRONMENT, "displayName": "Contoso", "type": "Default"});
+    let environment = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    answer(&world.platform, &environment, &[], 200, record).await;
+    let args = ["run", "list", ENVIRONMENT, ROW, "--source", "ppapi"];
+    let told = run(&world, &args, 1).await;
+    assert_eq!(told["error"]["code"], "NoDataverse", "{told}");
+    assert_eq!(sent(&world.platform).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_copied_error_shows_no_signature_in_any_form() {
+    let world = copied(json!(2_419_200), json!([])).await;
+    let encoded = "https%3A%2F%2Fcontoso.example%2Frun%3Fsig%3Dcanary-one%26x%3D1";
+    let row = json!({
+        "name": RUN, "_workflow_value": FLOW, "status": "Failed", "starttime": "2026-01-01T00:00:05Z",
+        "errorcode": encoded,
+        "errormessage": "GET https://contoso.example/a?sig=canary-two failed for canary-two, not design=blue",
+    });
+    Mock::given(path(ROWS))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "value": [row] })))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    // `World::run` looks for `canary` in all that is printed.
+    let error = run(&world, COPY, 4).await["results"][0]["error"].to_string();
+    assert!(error.contains("design=blue"), "{error}");
 }

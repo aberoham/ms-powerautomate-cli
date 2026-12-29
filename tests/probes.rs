@@ -76,6 +76,18 @@ async fn planted_world() -> World {
     }});
     let actions = format!("{runs}/planted-run/actions");
     answer(&world.flow, &actions, &[], 200, json!({"value": [action]})).await;
+    let copied = json!({
+        "@odata.etag": "planted", "_workflow_value": ONE, "workflowid": ONE, "name": "planted-run",
+        "status": "Failed", "triggertype": "Instant", "errormessage": "planted", "duration": 48151,
+        "planted_column": 1, "_planted_lookup_value": ONE,
+    });
+    let at = "/api/data/v9.2/flowruns";
+    answer(&world.dataverse, at, &[], 200, json!({ "value": [copied] })).await;
+    let copied = json!({
+        "workflowId": ONE, "name": "planted-run", "status": "Failed", "runningUser": PERSON,
+    });
+    let at = format!("/powerautomate/environments/{ENVIRONMENT}/flowRuns");
+    answer(&world.platform, &at, &[], 200, json!({ "value": [copied] })).await;
     let at = format!("/powerautomate/environments/{ENVIRONMENT}/cloudFlows");
     let flow = json!({"workflowId": ONE, "name": "planted flow", "definition": "planted"});
     answer(&world.platform, &at, &[], 200, json!({"value": [flow]})).await;
@@ -105,6 +117,11 @@ async fn every_probe_answers_and_none_shows_what_was_planted() {
         ("environment-record", "properties.displayName: string"),
         ("run-shape", "properties.status: string (Failed)"),
         ("action-shape", "properties.actionType: string (Compose)"),
+        (
+            "flowrun-shape",
+            "by the lookup against by workflowid: equal",
+        ),
+        ("ppapi-runs", "status: string (Failed)"),
         (
             "content-link-hosts",
             "outputsLink: https://<hexadecimal>.<hexadecimal>.environment.api.\
