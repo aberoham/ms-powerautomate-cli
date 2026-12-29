@@ -32,8 +32,8 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 | `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
 | `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
 
-The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`,
-not against a real tenant, so read its plan before you add `--apply`.
+The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`
+and run once on a tenant made for tests, so read its plan before you add `--apply`.
 
 **If a service is missing from your tenant,** the script says which. For the Power Platform API, Microsoft's
 page gives `az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43` (Docs). That changes the tenant. You can

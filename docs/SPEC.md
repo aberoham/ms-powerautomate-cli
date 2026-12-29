@@ -740,8 +740,8 @@ The tool ships **no client id**. Each tenant registers its own single-tenant pub
 the siblings.
 
 **Registration and consent change a tenant**: they create an application, a service principal and
-permission grants. They are therefore not part of any read-only session, and an agent never
-performs them. `contrib/create-paflow-app.sh` prints what would be created and does nothing more
+permission grants. They are therefore not part of any read-only session, and an agent performs
+them only on the tenant made for tests (D4). `contrib/create-paflow-app.sh` prints what would be created and does nothing more
 unless a person runs it with `--apply`. A one-page request states the permissions and why, for a
 user to send to an administrator. Both are written in phase 0, because a registration is worth
 asking for before the code is ready. When a person signs in for the first time, Entra may record
@@ -749,7 +749,7 @@ their consent; that is their act, on the consent page.
 
 | Resource | Application id | Delegated permissions | Label |
 |---|---|---|---|
-| Power Automate ("Microsoft Flow Service") | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | Community for the names: no Microsoft page lists them (Q1). Expect to need an administrator's consent |
+| Power Automate ("Microsoft Flow Service") | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | Observed 2026-12-29: the tenant's service principal offers both names. No Microsoft page lists them (Q1). Expect to need an administrator's consent |
 | Power Platform API | `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read`, `PowerAutomate.Flows.Read`, `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | Docs |
 | Dataverse ("Dynamics CRM") | `00000007-0000-0000-c000-000000000000` | `user_impersonation` | Docs for the permission; Community for the id |
 | Microsoft Graph | `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access`: section 5.2 asks for them at sign-in, and Graph hosts them. No Graph request is ever sent | Docs |
@@ -1062,9 +1062,10 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 
 ### 7.1 Before a write is tried
 
-1. **The tenant is the maintainer's own** (D4). A write is tried only on a flow the maintainer made
-   for the test, or one they name in that session. `AGENTS.md` says so. An agent never picks a
-   target for a write.
+1. **The tenant is one made for tests** (D4), and the flow is one this project made there, with a
+   name that starts with `paflow-`. On any other tenant a write is tried only on a flow the
+   maintainer made for the test, or one they name in that session, and an agent never picks a
+   target. `AGENTS.md` says so.
 2. **No write is probed from a read-only session.** Draft 0.1 asked whether a read-only scope
    refuses `start`, `stop` and `resubmit`. To find out is to attempt one, and if the guess is wrong
    it succeeds.
@@ -1493,9 +1494,10 @@ pre-releases until the first live session is done.
 ## 11. Implementation plan
 
 Each pull request carries its tests and documentation and ends with the standard checks. A step
-marked **live** is a session on a machine with access to the maintainer's tenant (D4). It is not a
-pull request, and it uses a registration that already exists. It is read-only unless it is the
-live step of a write, and then it touches only what section 7.1 allows.
+marked **live** is a session on the tenant made for tests (D4). It uses a registration that already
+exists. The tool itself is read-only there unless it is the live step of a write, and then it
+touches only what section 7.1 allows. The flows it reads are made beforehand by a separate script,
+never by `paflow`.
 
 **A question is asked before what depends on its answer is built.** Each question of section 12.2
 has a named probe (`doctor --probe`, section 3.5) or a plain command that can ask it. That probe
@@ -1608,8 +1610,8 @@ The later writes of section 7.3, one at a time.
 
 ### 11.1 Live session A
 
-Read-only. It needs the build of 1.5 and a registration that the maintainer or an administrator
-has already made and consented to. The session creates nothing and asks for no new consent. If a
+Read-only for the tool. It needs the build of 1.5, a registration that has already been made and
+consented to, and flows made for the test. `paflow` creates nothing in it and asks for no new consent. If a
 resource was refused when the registration was made, that refusal and its code are a finding.
 
 1. Clone, `cargo test`, `cargo build --release`.
@@ -1648,7 +1650,7 @@ A question the account or the tenant cannot answer **stays an Assumption**, and 
 | D1 | Name of the binary | **Decided: `paflow`**, as a working name. Check Homebrew and crates.io before a release fixes it |
 | D2 | Use the unsupported flow service at all? | Yes, labelled, with supported routes kept beside it. Without it the tool cannot see flows outside solutions or what a run did |
 | D3 | When do writes come? | **Decided: early.** The maintainer will use the tool on their own tenant and expects to find things to turn off and delete. So `flow disable` and `flow delete` follow release 0.1 directly (phase W). Both reviewers advised a read-only version 1; section 7 is what answers their objections |
-| D4 | Which tenant are the live sessions run on? | **Decided: the maintainer's own.** Which of the three resources it will consent to is still to be seen |
+| D4 | Which tenant are the live sessions run on? | **Decided: one made for tests,** with nothing in it that matters. It replaces the maintainer's own. All three resources were consented to there for one user (Observed 2026-12-29) |
 | D5 | Report the defects of section 9.3 upstream? | As `spo` decided: no, the focus is this project |
 | D6 | A default environment (`env default`)? | Yes, for reads only. A write always names its environment |
 | D7 | Device code or browser by default? | **Decided: device code**, with `--browser` beside it as an equal, tested as fully |
