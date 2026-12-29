@@ -94,3 +94,20 @@ Observed 2026-12-29 by an administrator, on flows made for this. The recording i
 - **It also takes `stop` for a flow that has a row.** `paflow` does not use that, because the row can be changed under a
   precondition.
 - A description that somebody changed while the plan waited for its answer was noticed, and nothing was sent.
+
+## Deleting a flow
+
+Observed 2026-12-29 by an administrator, on flows made for this, some on and some off. The recording is
+`tests/recordings/flow_delete.json`.
+
+- **Dataverse answers 204 with no body,** and honours `If-Match`: with an old version it answers 412 and deletes nothing.
+- **The flow service answers 200 with no body,** for a flow in an environment without a database.
+- **Both delete a flow that is on.** That it must be off first is `paflow`'s rule.
+- **What a deleted flow answers.** In Dataverse 404 with `0x80040217`. On the flow service, 404 with `FlowSoftDeleted` in
+  an environment without a database, and `FlowNotFound` or `XrmApiRequestFailed` in one with a database. The first read
+  after the deletion showed it already. Only `FlowSoftDeleted` says that the flow was deleted, and not by whom.
+- **A second deletion** is 404 with `0x80048d02` in Dataverse, and **204** on the flow service. So on the flow service 204
+  does not mean that this request deleted anything, and `paflow` does not count it as accepted.
+- A deleted flow is gone from the list of the flow service at once.
+
+Not tried: restoring one, deleting one while a run is going, and deleting one that somebody else owns.

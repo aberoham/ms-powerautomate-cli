@@ -2,9 +2,9 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phases 0 and 1 are built, and the first write:** the skeleton, the script for an app
+how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an app
 registration, the transport, signing in, environments, `doctor`, the `flow`
-commands that read, and `flow disable`.
+commands that read, `flow disable` and `flow delete`.
 
 ## Rules that hold now
 

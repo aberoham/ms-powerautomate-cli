@@ -36,6 +36,9 @@ BARE_GUID = re.compile(r"(?<![0-9a-zA-Z])[0-9a-fA-F]{32}(?![0-9a-zA-Z])")
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)?")
 MADE_UP = "00000000-0000-4000-8000-0000000000"
 UNKNOWN = f"{MADE_UP}ff"
+SAVED = "(saved copy)"
+SAVED_COPY = re.compile(r"/[^\n]*/backups/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}\.json")
+SAVED_NOTE = "note: what is stored of it was saved to "
 NOBODY = "00000000-0000-0000-0000-000000000000"
 # The ends of made-up ids. Each has a letter, so that it has a small and a capital form.
 ENDS = [f"{number:02x}" for number in range(0x40, 0xff) if not f"{number:02x}".isdigit()]
@@ -324,6 +327,10 @@ class Cleaner:
             return self.stop(at, "an ETag in a form that is not known")
         return f'W/"{self.number("etag", text)}"'
 
+    def kind_saved(self, text, at):
+        """Where a copy was saved: a path of this computer."""
+        return SAVED if SAVED_COPY.fullmatch(text) else self.stop(at, "not the path of a saved copy")
+
     def kind_hash(self, text, at):
         """It is made from the tenant's values. `tests/recordings.rs` does the same to what is printed."""
         return "(hash)" if re.fullmatch(r"[0-9a-f]{64}", text) else self.stop(at, "not a hash")
@@ -603,13 +610,22 @@ def clean(folder, settings):
         made.append({
             "args": step["args"], "exchanges": exchanges, "exit": step["exit"],
             "stdout": cleaner.output(step["args"], step["stdout"], f"{at}, output"),
-            "stderr": cleaner.value("told", step["stderr"], f"{at}, standard error"),
+            "stderr": cleaner.value("told", saved_note(step["stderr"]), f"{at}, standard error"),
         })
     cleaner.short_values()
     document = {"synthetic": False, "recorded": str(datetime.date.fromisoformat(told["recorded"])), "steps": made}
     problems = cleaner.problems or [Unrecognised(*place.split(": ", 1))
                                     for place in left(document, settings, cleaner.replaced)]
     return document, problems
+
+
+def saved_note(text):
+    """The note of `flow delete` without its path."""
+    lines = text.split("\n")
+    for number, line in enumerate(lines):
+        if line.startswith(SAVED_NOTE) and SAVED_COPY.fullmatch(line.removeprefix(SAVED_NOTE)):
+            lines[number] = SAVED_NOTE + SAVED
+    return "\n".join(lines)
 
 
 def captures(name, wanted):

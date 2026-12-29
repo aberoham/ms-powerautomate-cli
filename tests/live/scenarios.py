@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}` and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -62,3 +62,15 @@ def flow_disable(paflow):
         paflow("flow", "disable", *flow, expect=3)
         paflow("flow", "disable", *flow, "--yes")
         paflow("flow", "disable", *flow, "--yes")
+
+
+@scenario(writes=True)
+def flow_delete(paflow):
+    """Both flows must be off, and made to be deleted. Both are gone afterwards."""
+    for flow, more in ((("{env}", "workflow:{flow}"), ()),
+                       (("{default_env}", "service:{bare_flow}"), ("--accept-unconditional",))):
+        paflow("flow", "delete", *flow, "--dry-run")
+        paflow("flow", "delete", *flow, expect=3)
+        paflow("flow", "delete", *flow, "--yes", expect=3)
+        paflow("flow", "delete", *flow, "--yes", "--expect-digest", "{digest}", *more)
+        paflow("flow", "get", *flow, expect=1)

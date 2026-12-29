@@ -1204,7 +1204,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 | Write | Flow in a solution | Flow outside a solution | Approval | Known before it ships |
 |---|---|---|---|---|
 | `flow disable <env> <flow>` | Dataverse `PATCH` of the state, with `If-Match` | flow service `stop` | `y` or `--yes` | Observed 2026-12-29: Q13, `statecode` alone is enough and `paflow` sends both, and `stop` answers the same for a flow already off |
-| `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the first eight characters of the flow's id, which the plan shows beside its name, owner and route; `--yes` only with `--expect-digest` | The answers for a flow that is on, off and missing. How a deleted flow reads back on each surface |
+| `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the first eight characters of the flow's id, which the plan shows beside its name, owner and route; `--yes` only with `--expect-digest` | Observed 2026-12-29: both surfaces delete a flow that is on or off, and a deleted flow is 404 on both at once (`docs/api-notes.md`) |
 
 **Which route.** A write never guesses the surface and never falls back to the other one.
 
@@ -1231,8 +1231,8 @@ therefore gated on Q12 wherever a database exists, and its write scope on a sign
   route exists there; the digest holds the organisation's id.
 
 **What proves each one.** Observed 2026-12-29: Dataverse accepts a disable with 204, and the flow service
-with 200 and no body. No other status counts as accepted. For a delete it is any 2xx until its live step has
-recorded the exact statuses.
+with 200 and no body. For a delete it is 204 from Dataverse and 200 from the flow service, which answers 204 for a flow that was
+deleted before. No other status counts as accepted.
 
 | Operation | Route | Read back | Applied when | Deadline |
 |---|---|---|---|---|
@@ -1243,7 +1243,8 @@ recorded the exact statuses.
 
 After a delete, a 404 alone proves nothing: it is also what a hidden flow answers. So a delete
 whose answer was lost, followed by a 404, is `unknown`, reported as "no longer visible to you:
-deleted or hidden", exit 4. An accepted delete still readable at the deadline is `not_applied`.
+deleted or hidden", exit 4. `FlowSoftDeleted` from the flow service does say that the flow was deleted, and not by
+whom: without an accepted answer that is `changed_by_other`. An accepted delete still readable at the deadline is `not_applied`.
 The write outcomes of section 7.2 decide the exit code of a write; section 3.3's steps are for
 reads.
 
@@ -1256,9 +1257,8 @@ reads.
 - **A delete needs the flow to be positively off** on the route's own surface. On, suspended or
   unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
   anything depended on it.
-- **A delete cancels runs that are in progress or waiting** (Docs). Where the flow service can be
-  read, the plan says whether any run is running; where it cannot, the plan says that this was
-  not checked.
+- **A delete cancels runs that are in progress or waiting** (Docs). The plan says that this was not checked. Phase 2
+  reads runs; from then on the plan says whether any is running, where the flow service can be read.
 - **A delete says what cannot come back**: the run history; for a flow outside a solution, the
   flow's id and its owner. Microsoft documents a restore within 21 days by an environment
   administrator, which comes back turned off (Docs). Whether that covers a delete through
@@ -1482,13 +1482,19 @@ not be dropped without editing this table.
 | `w12`, `w13` | The access level, `--no-write`, and that no default says where |
 | `w14` | An interrupt after the request says that it was sent |
 | `w15` | What is kept of a change names no flow |
+| `w16` | A delete names the version it was planned for, and a copy is kept |
+| `w17` | What cannot be undone takes more than `--yes` |
+| `w18` | A person types which flow |
+| `w19` | Only a flow that is plainly off and not managed is deleted |
+| `w20` | A flow that is missing afterwards proves no deletion by itself |
+| `w21` | Without a copy nothing is deleted |
 | `w22` | A reference means what it means to `flow get`, and is refused where that refuses it (R-18) |
 | `w23` | Only the caller's own flow is changed (section 5.2) |
 | `w24` | On the flow service, missing evidence is a refusal, an unknown field is part of the fingerprint, and a web page is no answer |
 | `w25` | A changed row is told from other refusals |
 | `w26` | A token without the write permission is not tried |
 | `w27` | A secret in the definition is not printed with the plan or the result |
-| `w28` | A suspension that only the flow service reports is a refusal |
+| `w28` | A suspension that only the flow service reports is a refusal, and so is a state in unknown words |
 | `w29` | A success whose answer is too long to read is reconciled, and not called a failure |
 
 ### 9.3 Defects that look present in those projects today
@@ -1624,7 +1630,7 @@ Q13, the flow-service forms for Q12 wherever a database exists, both from sessio
   If it does, the unconditional form is dropped. **It does not** (Observed 2026-12-29): `stop` with a wrong
   `If-Match` was carried out.
 - **W.3** `flow delete`, each route, live before it is merged in the same way, on flows made to be
-  deleted. `--accept-unconditional` and `--backup-dir`. It needs step 1.7, and so Q14, for the saved copy.
+  deleted (done 2026-12-29). `--accept-unconditional` and `--backup-dir`. It needs step 1.7, and so Q14, for the saved copy.
 
 A sign-in at the level `write` needs a registration with the write permission, consented by a
 person beforehand. That it works was the first thing W.2's live step showed (Q1, Observed 2026-12-29).

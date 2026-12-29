@@ -37,10 +37,12 @@ class Run:
         self.steps, self.good = [], True
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
+        # Of the last plan that `--dry-run` showed.
+        self.digest = ""
 
     def filled(self, arg):
         """A placeholder can stand after a word, as in `service:{flow}`."""
-        for name, value in self.fill.items():
+        for name, value in {**self.fill, "{digest}": self.digest}.items():
             arg = arg.replace(name, value)
         return arg
 
@@ -49,7 +51,7 @@ class Run:
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
         if self.writes and "--yes" in args and args[:4] in self.checked:
-            (self.raw / addon.PERMIT).touch()
+            (self.raw / addon.PERMIT).write_text(args[1])
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)
@@ -70,6 +72,7 @@ class Run:
         if self.writes and "--dry-run" in args:
             self.made_for_tests(shown)
             self.checked.add(tuple(args[:4]))
+            self.digest = shown["results"]["plan"]["digest"]
         return shown
 
     def made_for_tests(self, shown):

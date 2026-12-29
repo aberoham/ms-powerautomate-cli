@@ -1,7 +1,8 @@
 # What `paflow` changes, and how it asks
 
-`paflow flow disable <environment> <flow>` turns one flow off. **No other command changes anything in a
-tenant.** This page says what stands between typing that command and the change.
+`paflow flow disable <environment> <flow>` turns one flow off. `paflow flow delete <environment> <flow>` deletes one
+that is off. **No other command changes anything in a tenant.** This page says what stands between typing such a
+command and the change.
 
 ## The steps
 
@@ -9,8 +10,9 @@ tenant.** This page says what stands between typing that command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** Answer `y`, or give `--yes` beforehand. Without either, nothing is changed and the exit code is 3.
-   It asks only in a terminal, so a `y` from a pipe approves nothing.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
+   Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
+   approves nothing.
 4. **It looks again,** and stops if anything it read has changed since the plan.
 5. **It sends one request, once,** whatever comes back.
 6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
@@ -76,3 +78,23 @@ held by them. [auth.md](auth.md) says what is.
 ## Turning a flow off
 
 It starts no more runs. Runs that have started go on (Docs). Nothing in the flow is changed or removed.
+
+## Deleting a flow
+
+**Its run history goes with it, and `paflow` cannot bring it back.** Microsoft documents that an administrator of the
+environment can restore a flow for 21 days (Docs). Nobody has tried that with a flow that `paflow` deleted.
+
+- **The flow must be off.** Turn it off first, wait, and see whether anything misses it. The services would also delete a
+  flow that is on; refusing it is `paflow`'s own rule.
+- **To approve it, type the first eight characters of the flow's id,** which the prompt shows. `--yes` counts only beside
+  `--expect-digest`. In an environment without a database it also needs `--accept-unconditional`, because the service
+  cannot guard that request (see "Where the flow is changed").
+- **A copy is saved first,** in `backups` in the configuration folder, or in the folder that `--backup-dir` names. If that
+  fails, nothing is deleted. The copy holds the definition and the service's whole answer, **with any secret in them**,
+  and is never overwritten or removed. It is a record: no command turns it back into a flow. It stays when the
+  deletion is not carried out after all.
+- **Runs that are still going are cancelled** (Docs). `paflow` does not check whether there are any, and the plan says so.
+- A managed flow is refused. It goes when its solution is uninstalled.
+
+`applied` means that the service accepted the deletion **and** no longer finds the flow. If the answer was lost and the
+flow is not found, the result is `unknown`, because a flow that is hidden from you looks the same.

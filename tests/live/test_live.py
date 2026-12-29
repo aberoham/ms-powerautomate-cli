@@ -432,7 +432,7 @@ class Recording(Folder):
             home, off = f"Default-{SETTINGS.tenant_id}", {"statecode": 0, "statuscode": 1}
             stop, own = flows + "/stop", row.format(SETTINGS.flow_id)
             one = 'W/"7"'
-            for host, method, path, body, tag, passes in [
+            for host, method, path, body, tag, passes, *command in [
                     (HOST, "PATCH", own, off, one, True),
                     (HOST, "PATCH", own, off, "", False),
                     (HOST, "PATCH", own, off, "*", False),
@@ -443,6 +443,13 @@ class Recording(Folder):
                     (HOST, "PATCH", row.format(STRANGER), off, one, False),
                     ("contoso.crm4.dynamics.com", "PATCH", own, off, one, False),
                     (HOST, "DELETE", own, None, one, False),
+                    (HOST, "DELETE", own, None, one, True, "delete"),
+                    (HOST, "DELETE", own, None, "", False, "delete"),
+                    (HOST, "DELETE", row.format(STRANGER), None, one, False, "delete"),
+                    (HOST, "PATCH", own, off, one, False, "delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id), None, "", True, "delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "DELETE", flows.format(home, STRANGER), None, "", False, "delete"),
                     (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", True),
                     (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, "", False),
                     (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, "", False),
@@ -463,14 +470,14 @@ class Recording(Folder):
                     return not self.killed
                 permit = self.folder / addon.PERMIT
                 # A request that goes elsewhere than it says is not one of them.
-                permit.touch()
+                permit.write_text(*command or ["disable"])
                 self.elsewhere = True
                 self.assertFalse(send(), path)
                 self.elsewhere = False
                 permit.unlink()
                 # Nothing without the permit, and one change with it.
                 self.assertFalse(send(), path)
-                permit.touch()
+                permit.write_text(*command or ["disable"])
                 self.assertEqual(passes, send(), (path, body, tag))
                 self.assertFalse(send(), path)
                 permit.unlink(missing_ok=True)
@@ -481,7 +488,7 @@ class Recording(Folder):
         def program(command, **_):
             seen.append((self.folder / addon.PERMIT).exists())
             (self.folder / f"{len(seen):03}-1.json").write_text("{}")
-            plan = {"results": {"plan": {"target": {"name": self.name}}}}
+            plan = {"results": {"plan": {"target": {"name": self.name}, "digest": "0"}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
 
         change = ("flow", "disable", "{env}", "workflow:{flow}")

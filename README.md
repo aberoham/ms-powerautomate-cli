@@ -3,8 +3,8 @@
 **Power Automate cloud flows from the terminal. See which flows there are, whose they are and what they do.**
 
 > **Early days.** `paflow` has run against one small tenant made for tests, with an
-> administrator's account. One command changes something: `flow disable` turns off a flow of your own,
-> after showing a plan and asking.
+> administrator's account. Two commands change something: `flow disable` turns off a flow of your own,
+> and `flow delete` deletes one that is off. Both [show a plan and ask](docs/safety.md).
 > [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on
 > something nobody has confirmed, [the specification](docs/SPEC.md) labels it an Assumption.
 
