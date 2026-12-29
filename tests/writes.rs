@@ -1301,7 +1301,7 @@ async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
     let plan = admin(&world, "delete", &["--dry-run"], 0).await["results"]["plan"].clone();
     let warnings = plan["warnings"].to_string();
     assert!(
-        warnings.contains("does not give the flow's definition"),
+        warnings.contains("did not give the flow's definition"),
         "{warnings}"
     );
     assert!(warnings.contains("no run of it was seen"), "{warnings}");

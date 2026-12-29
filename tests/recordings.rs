@@ -138,7 +138,10 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
 /// Runs one step. Gives the exit code, standard output and standard error, or what was wrong with
 /// the requests.
 async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String), String> {
-    let changes = step["stdout"]["results"].get("write").is_some();
+    let words = step["args"].as_array().unwrap();
+    let changes = words
+        .iter()
+        .any(|word| word == "disable" || word == "delete");
     let admin = step["args"][0] == "admin";
     let level = match (admin, changes) {
         (true, true) => "admin-write",

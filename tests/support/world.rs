@@ -54,7 +54,13 @@ impl World {
     }
 
     pub async fn at_level(services: &[&str], access: &str) -> Self {
-        Self::at_level_with_scope(services, access, "Flows.Manage.All").await
+        let scope = match access {
+            "read" => "Flows.Read.All",
+            "write" => "Flows.Manage.All",
+            // The one that the administrative routes ask for.
+            _ => "User",
+        };
+        Self::at_level_with_scope(services, access, scope).await
     }
 
     /// `scope` is the permission that the token of the flow service has.

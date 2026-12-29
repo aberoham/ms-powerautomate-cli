@@ -517,6 +517,10 @@ class Recording(Folder):
                     (FLOW, "POST", stop.format(home, STRANGER), None, "", False),
                     (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", False),
                     (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, "", False),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"),
+                     None, "", True, "admin disable"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"),
+                     None, "", False, "delete"),
                     (PLATFORM, "PATCH", LIST, None, "", False)]:
                 def send():
                     request = self.flow(host, method)

@@ -55,7 +55,8 @@ itself.**
   registration that has the permission.
 - Everything, with `--no-write` or `PAFLOW_NO_WRITE=1`. No variable can approve a change.
 - A change without the environment typed beside it. A stored default and `PAFLOW_ENV` count for reads alone.
-- **A flow that somebody else owns,** whatever your role allows. An administrator's own commands come later.
+- **A flow that somebody else owns,** whatever your role allows. `paflow admin flow disable` and `paflow admin flow delete`
+  are for those (see below).
 - An id or a name that `paflow flow get` would refuse, such as an id that means one flow on the flow service and
   another in Dataverse. When it is not clear, give `workflow:<id>` or `service:<id>`.
 - A flow that a service suspended, as far as that service was asked. With `workflow:<id>` only the row in Dataverse
@@ -74,6 +75,15 @@ held by them. [auth.md](auth.md) says what is.
   somebody makes in the moment after the last read is not noticed,** and the plan says so.
 
 `paflow` never tries the other service when one refuses.
+
+## Other people's flows
+
+`paflow admin flow disable` and `paflow admin flow delete` do the same with a flow of anybody, by the same plan and the same
+approval. They need `paflow auth login --access admin-write` and an app registration made with `--with-writes` and `--with-admin`.
+Your role decides what the services let you change.
+
+**In an environment without a database, the copy saved before a deletion has no definition,** because the service does not give one to
+an administrator. The plan says so. Ask the owner for `paflow flow definition` first if you may want to know what the flow did.
 
 ## Turning a flow off
 

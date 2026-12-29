@@ -829,9 +829,9 @@ pub async fn delete(
              whatever secrets the definition holds"
                     .to_owned(),
             ];
-            if !at.has_definition() {
+            if subject.summary_only {
                 warnings.push(
-                "the administrative route does not give the flow's definition, so the saved copy \
+                "the administrative route did not give the flow's definition, so the saved copy \
                  says what kinds of steps it had and not what they did"
                     .to_owned(),
             );

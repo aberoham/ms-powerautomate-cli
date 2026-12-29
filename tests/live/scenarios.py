@@ -140,6 +140,28 @@ def flow_disable(paflow):
 
 
 @scenario(writes=True)
+def admin_disable(paflow):
+    """Needs a sign-in at admin-write. Both flows must be on. A team in Dataverse owns the first, so that it is not the account's own."""
+    paflow("flow", "disable", "{env}", "workflow:{flow}", "--dry-run", expect=1)
+    for flow in (("{env}", "workflow:{flow}"), ("{default_env}", "service:{bare_flow}")):
+        paflow("admin", "flow", "disable", *flow, "--dry-run")
+        paflow("admin", "flow", "disable", *flow, expect=3)
+        paflow("admin", "flow", "disable", *flow, "--yes")
+        paflow("admin", "flow", "disable", *flow, "--yes")
+
+
+@scenario(writes=True)
+def admin_delete(paflow):
+    """Needs a sign-in at admin-write. Both flows must be off, and made to be deleted. Both are gone afterwards."""
+    for flow, more in ((("{env}", "workflow:{flow}"), ()),
+                       (("{default_env}", "service:{bare_flow}"), ("--accept-unconditional",))):
+        paflow("admin", "flow", "delete", *flow, "--dry-run")
+        paflow("admin", "flow", "delete", *flow, "--yes", expect=3)
+        paflow("admin", "flow", "delete", *flow, "--yes", "--expect-digest", "{digest}", *more)
+        paflow("admin", "flow", "get", *flow, expect=1)
+
+
+@scenario(writes=True)
 def flow_delete(paflow):
     """Both flows must be off, and made to be deleted. Both are gone afterwards."""
     for flow, more in ((("{env}", "workflow:{flow}"), ()),

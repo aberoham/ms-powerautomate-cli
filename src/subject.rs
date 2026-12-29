@@ -40,7 +40,7 @@ pub struct At {
 }
 
 impl At {
-    /// The administrative route gives a summary, and no definition.
+    /// The administrative route need not give a definition.
     pub fn has_definition(&self) -> bool {
         !(self.administrator && self.surface == Surface::Service)
     }
@@ -55,6 +55,8 @@ pub struct Subject {
     pub fingerprint: String,
     /// A service that was asked on the way here says that the flow is on.
     pub on_somewhere: bool,
+    /// The answer says what kinds of steps the flow has, and not what they do.
+    pub summary_only: bool,
     /// The service's answer, unchanged.
     raw: Vec<u8>,
 }
@@ -195,6 +197,8 @@ impl Subject {
                 (found, Some(tag))
             }
         };
+        let there = record.pointer("/properties/definition");
+        let at_all = at.has_definition() || there.is_some_and(serde_json::Value::is_object);
         let mut content = match at.has_definition() {
             true => definition::content(at.surface, &raw)?,
             false => record["properties"].clone(),
@@ -227,6 +231,7 @@ impl Subject {
             e_tag: version,
             fingerprint,
             on_somewhere: false,
+            summary_only: !at_all,
             raw,
         })
     }
