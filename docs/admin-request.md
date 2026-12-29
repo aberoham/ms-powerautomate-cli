@@ -14,7 +14,7 @@ I would like to use `paflow`, an open-source command-line tool for reading Power
 (<https://github.com/aberoham/ms-powerautomate-cli>). It has no app registration of its own, so each
 organisation creates one. Could you create it and assign me to it?
 
-The tool is new. With the permissions below it only reads. It has been tried with these permissions on one tenant made
+The tool is new. With the permissions below `paflow` only reads, which is a promise of the tool: see point 2 below. It has been tried with these permissions on one tenant made
 for tests, and some of the uses below come in a later version.
 
 My sign-in name is **[your sign-in name]**. I need it for **[one sentence on what you will do]**.

@@ -10,17 +10,21 @@ use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
 use crate::commands::{default_environment, finish, finish_table, Options, Session, Table, Target};
+use crate::config::config_dir;
 use crate::credential::ResourceName;
 use crate::definition::{self, Change, Saved};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::files::{Existing, NewFile};
+use crate::files::{ensure_private_dir, Existing, NewFile};
 use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
-use crate::ids::{EnvironmentRef, FlowRef};
+use crate::http::random;
+use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::inventory;
 use crate::output::{sanitize, Completeness, Source, SourceStatus};
-use crate::routes::{WriteRequest, CHANGE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW};
-use crate::safety::{self, Approval, Found, PlanInput, Planned, WritePlan};
+use crate::routes::{
+    WriteRequest, CHANGE_WORKFLOW, DELETE_FLOW, DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
+};
+use crate::safety::{self, Answer, Approval, Consequence, Found, PlanInput, Planned, WritePlan};
 use crate::subject::Subject;
 
 #[derive(Debug, Clone, Subcommand)]
@@ -35,6 +39,8 @@ pub enum FlowCommand {
     Diff(DiffArgs),
     #[command(about = "Turn a flow off, once its plan is approved")]
     Disable(ChangeArgs),
+    #[command(about = "Delete one flow that is off, after showing a plan and saving a copy")]
+    Delete(DeleteArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -106,6 +112,25 @@ pub struct ChangeArgs {
     target: Vec<String>,
     #[command(flatten)]
     approval: Approval,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct DeleteArgs {
+    #[command(flatten)]
+    change: ChangeArgs,
+    #[arg(
+        long,
+        help = "Beside --yes: accept that a change at the last moment is not noticed, where the \
+                service cannot guard against it"
+    )]
+    accept_unconditional: bool,
+    #[arg(
+        long,
+        value_name = "DIR",
+        help = "Save the copy in this folder, which must exist. Without it, the copy goes to \
+                'backups' in the configuration folder"
+    )]
+    backup_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -334,7 +359,9 @@ impl FlowCommand {
                 let source = saved_file(file).ok().map(|saved| saved.surface);
                 flow.need(target, source, false)
             }
-            Self::Disable(args) => need_to_change(&args.read(target)?),
+            Self::Disable(args) | Self::Delete(DeleteArgs { change: args, .. }) => {
+                need_to_change(&args.read(target)?)
+            }
         }
     }
 }
@@ -346,6 +373,7 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         FlowCommand::Definition(args) => definition(env, options, args).await,
         FlowCommand::Diff(args) => diff(env, options, args).await,
         FlowCommand::Disable(args) => disable(env, options, args).await,
+        FlowCommand::Delete(args) => delete(env, options, args).await,
     }
 }
 
@@ -450,13 +478,7 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
                     "the service suspended the flow, and turning it off could hide why".to_owned(),
                 ))
             }
-            State::Deleted | State::Unknown => {
-                return Err(PaflowError::NotSent(
-                    "the service did not say in words that this version knows whether the flow is \
-                     on"
-                    .to_owned(),
-                ))
-            }
+            State::Deleted | State::Unknown => return Err(state_unknown()),
         }
         let at = &subject.at;
         let cloud = session.transport.cloud();
@@ -464,11 +486,7 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
         let mut warnings = Vec::new();
         let request = match at.surface {
             Surface::Service => {
-                warnings.push(
-                    "this request carries no precondition; a change made after the last read is \
-                     not detected"
-                        .to_owned(),
-                );
+                warnings.push(UNGUARDED.to_owned());
                 let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
                 WriteRequest::new(cloud, &STOP_FLOW, resource, &ids, None, None)?
             }
@@ -491,11 +509,13 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
                     subject.title()
                 )],
                 warnings,
+                consequence: Consequence::Reversible,
             },
         );
         Ok(Planned::Change(Box::new(plan), subject))
     };
-    let look = async |before: &Subject| {
+    let keep = |_: &mut Env, _: &Subject| Ok(None);
+    let look = async |before: &Subject, _: &Answer| {
         let now = match Subject::read(&session.transport, before.at.clone()).await {
             Ok(now) => now,
             Err(error) => return Found::Unreadable(error.to_string()),
@@ -508,7 +528,194 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
             _ => Found::SomethingElse { ours: false },
         }
     };
-    safety::run(env, options, &session, &args.approval, plan, look).await
+    safety::run(env, options, &session, &args.approval, plan, keep, look).await
+}
+
+const UNGUARDED: &str = "this request carries no precondition; a change made after the last read \
+                         is not detected";
+
+fn state_unknown() -> PaflowError {
+    PaflowError::NotSent(
+        "the service did not say in words that this version knows whether the flow is on"
+            .to_owned(),
+    )
+}
+
+/// Only a flow that is off is deleted. The services take one that is on too
+/// (Observed 2026-12-29), so this is the tool's own rule.
+async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Outcome> {
+    let session = Session::open(env, options)?;
+    safety::allowed(options, session.credential.access)?;
+    let typed = args.change.read(options.target(None))?;
+    need_to_change(&typed)?;
+    let (target, reference) = typed;
+    let plan = async || {
+        let subject = Subject::find(&session, &target, &reference).await?;
+        subject.ordinary()?;
+        subject.own()?;
+        let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
+        match subject.flow.managed {
+            Some(false) => {}
+            Some(true) => {
+                return refused(
+                    "the flow is managed: it came with a solution, and goes when that is \
+                     uninstalled",
+                )
+            }
+            None => return refused("the service did not say whether the flow is managed"),
+        }
+        match subject.flow.state {
+            State::Off if subject.on_somewhere => {
+                return refused(
+                    "the reads do not agree whether the flow is off, so it is not plainly off",
+                )
+            }
+            State::Off => {}
+            State::On => {
+                return refused(
+                    "the flow is on. Turn it off first, with 'paflow flow disable', and see \
+                     whether anything misses it",
+                )
+            }
+            State::Suspended => {
+                return refused("the service suspended the flow, so it is not plainly off")
+            }
+            State::Deleted | State::Unknown => return Err(state_unknown()),
+        }
+        let at = &subject.at;
+        let typed: String = at.id.chars().take(8).collect();
+        if typed.chars().count() < 8 {
+            return refused("the flow's id is too short to be typed as an approval");
+        }
+        let cloud = session.transport.cloud();
+        let resource = at.resource.clone();
+        let mut warnings = vec![
+            "whether a run is still going was not checked. Deleting a flow cancels its runs"
+                .to_owned(),
+            "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
+             whatever secrets the definition holds"
+                .to_owned(),
+        ];
+        let on_service = at.surface == Surface::Service;
+        let request = if on_service {
+            warnings.push(
+                "its run history, its id and its owner cannot be brought back by making the flow \
+                 again"
+                    .to_owned(),
+            );
+            warnings.push(UNGUARDED.to_owned());
+            let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+            WriteRequest::new(cloud, &DELETE_FLOW, resource, &ids, None, None)?
+        } else {
+            warnings.push(
+                "whether a flow deleted through Dataverse can be restored has not been tried"
+                    .to_owned(),
+            );
+            let tag = subject.e_tag.clone();
+            WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
+        };
+        // Without a version, the row could not be deleted safely.
+        if !on_service && request.if_match.is_none() {
+            return refused("the service did not say which version of the flow it holds");
+        }
+        let input = PlanInput {
+            command: "flow delete",
+            request,
+            target: subject.target(),
+            fingerprint: subject.fingerprint.clone(),
+            effects: vec![format!(
+                "Deletes {}, with its run history. An administrator may be able to restore it for \
+                 a while.",
+                subject.title()
+            )],
+            warnings,
+            consequence: Consequence::Permanent {
+                typed,
+                unguarded: on_service && !args.accept_unconditional,
+            },
+        };
+        let plan = WritePlan::new(&session, input);
+        Ok(Planned::Change(Box::new(plan), subject))
+    };
+    let tenant = session.credential.tenant_id.clone();
+    let folder = args.backup_dir.clone();
+    let keep = |env: &mut Env, subject: &Subject| save_copy(env, subject, tenant, folder).map(Some);
+    let look = async |before: &Subject, answer: &Answer| {
+        let error = match Subject::read(&session.transport, before.at.clone()).await {
+            Ok(now) if now.fingerprint == before.fingerprint => return Found::AsBefore,
+            Ok(_) => return Found::SomethingElse { ours: false },
+            Err(error) => error,
+        };
+        let accepted = matches!(answer, Answer::Accepted(_));
+        // The 404 of the service itself: signing in can fail with one too.
+        if error.api().map(|refusal| refusal.status) != Some(404) {
+            return Found::Unreadable(error.to_string());
+        }
+        match (accepted, error.service_code()) {
+            (true, _) => Found::AsIntended,
+            // It says that the flow was deleted, and not by whom.
+            (false, "FlowSoftDeleted") => Found::SomethingElse { ours: false },
+            // The same answer that a hidden flow gets.
+            (false, _) => {
+                Found::Unreadable("no longer visible to you: deleted or hidden".to_owned())
+            }
+        }
+    };
+    let approval = &args.change.approval;
+    safety::run(env, options, &session, approval, plan, keep, look).await
+}
+
+/// The form of a saved copy.
+const COPY: &str = "paflow.backup/1";
+/// More than any answer that holds a flow, escaped once more.
+const LARGEST_COPY: u64 = 256 * 1024 * 1024;
+
+/// Writes what is about to be deleted to a new file that only this person can
+/// read, and reads that back. Its name holds nothing of the service.
+fn save_copy(
+    env: &mut Env,
+    subject: &Subject,
+    tenant: Guid,
+    folder: Option<PathBuf>,
+) -> Result<PathBuf> {
+    let now = env.clock.now();
+    let definition = subject.definition(tenant);
+    let content = definition.content()?;
+    let copy = json!({
+        "format": COPY,
+        "definition": definition.envelope(&now.to_string())?,
+        "answer": String::from_utf8_lossy(&definition.raw),
+    });
+    let mut bytes = serde_json::to_vec_pretty(&copy)?;
+    bytes.push(b'\n');
+    let folder = match folder {
+        Some(folder) => folder,
+        None => {
+            let own = config_dir(env.config_dir.as_deref())?.join("backups");
+            ensure_private_dir(&own)?;
+            own
+        }
+    };
+    let mut chance = [0_u8; 6];
+    random(&mut chance)?;
+    let chance: String = chance.iter().map(|byte| format!("{byte:02x}")).collect();
+    let name = format!("{}-{chance}.json", now.strftime("%Y%m%dT%H%M%SZ"));
+    let mut file = NewFile::create(&folder.join(name), Existing::Keep, LARGEST_COPY)?;
+    file.append(&bytes)?;
+    let saved = file.place()?;
+    let whole = std::fs::read(&saved).is_ok_and(|found| found == bytes);
+    if !whole {
+        return Err(PaflowError::NotSent(
+            "the saved copy could not be read back as it was written".to_owned(),
+        ));
+    }
+    if !definition::secrets(&content, &env.redactor).is_empty() {
+        writeln!(
+            env.stderr,
+            "warning: the saved copy holds what looks like a secret"
+        )?;
+    }
+    Ok(saved)
 }
 
 async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome> {

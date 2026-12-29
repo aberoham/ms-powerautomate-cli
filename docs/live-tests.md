@@ -4,7 +4,7 @@
 commands, what the services answered to every request, and what `paflow` printed. You need no tenant for that.
 
 You need one to make a recording, or to see whether the services' answers have changed since. Use only the tenant made
-for tests. `flow_disable` changes something there, and the others only read.
+for tests. `flow_disable` and `flow_delete` change something there, and the others only read.
 
 A file whose name starts with `synthetic` was written by hand. It tests the player, and says nothing about a service.
 
@@ -48,9 +48,12 @@ cargo test --test recordings --test fixture_lint
 are not written, and an answer that repeats one is refused. The proxy does not open connections to the identity platform, and in a scenario that only reads it
 drops every request that is not a `GET`.
 
+`flow_delete` **deletes the two flows of the variables,** which must be off. Make two for it, and set the variables to
+them for that run.
+
 In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
-flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES`, with that body, that kind of
-`If-Match`, and one of the two flows of the variables. The first step that does not end as expected ends the scenario.
+flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES` for that command, with that body, that kind of
+`If-Match`, and that flow. A step that should be refused gets no permission. The first step that does not end as expected ends the scenario.
 
 `clean.py` knows what a recording may hold, from `tests/live/tables.py`. Anything else stops it, and it says where. Then
 look at the field with `--show`, in your own terminal, because a name can be private too. Add the field to its table

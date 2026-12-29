@@ -115,6 +115,11 @@ def kind(row):
     return json.dumps([sorted(row), sorted(inner), words], sort_keys=True)
 
 
+def permit_text(command, service):
+    """Each service has one of the two flows of the variables, so this names one change of one flow."""
+    return f"{command} {service}"
+
+
 class Recorder:
     def __init__(self, out, writes, ours=""):
         self.out, self.writes, self.count = Path(out), writes, 0
@@ -171,15 +176,15 @@ class Recorder:
             (self.out / "refused").write_text("nothing, but a request had no answer: record it again\n")
 
     def known_change(self, flow):
-        """A route of CHANGES on the host, in the environment and for the flow that the variables name."""
+        """The one of CHANGES that this is, on the host, in the environment and for the flow that the variables name."""
         def named(name):
             return os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower()
 
         # The header `Host` is only what the request says of itself.
         if flow.request.host.lower() != flow.request.pretty_host.lower():
-            return False
+            return None
         if not all(map(named, ("ORG_HOST", "FLOW_ID", "TENANT_ID", "BARE_FLOW_ID"))):
-            return False
+            return None
 
         # The flow without a row is in the default environment, which is named after the tenant.
         places = {"dataverse": (named("ORG_HOST"), [named("FLOW_ID")]),
@@ -191,8 +196,8 @@ class Recorder:
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
             if path == change.path.lower().replace("{id}", "{}").format(*ids):
-                return self.as_known(change, flow.request)
-        return False
+                return change if self.as_known(change, flow.request) else None
+        return None
 
     @staticmethod
     def as_known(change, request):
@@ -208,13 +213,12 @@ class Recorder:
             return False
 
     def permitted(self, flow):
-        """One change in a step that approves one. `run.py` makes the file, and the first change takes it."""
-        if not (self.writes and self.known_change(flow)):
+        """One change in a step that approves one. `run.py` writes to a file which, and that change takes it."""
+        change = self.writes and self.known_change(flow)
+        permit = self.out / PERMIT
+        if not change or not permit.exists() or permit.read_text() != permit_text(change.command, change.service):
             return False
-        try:
-            (self.out / PERMIT).unlink()
-        except FileNotFoundError:
-            return False
+        permit.unlink()
         return True
 
     def request(self, flow):

@@ -6,6 +6,9 @@
   again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
   It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
 
+- `paflow flow delete` deletes one flow that is off. It first saves a copy of what is stored of the flow. To approve it you
+  type the start of the flow's id; `--yes` counts only beside `--expect-digest`.
+
 ## 0.1.0-rc.2
 
 The first release. It only reads. `0.1.0-rc.1` was never published.

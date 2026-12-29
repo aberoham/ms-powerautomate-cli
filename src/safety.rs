@@ -10,6 +10,7 @@
 //! Adapted from `ms-spo-cli` (`src/safety.rs`).
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -60,6 +61,23 @@ pub struct PlanInput {
     /// What it changes, as plain sentences.
     pub effects: Vec<String>,
     pub warnings: Vec<String>,
+    pub consequence: Consequence,
+}
+
+/// What it takes to approve a change (section 7.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Consequence {
+    /// It can be undone and starts nothing: `y`, or `--yes`.
+    Reversible,
+    /// It cannot be undone: a person types which flow, and `--yes` counts only
+    /// for a digest that somebody has read.
+    Permanent {
+        /// What to type.
+        typed: String,
+        /// Nothing guards it against a change at the last moment, and
+        /// `--accept-unconditional` was not given.
+        unguarded: bool,
+    },
 }
 
 /// One change as it will be sent.
@@ -74,6 +92,7 @@ pub struct WritePlan {
     digest: String,
     effects: Vec<String>,
     warnings: Vec<String>,
+    consequence: Consequence,
 }
 
 impl WritePlan {
@@ -111,6 +130,7 @@ impl WritePlan {
             fingerprint: input.fingerprint,
             effects: input.effects,
             warnings: input.warnings,
+            consequence: input.consequence,
         }
     }
 
@@ -230,6 +250,8 @@ pub struct Approval {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NotSent {
     ConfirmationRequired,
+    DigestRequired,
+    UnconditionalNotAccepted,
     Declined,
     DigestMismatch,
     PlanChanged,
@@ -239,6 +261,8 @@ impl NotSent {
     fn code(self) -> &'static str {
         match self {
             Self::ConfirmationRequired => "ConfirmationRequired",
+            Self::DigestRequired => "DigestRequired",
+            Self::UnconditionalNotAccepted => "UnconditionalNotAccepted",
             Self::Declined => "Declined",
             Self::DigestMismatch => "DigestMismatch",
             Self::PlanChanged => "PlanChanged",
@@ -247,7 +271,10 @@ impl NotSent {
 
     fn exit_code(self) -> i32 {
         match self {
-            Self::ConfirmationRequired | Self::Declined => 3,
+            Self::ConfirmationRequired
+            | Self::DigestRequired
+            | Self::UnconditionalNotAccepted
+            | Self::Declined => 3,
             Self::DigestMismatch | Self::PlanChanged => 1,
         }
     }
@@ -257,6 +284,15 @@ impl NotSent {
             Self::ConfirmationRequired => {
                 "nothing was changed, because nobody approved the plan. Add --yes to approve it, or \
                  run the command in a terminal without --no-input to be asked"
+            }
+            Self::DigestRequired => {
+                "nothing was changed, because this cannot be undone, and --yes counts only beside \
+                 --expect-digest with the digest of a plan that somebody has read. --dry-run shows \
+                 it"
+            }
+            Self::UnconditionalNotAccepted => {
+                "nothing was changed, because the service cannot guard this request against a \
+                 change at the last moment. --accept-unconditional beside --yes accepts that"
             }
             Self::Declined => "nothing was changed, because the plan was declined",
             Self::DigestMismatch => {
@@ -400,14 +436,17 @@ pub enum Planned<T> {
 
 /// The whole of one change. `plan` reads everything it says anew each time,
 /// and the last thing it reads is the thing it changes. `look` reads that
-/// again.
+/// again, and is told what the service answered. `keep` runs once the change
+/// is approved and before everything is read again: it saves what is needed
+/// of what is about to go, and says where.
 pub async fn run<T>(
     env: &mut Env,
     options: &Options,
     session: &Session,
     approval: &Approval,
     plan: impl AsyncFn() -> Result<Planned<T>>,
-    look: impl AsyncFn(&T) -> Found,
+    keep: impl FnOnce(&mut Env, &T) -> Result<Option<PathBuf>>,
+    look: impl AsyncFn(&T, &Answer) -> Found,
 ) -> Result<Outcome> {
     let (shown, before) = match plan().await? {
         Planned::Change(shown, before) => (*shown, before),
@@ -421,7 +460,19 @@ pub async fn run<T>(
         return planned(env, options, shown, mismatch);
     }
     if mismatch {
-        return not_sent(env, options, &shown, NotSent::DigestMismatch, false);
+        return not_sent(env, options, &shown, NotSent::DigestMismatch, false, None);
+    }
+    if approval.yes {
+        if let Consequence::Permanent { unguarded, .. } = shown.consequence {
+            let missing = match (&approval.expect_digest, unguarded) {
+                (None, _) => Some(NotSent::DigestRequired),
+                (Some(_), true) => Some(NotSent::UnconditionalNotAccepted),
+                (Some(_), false) => None,
+            };
+            if let Some(missing) = missing {
+                return not_sent(env, options, &shown, missing, false, None);
+            }
+        }
     }
     let ask = !approval.yes;
     if !ask && options.output.format != OutputFormat::Json {
@@ -430,21 +481,43 @@ pub async fn run<T>(
     }
     if ask {
         if options.no_input || !(env.stdin_is_terminal && env.stderr_is_terminal) {
-            return not_sent(env, options, &shown, NotSent::ConfirmationRequired, false);
+            return not_sent(
+                env,
+                options,
+                &shown,
+                NotSent::ConfirmationRequired,
+                false,
+                None,
+            );
         }
         if !asked(env, &shown).await? {
-            return not_sent(env, options, &shown, NotSent::Declined, true);
+            return not_sent(env, options, &shown, NotSent::Declined, true, None);
         }
+    }
+    let kept = match keep(env, &before) {
+        Ok(kept) => kept,
+        Err(error) => return refused(env, options, &shown, &error, None),
+    };
+    if let Some(path) = &kept {
+        let path = sanitize(&path.to_string_lossy());
+        writeln!(env.stderr, "note: what is stored of it was saved to {path}")?;
     }
     // Everything again, now that it is approved: a plan is of one state.
     let again = plan().await;
     let same = match again {
         Ok(Planned::Change(now, _)) => now.digest == shown.digest,
         Ok(Planned::NotNeeded(_)) => false,
-        Err(error) => return refused(env, options, &shown, &error),
+        Err(error) => return refused(env, options, &shown, &error, kept.as_deref()),
     };
     if !same {
-        return not_sent(env, options, &shown, NotSent::PlanChanged, true);
+        return not_sent(
+            env,
+            options,
+            &shown,
+            NotSent::PlanChanged,
+            true,
+            kept.as_deref(),
+        );
     }
     // From here on, whatever stops the command must say that the change may
     // have been made.
@@ -454,7 +527,7 @@ pub async fn run<T>(
         Ok(answer) => answer,
         Err(error) => {
             env.sent_write = false;
-            return refused(env, options, &plan, &error);
+            return refused(env, options, &plan, &error, kept.as_deref());
         }
     };
     let started = env.clock.elapsed();
@@ -463,7 +536,7 @@ pub async fn run<T>(
         let left = DEADLINE
             .saturating_sub(env.clock.elapsed().saturating_sub(started))
             .max(Duration::from_secs(1));
-        let found = tokio::time::timeout(left, look(&before)).await;
+        let found = tokio::time::timeout(left, look(&before, &answer)).await;
         let found = found.unwrap_or_else(|_| {
             Found::Unreadable("the read after the change took too long".to_owned())
         });
@@ -483,13 +556,28 @@ pub async fn run<T>(
         // Known to have changed nothing, so exit 1 says what it should.
         env.sent_write = false;
     }
-    report(env, options, &plan, &answer, &found)
+    report(env, options, &plan, &answer, &found, kept.as_deref())
+}
+
+/// The copy stays whatever becomes of the change, so every result after it says where it is.
+fn with_copy(mut results: Value, kept: Option<&Path>) -> Value {
+    if let Some(path) = kept {
+        results["saved_copy"] = json!(path.to_string_lossy());
+    }
+    results
 }
 
 async fn asked(env: &mut Env, plan: &WritePlan) -> Result<bool> {
     let redactor = env.redactor.clone();
     plan.write_text(&mut env.stderr, &redactor)?;
-    write!(env.stderr, "Apply? [y/N] ")?;
+    match &plan.consequence {
+        Consequence::Reversible => write!(env.stderr, "Apply? [y/N] ")?,
+        Consequence::Permanent { typed, .. } => write!(
+            env.stderr,
+            "Type {}, the start of the flow's id, to go ahead: ",
+            sanitize(typed)
+        )?,
+    }
     env.stderr.flush()?;
     let answer = env.input.clone().read_line().await?;
     if answer.is_none() {
@@ -497,10 +585,15 @@ async fn asked(env: &mut Env, plan: &WritePlan) -> Result<bool> {
         writeln!(env.stderr)?;
     }
     let answer = answer.unwrap_or_default();
-    Ok(matches!(
-        answer.trim().to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    ))
+    let answer = answer.trim();
+    Ok(match &plan.consequence {
+        Consequence::Reversible => ["y", "yes"]
+            .iter()
+            .any(|yes| answer.eq_ignore_ascii_case(yes)),
+        Consequence::Permanent { typed, .. } => {
+            !typed.is_empty() && answer.eq_ignore_ascii_case(typed)
+        }
+    })
 }
 
 fn planned(
@@ -541,17 +634,36 @@ fn not_sent(
     plan: &WritePlan,
     why: NotSent,
     was_shown: bool,
+    kept: Option<&Path>,
 ) -> Result<Outcome> {
+    let message = match (&why, &plan.consequence) {
+        (NotSent::ConfirmationRequired, Consequence::Permanent { unguarded, .. }) => {
+            match unguarded {
+                true => {
+                    "nothing was changed, because nobody approved the plan. Run the command in a \
+                     terminal without --no-input to be asked, or give --yes, \
+                     --accept-unconditional, and --expect-digest with the digest of this plan"
+                }
+                false => {
+                    "nothing was changed, because nobody approved the plan. Run the command in a \
+                     terminal without --no-input to be asked, or give --yes, and --expect-digest \
+                     with the digest of this plan"
+                }
+            }
+        }
+        _ => why.message(),
+    };
     if options.output.format == OutputFormat::Json {
         let results = json!({"write": Verdict::NotSent, "plan": plan.document()});
-        let error = json!({"code": why.code(), "status": 0, "message": why.message()});
+        let results = with_copy(results, kept);
+        let error = json!({"code": why.code(), "status": 0, "message": message});
         return document(options.output, why.exit_code(), results, Some(error));
     }
     if !was_shown {
         let redactor = env.redactor.clone();
         plan.write_text(&mut env.stderr, &redactor)?;
     }
-    writeln!(env.stderr, "{}: {}", why.code(), why.message())?;
+    writeln!(env.stderr, "{}: {}", why.code(), message)?;
     Ok(Outcome::finished(why.exit_code(), None))
 }
 
@@ -562,11 +674,12 @@ fn refused(
     options: &Options,
     plan: &WritePlan,
     error: &PaflowError,
+    kept: Option<&Path>,
 ) -> Result<Outcome> {
     let verdict = Verdict::NotSent;
     let message = format!("nothing was changed: {error}");
     if options.output.format == OutputFormat::Json {
-        let results = json!({"write": verdict, "plan": plan.document()});
+        let results = with_copy(json!({"write": verdict, "plan": plan.document()}), kept);
         let error = error_value(error, &message)["error"].take();
         return document(options.output, verdict.exit_code(), results, Some(error));
     }
@@ -581,6 +694,7 @@ fn report(
     plan: &WritePlan,
     answer: &Answer,
     found: &Found,
+    kept: Option<&Path>,
 ) -> Result<Outcome> {
     let verdict = Verdict::of(answer, found);
     let code = verdict.exit_code();
@@ -602,6 +716,7 @@ fn report(
             "why": why,
             "plan": plan.document(),
         });
+        let results = with_copy(results, kept);
         let error = match answer {
             Answer::Refused(refusal) => {
                 Some(error_value(refusal, &refusal.to_string())["error"].take())

@@ -432,7 +432,7 @@ class Recording(Folder):
             home, off = f"Default-{SETTINGS.tenant_id}", {"statecode": 0, "statuscode": 1}
             stop, own = flows + "/stop", row.format(SETTINGS.flow_id)
             one = 'W/"7"'
-            for host, method, path, body, tag, passes in [
+            for host, method, path, body, tag, passes, *command in [
                     (HOST, "PATCH", own, off, one, True),
                     (HOST, "PATCH", own, off, "", False),
                     (HOST, "PATCH", own, off, "*", False),
@@ -443,6 +443,13 @@ class Recording(Folder):
                     (HOST, "PATCH", row.format(STRANGER), off, one, False),
                     ("contoso.crm4.dynamics.com", "PATCH", own, off, one, False),
                     (HOST, "DELETE", own, None, one, False),
+                    (HOST, "DELETE", own, None, one, True, "delete"),
+                    (HOST, "DELETE", own, None, "", False, "delete"),
+                    (HOST, "DELETE", row.format(STRANGER), None, one, False, "delete"),
+                    (HOST, "PATCH", own, off, one, False, "delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id), None, "", True, "delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "DELETE", flows.format(home, STRANGER), None, "", False, "delete"),
                     (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", True),
                     (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, "", False),
                     (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, "", False),
@@ -462,15 +469,20 @@ class Recording(Folder):
                     addon.Recorder(self.folder, True).request(request)
                     return not self.killed
                 permit = self.folder / addon.PERMIT
+                service = "flow-service" if host == FLOW else "dataverse"
+                # The permit for the other flow does not count.
+                other = {"flow-service": "dataverse", "dataverse": "flow-service"}[service]
+                permit.write_text(addon.permit_text((command or ["disable"])[0], other))
+                self.assertFalse(send(), path)
                 # A request that goes elsewhere than it says is not one of them.
-                permit.touch()
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
                 self.elsewhere = True
                 self.assertFalse(send(), path)
                 self.elsewhere = False
                 permit.unlink()
                 # Nothing without the permit, and one change with it.
                 self.assertFalse(send(), path)
-                permit.touch()
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
                 self.assertEqual(passes, send(), (path, body, tag))
                 self.assertFalse(send(), path)
                 permit.unlink(missing_ok=True)
@@ -481,20 +493,25 @@ class Recording(Folder):
         def program(command, **_):
             seen.append((self.folder / addon.PERMIT).exists())
             (self.folder / f"{len(seen):03}-1.json").write_text("{}")
-            plan = {"results": {"plan": {"target": {"name": self.name}}}}
+            plan = {"results": {"plan": {"target": {"name": self.name, "flow": self.planned}, "digest": "0"}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
 
         change = ("flow", "disable", "{env}", "workflow:{flow}")
         with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
-            self.name = "paflow-01"
+            self.name, self.planned = "paflow-01", SETTINGS.flow_id.upper()
             paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
             for more in (["--yes"], ["--dry-run"], [], ["--yes"], ["--dry-run"]):
                 paflow(*change, *more)
             paflow("flow", "disable", "{env}", "workflow:{unknown}", "--yes")
             self.assertEqual([False, False, False, True, False, False], seen)
-            self.name = "Payroll"
+            # A step that should be refused gets no permit. The plan here ends as nothing was refused.
             with self.assertRaises(run.Stopped):
-                paflow(*change, "--dry-run")
+                paflow(*change, "--yes", expect=3)
+            self.assertFalse(seen[-1])
+            # The plan of another flow approves nothing, and neither does one with another name.
+            for self.name, self.planned in (("paflow-01", STRANGER), ("Payroll", SETTINGS.flow_id)):
+                with self.assertRaises(run.Stopped):
+                    paflow(*change, "--dry-run")
 
     def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
         made_up = clean.MADE_UP + "02"

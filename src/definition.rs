@@ -131,6 +131,28 @@ fn ordinary(flow: &Flow) -> Result<()> {
 }
 
 impl Definition {
+    /// Of an answer that was read and checked already.
+    pub fn of(
+        flow: Flow,
+        surface: Surface,
+        tenant: Guid,
+        place: Vec<(&'static str, String)>,
+        raw: Vec<u8>,
+    ) -> Self {
+        let route = match surface {
+            Surface::Service => &FLOW,
+            _ => &WORKFLOW,
+        };
+        Self {
+            flow,
+            surface,
+            route,
+            tenant,
+            place,
+            raw,
+        }
+    }
+
     /// What the surface stored, decoded and otherwise untouched (R-22).
     pub fn content(&self) -> Result<Value> {
         content(self.surface, &self.raw)
@@ -341,12 +363,18 @@ fn below(path: &str, name: &str) -> String {
 pub fn secrets(content: &Value, redactor: &Redactor) -> Vec<(String, &'static str)> {
     /// Anything shorter would take ordinary words out of the output.
     const SHORTEST: usize = 6;
+    const SHORTEST_LINE: usize = 16;
     let mut found = Vec::new();
     look(content, "$", "", redactor, &mut found);
     for (_, _, text) in &found {
-        // The redactor takes each line of a text for a secret of its own.
-        if text.len() >= SHORTEST && !text.contains(['\r', '\n']) {
-            redactor.register(text);
+        // The redactor takes each line of a text for a secret of its own, and
+        // a line can be an ordinary word.
+        let shortest = match text.contains(['\r', '\n']) {
+            true => SHORTEST_LINE,
+            false => SHORTEST,
+        };
+        for line in text.lines().filter(|line| line.len() >= shortest) {
+            redactor.register(line);
         }
     }
     let told = found.into_iter().map(|(path, kind, _)| (path, kind));
@@ -605,6 +633,17 @@ mod tests {
             let same: Value = serde_json::from_str(text).unwrap();
             assert_eq!(strict(text.as_bytes()).unwrap(), same, "{text}");
         }
+    }
+
+    #[test]
+    fn a_secret_of_several_lines_is_hidden_line_by_line() {
+        let redactor = Redactor::default();
+        let content = json!({"password": "canary-first-line-0001\nshort\ncanary-last-line-0002"});
+        assert_eq!(secrets(&content, &redactor).len(), 1);
+        for line in ["canary-first-line-0001", "canary-last-line-0002"] {
+            assert!(!redactor.redact_encoded(line).contains("canary"), "{line}");
+        }
+        assert_eq!(redactor.redact_encoded("a short name"), "a short name");
     }
 
     #[test]

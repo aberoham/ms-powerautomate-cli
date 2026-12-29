@@ -125,7 +125,7 @@ PLATFORM_FLOW = {
     "modernFlowType": {"PowerAutomateFlow"}, "definition": "definition", "createdBy": "id", "modifiedBy": "id",
     "ownerId": "id", "owningBusinessUnit": "id", "owningUser": "id",
 }
-CODES = {"FlowNotFound", "0x80040217", "EnvironmentAccessDenied", "EnvironmentNotFound", "ResourceNotFound", "Forbidden", "Unauthorized", "NotFound"}
+CODES = {"FlowNotFound", "FlowSoftDeleted", "0x80040217", "EnvironmentAccessDenied", "EnvironmentNotFound", "ResourceNotFound", "Forbidden", "Unauthorized", "NotFound"}
 REFUSAL = {"code": CODES, "message": "message"}
 ERROR = {**REFUSAL, "error": REFUSAL}
 
@@ -154,6 +154,8 @@ ROUTES = [
 @dataclass(frozen=True)
 class Change:
     """What a scenario that writes may send to one of the ROUTES."""
+    # The word after `flow`.
+    command: str
     method: str
     service: str
     path: str
@@ -166,9 +168,11 @@ class Change:
 
 
 CHANGES = [
-    Change("PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
+    Change("disable", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
            {"statecode": 0, "statuscode": 1}, True),
-    Change("POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", None, None, False),
+    Change("disable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", None, None, False),
+    Change("delete", "DELETE", "dataverse", "/api/data/v9.2/workflows({id})", None, None, True),
+    Change("delete", "DELETE", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
@@ -235,9 +239,10 @@ ONE_FLOW = {
 # A plan, and what became of it.
 WRITE = {
     "write": {"planned", "not_needed", "not_sent", "applied"}, "why": "told", "delivered": {"yes"}, "read": {"as-intended"},
+    "saved_copy": "saved",
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
-        "command": {"flow disable"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST"},
+        "command": {"flow disable", "flow delete"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"],
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id",
@@ -246,6 +251,7 @@ WRITE = {
 }
 OUTPUT = {
     ("flow", "disable"): WRITE,
+    ("flow", "delete"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("env", "list"): [ENVIRONMENT],

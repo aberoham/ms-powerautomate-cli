@@ -300,6 +300,7 @@ pub static ALL: &[&Route] = &[
 pub enum Method {
     Post,
     Patch,
+    Delete,
 }
 
 impl Method {
@@ -307,6 +308,7 @@ impl Method {
         match self {
             Self::Post => "POST",
             Self::Patch => "PATCH",
+            Self::Delete => "DELETE",
         }
     }
 }
@@ -366,8 +368,52 @@ pub static STOP_FLOW: WriteRoute = WriteRoute {
     scope: Some("Flows.Manage.All"),
 };
 
+/// Deletes the row of a flow, and the flow with it.
+pub static DELETE_WORKFLOW: WriteRoute = WriteRoute {
+    method: Method::Delete,
+    at: Route {
+        name: "dataverse.workflow-delete",
+        service: Service::Dataverse,
+        path: "/api/data/v9.2/workflows({id})",
+        api_version: None,
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Supported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[204],
+    scope: None,
+};
+
+/// Deletes a flow that no database holds. It answers 204 when the flow was
+/// deleted before, so that one does not count.
+pub static DELETE_FLOW: WriteRoute = WriteRoute {
+    method: Method::Delete,
+    at: Route {
+        name: "flow-service.flow-delete",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}",
+        api_version: Some("2016-11-01"),
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("Flows.Manage.All"),
+};
+
 /// Every change that the tool can send.
-pub static ALL_WRITES: &[&WriteRoute] = &[&CHANGE_WORKFLOW, &STOP_FLOW];
+pub static ALL_WRITES: &[&WriteRoute] =
+    &[&CHANGE_WORKFLOW, &STOP_FLOW, &DELETE_WORKFLOW, &DELETE_FLOW];
 
 /// A change with everything it is sent with: the bytes that are shown are the
 /// bytes that are digested and sent.

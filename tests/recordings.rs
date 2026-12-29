@@ -31,6 +31,8 @@ const PLACEHOLDERS: [(&str, &str); 7] = [
     ),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
 ];
+/// Stands for the path of a saved copy.
+const SAVED: &str = "(saved copy)";
 /// The headers that a request must have as recorded, or not at all.
 const HEADERS: [&str; 6] = [
     "accept",
@@ -128,7 +130,7 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
 
 /// Runs one step. Gives the exit code, standard output and standard error, or what was wrong with
 /// the requests.
-async fn play(step: &Value) -> Result<(i32, Value, String), String> {
+async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String), String> {
     let changes = step["stdout"]["results"].get("write").is_some();
     let level = if changes { "write" } else { "read" };
     let services = ["flow-service", "power-platform-api", "dataverse"];
@@ -145,7 +147,10 @@ async fn play(step: &Value) -> Result<(i32, Value, String), String> {
         .map(|arg| {
             let arg = arg.as_str().unwrap().to_owned();
             let fill = |arg: String, (name, value): &(&str, &str)| arg.replace(name, value);
-            PLACEHOLDERS.iter().fold(arg, fill)
+            PLACEHOLDERS
+                .iter()
+                .fold(arg, fill)
+                .replace("{digest}", digest)
         })
         .collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -185,11 +190,28 @@ async fn play(step: &Value) -> Result<(i32, Value, String), String> {
     // They are made from the tenant's values, so a recording cannot have them.
     if let Some(plan) = printed.pointer_mut("/results/plan") {
         for name in ["digest", "fingerprint"] {
-            assert_eq!(plan[name].as_str().map(str::len), Some(64), "{name}");
+            let made = plan[name].as_str().unwrap();
+            assert_eq!(made.len(), 64, "{name}");
+            // As `tests/live/run.py` does.
+            if name == "digest"
+                && step["args"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&"--dry-run".into())
+            {
+                *digest = made.to_owned();
+            }
             plan[name] = "(hash)".into();
         }
     }
-    let told = run.captured.stderr.text().trim().to_owned();
+    let mut told = run.captured.stderr.text().trim().to_owned();
+    // A copy is saved under another name each time.
+    if let Some(saved) = printed.pointer_mut("/results/saved_copy") {
+        let path = std::mem::replace(saved, SAVED.into());
+        let path = path.as_str().unwrap();
+        assert!(Path::new(path).is_file(), "no copy was saved");
+        told = told.replace(path, SAVED);
+    }
     Ok((run.outcome.exit_code, printed, told))
 }
 
@@ -219,6 +241,7 @@ async fn every_recording_plays_back() {
             "{file}"
         );
         assert!(!recording["steps"].as_array().unwrap().is_empty(), "{file}");
+        let mut digest = String::new();
         for (number, step) in recording["steps"]
             .as_array_mut()
             .unwrap()
@@ -226,7 +249,7 @@ async fn every_recording_plays_back() {
             .enumerate()
         {
             let shown = format!("{file}, step {}: paflow {}", number + 1, step["args"]);
-            let (exit, printed, told) = play(step)
+            let (exit, printed, told) = play(step, &mut digest)
                 .await
                 .unwrap_or_else(|why| panic!("{shown}: {why}"));
             // An exit code is a promise to scripts, so that is changed by hand.
@@ -261,18 +284,24 @@ async fn another_request_than_the_recorded_ones_is_refused() {
     let text = std::fs::read(folder.join("synthetic_env_list.json")).unwrap();
     let recording: Value = serde_json::from_slice(&text).unwrap();
     let step = &recording["steps"][0];
-    assert!(play(step).await.is_ok());
+    assert!(play(step, &mut String::new()).await.is_ok());
 
     let mut fewer = step.clone();
     fewer["exchanges"].as_array_mut().unwrap().pop();
-    assert!(play(&fewer).await.unwrap_err().contains("not in the rec"));
+    assert!(play(&fewer, &mut String::new())
+        .await
+        .unwrap_err()
+        .contains("not in the rec"));
 
     let mut more = step.clone();
     let again = step["exchanges"][0].clone();
     more["exchanges"].as_array_mut().unwrap().push(again);
-    assert!(play(&more).await.unwrap_err().contains("recorded"));
+    assert!(play(&more, &mut String::new())
+        .await
+        .unwrap_err()
+        .contains("recorded"));
 
     let mut other = step.clone();
     other["exchanges"][0]["requestHeaders"]["prefer"] = "respond-async".into();
-    assert!(play(&other).await.is_err());
+    assert!(play(&other, &mut String::new()).await.is_err());
 }

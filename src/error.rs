@@ -170,6 +170,15 @@ impl PaflowError {
     /// Failures with no code of their own, including argument errors, are
     /// `CommandFailed`. The status is 0 when no server answered. Context
     /// never changes the code.
+    /// The service's own code, where it gave one.
+    pub fn service_code(&self) -> &str {
+        match self {
+            Self::Context { source, .. } => source.service_code(),
+            Self::Api(error) => &error.code,
+            _ => "",
+        }
+    }
+
     pub fn metadata(&self) -> (&str, u16) {
         match self {
             Self::Context { source, .. } => source.metadata(),

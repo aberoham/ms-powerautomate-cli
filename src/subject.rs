@@ -9,7 +9,7 @@
 use serde_json::json;
 
 use crate::commands::Session;
-use crate::definition;
+use crate::definition::{self, Definition};
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, State, Surface};
@@ -43,6 +43,10 @@ pub struct Subject {
     /// The version of the row. The flow service gives none.
     pub e_tag: Option<String>,
     pub fingerprint: String,
+    /// A service that was asked on the way here says that the flow is on.
+    pub on_somewhere: bool,
+    /// The service's answer, unchanged.
+    raw: Vec<u8>,
 }
 
 impl Subject {
@@ -114,7 +118,10 @@ impl Subject {
                 organisation: None,
             }
         };
-        Self::read(transport, at).await
+        let on = found.states.iter().any(|(_, state, _)| *state == State::On);
+        let mut subject = Self::read(transport, at).await?;
+        subject.on_somewhere = on || subject.flow.state == State::On;
+        Ok(subject)
     }
 
     /// What is stored now.
@@ -196,7 +203,25 @@ impl Subject {
             flow,
             e_tag: version,
             fingerprint,
+            on_somewhere: false,
+            raw,
         })
+    }
+
+    /// All that was read of it, to keep before it goes.
+    pub fn definition(&self, tenant: Guid) -> Definition {
+        let place = [
+            ("environment", self.at.environment.clone()),
+            ("organisation", self.at.organisation.clone()),
+        ];
+        let place = place.into_iter().filter_map(|(name, id)| Some((name, id?)));
+        Definition::of(
+            self.flow.clone(),
+            self.at.surface,
+            tenant,
+            place.collect(),
+            self.raw.clone(),
+        )
     }
 
     /// Only the caller's own flow, whatever else their role allows
