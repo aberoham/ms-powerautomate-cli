@@ -529,3 +529,15 @@ async fn an_envelope_that_could_not_be_read_again_is_not_written() {
     assert!(told.to_string().contains("--raw"), "{told}");
     assert_eq!(files.count(), 1);
 }
+
+#[tokio::test]
+async fn a_name_is_not_looked_for_where_no_definition_can_be_read() {
+    let (world, files) = (World::with(&["power-platform-api"]).await, Files::new());
+    let at = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    let found =
+        json!({"id": ENVIRONMENT, "url": format!("https://{HOST}"), "dataverseId": ORGANISATION});
+    answer(&world.platform, &at, &[], 200, found).await;
+    let told = save(&world, "Alpha", &files.at("a.json"), &[], 1).await;
+    assert_eq!(told["error"]["code"], "SignInNeeded", "{told}");
+    assert_eq!(sent(&world.platform).await.len(), 1);
+}

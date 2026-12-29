@@ -12,6 +12,7 @@ use serde::Deserializer;
 use serde_json::{json, Map, Number, Value};
 
 use crate::commands::Session;
+use crate::credential::ResourceName;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
 use crate::ids::{FlowName, FlowRef, Guid, WorkflowId};
@@ -43,6 +44,15 @@ pub async fn read(
     source: Option<Surface>,
 ) -> Result<Definition> {
     let transport = &session.transport;
+    // A name would be looked for on any of the three, and one of them has no
+    // definition to give.
+    let by_name = source.is_none() && matches!(reference, FlowRef::Name(_));
+    if by_name && Surface::choose(&session.credential, place)? == Surface::Ppapi {
+        return Err(PaflowError::SignInNeeded {
+            name: ResourceName::FlowService,
+            state: session.credential.state(ResourceName::FlowService),
+        });
+    }
     let found = flow::find(session, place, reference, source).await?;
     ordinary(&found)?;
     let on_service = found.seen_on.contains(&Surface::Service);
