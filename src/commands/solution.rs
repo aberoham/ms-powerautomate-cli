@@ -10,7 +10,7 @@ use crate::cli::Outcome;
 use crate::commands::flow::need_dataverse;
 use crate::commands::{default_environment, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
-use crate::error::Result;
+use crate::error::{PaflowError, Result};
 use crate::flow::{Flow, Place, Surface};
 use crate::output::OutputFormat;
 use crate::run::Rows;
@@ -69,11 +69,15 @@ pub struct VariablesArgs {
 }
 
 impl FlowsArgs {
-    fn read(&self) -> (Option<&str>, &str) {
-        match &self.target[..] {
-            [environment, solution] => (Some(environment), solution),
-            // The parser asks for one or two.
+    fn read(&self) -> Result<(Option<&str>, &str)> {
+        // The parser asks for one or two.
+        let (environment, solution) = match &self.target[..] {
+            [environment, solution] => (Some(environment.as_str()), solution.as_str()),
             words => (None, words.last().map_or("", String::as_str)),
+        };
+        match solution.is_empty() {
+            true => Err(PaflowError::message("name a solution")),
+            false => Ok((environment, solution)),
         }
     }
 }
@@ -83,7 +87,7 @@ impl SolutionCommand {
         need_dataverse(
             match self {
                 Self::List(place) => place.environment.as_deref(),
-                Self::Flows(args) => args.read().0,
+                Self::Flows(args) => args.read()?.0,
             },
             target,
         )
@@ -171,7 +175,7 @@ async fn list(env: &mut Env, options: &Options, place: In) -> Result<Outcome> {
 
 async fn flows(env: &mut Env, options: &Options, args: FlowsArgs) -> Result<Outcome> {
     let mut table = Table::new(options, &["NAME", "STATE", "MODIFIED", "FLOW"])?;
-    let (environment, wanted) = args.read();
+    let (environment, wanted) = args.read()?;
     let session = Session::open(env, options)?;
     let place = open(env, options, &session, environment).await?;
     let organisation = Organisation::of(&session, &place).await?;
@@ -217,7 +221,7 @@ pub async fn connref(env: &mut Env, options: &Options, command: ConnrefCommand) 
             row.name.clone(),
             row.title.clone().unwrap_or_default(),
             row.connector_name().to_owned(),
-            yes(Some(row.connection.is_some())),
+            yes(row.bound),
             yes(row.managed),
         ]);
     }
@@ -259,8 +263,11 @@ pub async fn envvar(env: &mut Env, options: &Options, command: EnvvarCommand) ->
             yes(row.managed),
         ];
         if args.show_values {
-            let value = row.value.as_ref().or(row.default.as_ref());
-            cells.push(value.cloned().unwrap_or_default());
+            let counts = row.value.as_ref().or(row.default.as_ref());
+            cells.push(match row.from() {
+                "unknown" => String::new(),
+                _ => counts.cloned().unwrap_or_default(),
+            });
         }
         table.push(cells);
     }

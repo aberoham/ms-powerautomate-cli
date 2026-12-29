@@ -148,6 +148,13 @@ one without it can read runs was not tried (Q1).
   next link. **`$filter`, `$orderby`, `status` and `startTime` are ignored, and nothing says so. With the flow's id in capital
   letters the answer is 204, as for a flow without runs,** while `cloudFlows?workflowId=` takes both forms.
 
+- **A child flow.** The parent has an action of type `Workflow`. The child's run has the id of the parent's run as its
+  `clientTrackingId`, and in the Dataverse copy also as `parentrunid`. A child that fails before its `Response` leaves the parent
+  waiting: that action ended after five minutes with `TimedOut` and the code `ActionTimedOut`, and the child's own run says why.
+- An action that has not started yet is 404 `WorkflowRunActionNotFound`, inside an `AzureResourceManagerRequestFailed`.
+- **Q16b.** For four flows, among them one with a loop, a child flow and failures, the portal's run history had the same runs as
+  `run list`, with the same status and, rounded, the same duration. The portal calls it "28-day run history".
+
 ## Solutions, connection references and environment variables (2026-12-29)
 
 - `solutions?$filter=isvisible eq true` gives what the portal shows, the solution `Default` among it. As a solution's parts,

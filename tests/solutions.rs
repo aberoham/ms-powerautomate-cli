@@ -202,19 +202,45 @@ async fn r34_the_value_of_a_variable_is_shown_only_when_asked_for() {
 #[tokio::test]
 async fn values_that_cannot_be_read_are_not_told_as_unset() {
     let world = world().await;
-    let rows =
-        json!([{"environmentvariabledefinitionid": flow_id(1), "schemaname": "contoso_one"}]);
+    let one = json!({
+        "environmentvariabledefinitionid": flow_id(1), "schemaname": "contoso_one", "defaultvalue": "7",
+    });
+    // Two pages can have the same row.
+    let rows = json!([one, one]);
     list(&world, "environmentvariabledefinitions", rows).await;
     let at = table("environmentvariablevalues");
-    answer(
-        &world.dataverse,
-        &at,
-        &[],
-        403,
-        json!({"error": {"code": "0x80040220"}}),
-    )
-    .await;
-    run(&world, &["envvar", "list", ENVIRONMENT], 1).await;
+    let refusal = json!({"error": {"code": "0x80040220"}});
+    answer(&world.dataverse, &at, &[], 403, refusal).await;
+    let listed = run(&world, &["envvar", "list", ENVIRONMENT, "--show-values"], 4).await;
+    assert_eq!(listed["results"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["results"][0]["set_by"], "unknown");
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+}
+
+#[tokio::test]
+async fn a_failed_chunk_keeps_the_flows_before_it_and_an_unknown_kind_is_unresolved() {
+    let world = world().await;
+    let parts: Vec<Value> = (1..=26).map(|n| json!({"objectid": flow_id(n)})).collect();
+    list(&world, "solutioncomponents", json!(parts)).await;
+    let last = format!("workflowid eq {}", flow_id(26));
+    let query = [("$filter", &*last)];
+    let refusal = json!({"error": {"code": "0x80040220"}});
+    answer(&world.dataverse, &table("workflows"), &query, 403, refusal).await;
+    let mut rows: Vec<Value> = (1..=25).map(|n| row(&flow_id(n), 5)).collect();
+    rows[0].as_object_mut().unwrap().remove("category");
+    let first: Vec<String> = (1..=25)
+        .map(|n| format!("workflowid eq {}", flow_id(n)))
+        .collect();
+    let first = first.join(" or ");
+    let query = [("$filter", &*first)];
+    let body = json!({ "value": rows });
+    answer(&world.dataverse, &table("workflows"), &query, 200, body).await;
+    let args = ["solution", "flows", ENVIRONMENT, "contoso_core"];
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(listed["results"].as_array().unwrap().len(), 24);
+    assert_eq!(listed["outcome"]["unresolved"], 2);
+    let reasons = json!(["stopped-early", "unresolved"]);
+    assert_eq!(listed["outcome"]["reasons"], reasons);
 }
 
 #[tokio::test]

@@ -79,8 +79,9 @@ pub struct ConnectionReference {
     pub name: String,
     pub title: Option<String>,
     pub connector: Option<String>,
-    /// `None` when nobody bound it. A flow that uses it then cannot run.
     pub connection: Option<String>,
+    /// To a connection. A flow with one that is not cannot be turned on.
+    pub bound: Option<bool>,
     pub active: Option<bool>,
     pub managed: Option<bool>,
     pub owner: Option<String>,
@@ -96,7 +97,16 @@ impl ConnectionReference {
             title: text(record, "connectionreferencedisplayname"),
             connector: text(record, "connectorid"),
             connection: text(record, "connectionid"),
-            active: record["statecode"].as_i64().map(|state| state == 0),
+            bound: match record.get("connectionid") {
+                Some(Value::Null) => Some(false),
+                Some(Value::String(id)) => Some(!id.is_empty()),
+                _ => None,
+            },
+            active: match record["statecode"].as_i64() {
+                Some(0) => Some(true),
+                Some(1) => Some(false),
+                _ => None,
+            },
             managed: record["ismanaged"].as_bool(),
             owner: text(record, "_ownerid_value"),
         })
@@ -115,7 +125,7 @@ impl ConnectionReference {
             "title": self.title,
             "connector": self.connector,
             "connection": self.connection,
-            "bound": self.connection.is_some(),
+            "bound": self.bound,
             "active": self.active,
             "managed": self.managed,
             "owner": self.owner,
@@ -133,6 +143,8 @@ pub struct Variable {
     /// What this environment has set, which counts before the default.
     pub value: Option<String>,
     pub default: Option<String>,
+    /// Whether all that this environment has set was read.
+    pub known: bool,
 }
 
 impl Variable {
@@ -155,6 +167,7 @@ impl Variable {
             },
             managed: record["ismanaged"].as_bool(),
             value: None,
+            known: true,
             default: text(record, "defaultvalue"),
         })
     }
@@ -163,6 +176,7 @@ impl Variable {
     pub fn from(&self) -> &'static str {
         match (&self.value, &self.default) {
             (Some(_), _) => "environment",
+            (None, _) if !self.known => "unknown",
             (None, Some(_)) => "default",
             (None, None) => "none",
         }
@@ -199,6 +213,26 @@ impl<'a> Organisation<'a> {
         Ok(Self { session, host })
     }
 
+    /// Without what one page repeats of another (R-15).
+    fn once<T>(rows: Vec<T>, id: impl Fn(&T) -> &Guid) -> Vec<T> {
+        let mut seen = HashSet::new();
+        let new = |row: &T| seen.insert(id(row).clone());
+        rows.into_iter().filter(new).collect()
+    }
+
+    /// What `next` gives, or nothing of it and why. What was read before it stays.
+    fn or_stopped(before: &mut Listing, next: Result<Listing>) -> Listing {
+        let next = next.unwrap_or_else(|error| Listing {
+            stopped: Some(error.to_string()),
+            ..Listing::default()
+        });
+        before.pages += next.pages;
+        if before.stopped.is_none() {
+            before.stopped.clone_from(&next.stopped);
+        }
+        next
+    }
+
     async fn all(&self, route: &'static Route, query: &[(&str, &str)]) -> Result<Listing> {
         let transport = &self.session.transport;
         let resource = Resource::Dataverse(self.host.clone());
@@ -223,7 +257,7 @@ impl<'a> Organisation<'a> {
             ("$orderby", "uniquename"),
         ];
         let mut listing = self.all(&SOLUTIONS, &query).await?;
-        let rows = listing.read(Solution::read)?;
+        let rows = Self::once(listing.read(Solution::read)?, |row| &row.id);
         let covers = "the solutions that a person can see in the portal and that your security \
                       roles let you read";
         let outcome = Self::outcome(&listing, covers);
@@ -287,18 +321,16 @@ impl<'a> Organisation<'a> {
                 .map(|id| format!("workflowid eq {}", id.as_str()))
                 .collect();
             let filter = each.join(" or ");
-            let listing = flow::workflows(transport, self.host.clone(), &filter, None).await?;
-            for record in &listing.rows {
-                found.insert(id(record, "workflowid")?);
+            let listing = flow::workflows(transport, self.host.clone(), &filter, None).await;
+            for record in &Self::or_stopped(&mut parts, listing).rows {
+                // One without its kind could be a flow, so it is not found.
+                let has_kind = record["category"].is_i64() && record["type"].is_i64();
+                let new = has_kind && found.insert(id(record, "workflowid")?);
                 // A solution can hold classic workflows and business rules too.
-                if flow::is_cloud_flow(record) {
+                if new && flow::is_cloud_flow(record) {
                     rows.push(flow::cloud_flow(record)?);
                 }
             }
-            if parts.stopped.is_none() {
-                parts.stopped = listing.stopped;
-            }
-            parts.pages += listing.pages;
         }
         rows.sort_by(|one, other| one.name.cmp(&other.name));
         let missing = ids.iter().filter(|id| !found.contains(id)).count();
@@ -324,7 +356,7 @@ impl<'a> Organisation<'a> {
             ("$orderby", "connectionreferencelogicalname"),
         ];
         let mut listing = self.all(&CONNECTION_REFERENCES, &query).await?;
-        let rows = listing.read(ConnectionReference::read)?;
+        let rows = Self::once(listing.read(ConnectionReference::read)?, |row| &row.id);
         let covers = "the connection references that your security roles let you read";
         let outcome = Self::outcome(&listing, covers);
         Ok(Rows { rows, outcome })
@@ -341,9 +373,10 @@ impl<'a> Organisation<'a> {
             ("$orderby", "schemaname"),
         ];
         let mut listing = self.all(&VARIABLES, &query).await?;
-        let mut rows = listing.read(Variable::read)?;
+        let mut rows = Self::once(listing.read(Variable::read)?, |row| &row.id);
         let query = [("$select", "value,_environmentvariabledefinitionid_value")];
-        let mut values = self.all(&VARIABLE_VALUES, &query).await?;
+        let values = self.all(&VARIABLE_VALUES, &query).await;
+        let mut values = Self::or_stopped(&mut listing, values);
         let set = values.read(|record| {
             let of = id(record, "_environmentvariabledefinitionid_value")?;
             Ok((of, text(record, "value")))
@@ -351,12 +384,11 @@ impl<'a> Organisation<'a> {
         let mut set: HashMap<Guid, Option<String>> = set.into_iter().collect();
         for row in &mut rows {
             row.value = set.remove(&row.id).flatten();
+            row.known = values.stopped.is_none();
         }
-        // Without all the values, one that is missing may be there.
         if listing.stopped.is_none() {
             listing.stopped = values.stopped;
         }
-        listing.pages += values.pages;
         let covers = "the environment variables that your security roles let you read";
         let outcome = Self::outcome(&listing, covers);
         Ok(Rows { rows, outcome })
