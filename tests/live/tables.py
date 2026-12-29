@@ -456,7 +456,7 @@ OUTPUT = {
     ("connection", "list"): [{"id": "connection", "title": "name", "connector": APIS, "health": {"connected"}, "statuses": [{"Connected"}],
                               "why": "message", "owner": "id", "created_at": "time"}],
     ("flow", "connections"): [{"key": APIS, "connector": APIS, "reference": "name", "connection": "connection", "bound": "flag",
-                               "health": {"connected", "none"}, "title": "name", "why": "message"}],
+                               "health": {"connected", "none", "unknown"}, "title": "name", "why": "message"}],
     ("flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
                           "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",
                           "seen_on": [{"flow-service", "dataverse"}]}],

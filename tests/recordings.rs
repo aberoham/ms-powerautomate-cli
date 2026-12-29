@@ -19,7 +19,8 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{content_host, sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 11] = [
+const PLACEHOLDERS: [(&str, &str); 12] = [
+    ("{org}", "org:contoso.crm.dynamics.com"),
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
     ("{flow}", "00000000-0000-4000-8000-000000000032"),
@@ -150,7 +151,11 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         (false, false) => "read",
     };
     let services = ["flow-service", "power-platform-api", "dataverse"];
-    let world = World::at_level(&services, level).await;
+    // `tests/live/run.py` records only an application with this.
+    let world = match words.iter().any(|word| word == "{org}") {
+        true => World::of_application().await,
+        false => World::at_level(&services, level).await,
+    };
     let log = Arc::default();
     let exchanges = step["exchanges"].as_array().unwrap();
     for (index, exchange) in exchanges.iter().enumerate() {

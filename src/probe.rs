@@ -61,10 +61,20 @@ impl Probe {
         }
     }
 
-    pub fn need(self) -> Need {
+    /// `organisation` is whether the target is `org:<host>`.
+    pub fn need(self, organisation: bool) -> Need {
         use ResourceName::{Dataverse, FlowService, PowerPlatformApi};
         const ENVIRONMENTS: &[ResourceName] = &[PowerPlatformApi, FlowService];
         Need::All(match self {
+            // Their target is no environment, so none is looked up.
+            Self::WorkflowKinds
+            | Self::WorkflowEtag
+            | Self::ClientdataShape
+            | Self::FlowrunShape
+                if organisation =>
+            {
+                &[&[Dataverse]]
+            }
             Self::FlowListVariants
             | Self::RunShape
             | Self::ActionShape

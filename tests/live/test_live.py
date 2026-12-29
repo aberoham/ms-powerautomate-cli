@@ -39,7 +39,7 @@ OTHER_HOST = "northwind" + ".crm4." + "dynamics.com"
 DOMAIN = NAME + "tests." + "onmicrosoft.com"
 VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
-    "ORG_ID": planted("org"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
+    "ORG_ID": planted("org"), "APPLICATION_ID": planted("application"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
     "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
     "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",

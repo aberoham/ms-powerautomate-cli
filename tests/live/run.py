@@ -5,7 +5,7 @@
 
 `docs/live-tests.md` says what it needs. Each scenario becomes a folder below target/live/NAME: `steps.json`, and one
 file for each exchange. Those files hold the tenant's data. `clean.py` makes the public form.
-A scenario that writes runs only when it is named.
+A scenario that writes runs only when it is named, and so does one that an application runs.
 """
 
 import argparse
@@ -34,7 +34,8 @@ class Run:
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
-                     "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{out}": str(raw / SAVED_CONTENT)}
+                     "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
+                     "{out}": str(raw / SAVED_CONTENT)}
         self.steps, self.good = [], True
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
@@ -105,30 +106,31 @@ class Stopped(Exception):
     """A scenario that writes goes no further."""
 
 
-def signed_in(program, env, settings):
+def signed_in(program, env, settings, application):
     """Stops unless `paflow` is signed in as the settings say. This command sends nothing."""
     done = subprocess.run([program, "auth", "status", "--json"], env=env, capture_output=True, text=True, timeout=120)
     try:
         found = json.loads(done.stdout)["results"]
     except (ValueError, KeyError):
         sys.exit("paflow auth status failed, so nothing was run. Is the account signed in?")
-    for name, expected in (("tenant_id", settings.tenant_id), ("client_id", settings.client_id),
-                           ("user_id", settings.user_id), ("account", settings.account)):
+    who = ((("client_id", settings.application_id), ("user_id", "none"), ("account", settings.application_id)) if application else
+           (("client_id", settings.client_id), ("user_id", settings.user_id), ("account", settings.account)))
+    for name, expected in (("tenant_id", settings.tenant_id), *who):
         if str(found[name]).lower() != expected.lower():
             sys.exit(f"the {name} of the sign-in is not the one in the variables, so nothing was run")
-    # Recordings are played back with all three.
-    for name in ("flow-service", "power-platform-api", "dataverse"):
+    # Recordings are played back with all that there are.
+    for name in ("dataverse",) if application else ("flow-service", "power-platform-api", "dataverse"):
         if found["resources"].get(name, {}).get("state") != "have":
             sys.exit(f"the sign-in does not have {name}, so nothing was run")
 
 
-def environment(port, certificate, settings):
+def environment(port, certificate, account):
     """The variables for `paflow`: no setting of this shell but where its sign-in is, and every request by the proxy."""
     kept = {"PAFLOW_CONFIG_DIR", "PAFLOW_TOKEN_STORE"}
     env = {name: value for name, value in os.environ.items()
            if (not name.startswith("PAFLOW_") or name in kept) and not name.lower().endswith("_proxy")}
     return {**env, "HTTPS_PROXY": f"http://127.0.0.1:{port}", "NO_PROXY": "", "PAFLOW_CA_BUNDLE": str(certificate),
-            "PAFLOW_ACCOUNT": settings.account, "PAFLOW_NO_INPUT": "true"}
+            "PAFLOW_ACCOUNT": account, "PAFLOW_NO_INPUT": "true"}
 
 
 def record(name, scenario, program, folder, settings):
@@ -139,6 +141,7 @@ def record(name, scenario, program, folder, settings):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
+    account = settings.application_id if scenario.application else settings.account
     conf = LIVE / ".proxy"
     certificate = conf / "mitmproxy-ca-cert.pem"
     proxy = subprocess.Popen(
@@ -156,8 +159,8 @@ def record(name, scenario, program, folder, settings):
             time.sleep(0.2)
         else:
             sys.exit("the proxy did not start, so nothing was run")
-        run = Run(program, raw, environment(port, certificate, settings), settings, scenario.writes)
-        signed_in(program, run.env, settings)
+        run = Run(program, raw, environment(port, certificate, account), settings, scenario.writes)
+        signed_in(program, run.env, settings, scenario.application)
         print(f"{name} ({'WRITES' if scenario.writes else 'reads'})")
         try:
             scenario(run)
@@ -192,7 +195,7 @@ def main():
     # Only this person can read what is written from here on.
     os.umask(0o077)
     LIVE.mkdir(parents=True, exist_ok=True)
-    names = options.scenarios or [name for name, scenario in scenarios.ALL.items() if not scenario.writes]
+    names = options.scenarios or [name for name, scenario in scenarios.ALL.items() if not (scenario.writes or scenario.application)]
     failed = [name for name in names
               if not record(name, scenarios.ALL[name], program, LIVE / options.run, settings)]
     if failed:

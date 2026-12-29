@@ -9,6 +9,7 @@
 use std::fmt;
 use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
+use crate::certificate::Certificate;
 use crate::env::{BrowserOpener, Clock};
 use crate::error::{OAuthError, PaflowError, Result};
 use crate::http::{HttpClient, Settings};
@@ -29,6 +31,7 @@ use crate::redact::{message_for_people, Redactor};
 use crate::token::SecretString;
 
 const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+const CLIENT_ASSERTION: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 /// The largest answer of the identity platform that is read.
 const MAX_ANSWER: usize = 1024 * 1024;
 
@@ -194,6 +197,45 @@ impl IdentityClient {
         let step = "getting a token without asking you";
         let (status, body) = self.post("token", &form).await?;
         self.answer(step, status, &body)
+    }
+
+    /// Gets a token for the application itself, which its certificate proves.
+    /// There is no refresh token: the next one is got the same way.
+    pub async fn redeem_certificate(&self, file: &Path, scope: &str) -> Result<TokenAnswer> {
+        let certificate = Certificate::read(file, &self.redactor)?;
+        let now = self.clock.now();
+        certificate.check_dates(now)?;
+        let audience = self.endpoint("token")?;
+        let assertion = certificate.assertion(self.client_id.as_str(), audience.as_str(), now)?;
+        self.redactor.register(assertion.expose());
+        let form = [
+            ("client_id", self.client_id.as_str()),
+            ("grant_type", "client_credentials"),
+            ("client_assertion_type", CLIENT_ASSERTION),
+            ("client_assertion", assertion.expose()),
+            ("scope", scope),
+        ];
+        let (status, body) = self.post("token", &form).await?;
+        let answer = self.answer("signing in as the application", status, &body);
+        // It is stored, and the service has nothing to add to what was asked.
+        let answer = answer.map(|answer| TokenAnswer {
+            scope: scope.to_owned(),
+            ..answer
+        });
+        answer.map_err(|error| {
+            // The certificate is not on the registration, or its time is over.
+            let unknown = error
+                .oauth()
+                .is_some_and(|refusal| refusal.codes.contains(&700_027));
+            match unknown {
+                true => error.context(format!(
+                    "the app registration does not accept this certificate, whose SHA-256 \
+                     thumbprint is {}; add it there",
+                    certificate.thumbprint()
+                )),
+                false => error,
+            }
+        })
     }
 
     /// The deadline is on the monotonic clock and taken when the code

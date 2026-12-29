@@ -39,6 +39,11 @@ pub fn allowed(options: &Options, credential: &Credential, administrator: bool) 
             "--no-write, or PAFLOW_NO_WRITE, forbids it".to_owned(),
         ));
     }
+    if credential.is_application() {
+        return Err(PaflowError::NotSent(
+            "it needs a signed-in person. An application only reads".to_owned(),
+        ));
+    }
     let access = credential.access;
     if administrator && !(access.writes() && credential.administers()) {
         return Err(PaflowError::NotSent(format!(
