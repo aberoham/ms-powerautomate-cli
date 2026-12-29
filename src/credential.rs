@@ -205,6 +205,11 @@ pub struct Credential {
     pub oid: Guid,
     pub client_id: Guid,
     pub access: Access,
+    /// Whether the sign-in told of the broad permission that the administrative
+    /// routes need. One from a version that did not know of it never gets that
+    /// permission by a renewal alone.
+    #[serde(default)]
+    administrative: bool,
     /// Made at each sign-in, and kept by refreshes, so that a command still
     /// running from an older sign-in cannot write over a newer one.
     sign_in: String,
@@ -262,6 +267,7 @@ impl Credential {
             oid: person.oid.clone(),
             client_id,
             access,
+            administrative: access.reads_as_administrator(),
             sign_in: crate::auth::random_urlsafe(16)?,
             refresh_token,
             resources: ResourceName::ALL
@@ -273,6 +279,20 @@ impl Credential {
 
     pub fn key(&self) -> String {
         store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
+    }
+
+    /// Whether the administrative routes are used.
+    pub fn administers(&self) -> bool {
+        self.administrative && self.access.reads_as_administrator()
+    }
+
+    /// The permissions to ask for, as those of this level.
+    pub fn asks_as(&self) -> Access {
+        match (self.administers(), self.access) {
+            (false, Access::AdminRead) => Access::Read,
+            (false, Access::AdminWrite) => Access::Write,
+            (_, access) => access,
+        }
     }
 
     pub fn refresh_token(&self) -> &SecretString {
@@ -465,6 +485,7 @@ pub struct StoredTokens {
     lock: Option<StateLock>,
     redactor: Arc<Redactor>,
     clock: Arc<dyn Clock>,
+    administers: bool,
     current: tokio::sync::Mutex<Current>,
 }
 
@@ -492,6 +513,7 @@ impl StoredTokens {
             lock: env.state_lock.clone(),
             redactor: env.redactor.clone(),
             clock: env.clock.clone(),
+            administers: credential.administers(),
             current: tokio::sync::Mutex::new(Current {
                 credential,
                 refused: BTreeMap::new(),
@@ -520,7 +542,7 @@ impl StoredTokens {
             .identity
             .redeem(
                 &redeemed,
-                &self.cloud.scopes(resource, current.credential.access),
+                &self.cloud.scopes(resource, current.credential.asks_as()),
             )
             .await
             .map_err(|error| match State::from_refusal(&error) {
@@ -557,6 +579,10 @@ impl StoredTokens {
 impl TokenProvider for StoredTokens {
     fn caller(&self) -> Caller {
         Caller::Delegated
+    }
+
+    fn administers(&self) -> bool {
+        self.administers
     }
 
     async fn token(&self, resource: &Resource, min_validity: Duration) -> Result<AccessToken> {

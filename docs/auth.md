@@ -72,7 +72,7 @@ nothing else from your tenant.
 ## 2. What each resource gives
 
 `paflow` reads environments, flows, their definitions, runs and trigger history, what is in a solution, connections and
-owners. What an administrator sees of other people's flows comes in a later version.
+owners, and for an administrator other people's flows and their runs.
 
 | Resource | What it gives, now or later | Without it |
 |---|---|---|
@@ -117,7 +117,9 @@ if a service still needs consent. `paflow auth status` then shows which services
   a registration made with `--with-writes`. The default is `read`.
 - `--access admin-read` lets `paflow admin` read other people's flows, and needs a registration made with
   `--with-admin`. Your own role decides what you then see. The token could change flows too: the level limits
-  this tool alone. `--access admin-write` is both.
+  this tool alone. `--access admin-write` is `write` and `admin-read` together. A sign-in at
+  `admin-read` by a version before this one never gets the permission by itself: sign in again.
+  `paflow admin flow uses` asks the Power Platform API alone, and needs the level and not that permission.
 - Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input`, `auth login` refuses, and
   `auth add-resource` does what it can without a person and refuses when one is needed.
 

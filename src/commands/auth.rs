@@ -256,12 +256,8 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
              do."
         )?;
     }
-    if chosen.contains(&ResourceName::FlowService) && args.access.reads_as_administrator() {
-        writeln!(
-            env.stderr,
-            "The administrative routes ask for a permission that allows everything you can do on \
-             the flow service, changes too, whatever the access level."
-        )?;
+    if chosen.contains(&ResourceName::FlowService) {
+        warn_of_breadth(env, args.access)?;
     }
     let mut refused: BTreeMap<ResourceName, ResourceRecord> = BTreeMap::new();
     let mut credential = None;
@@ -352,6 +348,17 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     describe(env, options, &credential)
 }
 
+fn warn_of_breadth(env: &mut Env, access: Access) -> Result<()> {
+    if access.reads_as_administrator() {
+        writeln!(
+            env.stderr,
+            "The administrative routes ask for a permission that allows everything you can do on \
+             the flow service, changes too, whatever the access level."
+        )?;
+    }
+    Ok(())
+}
+
 /// A token for one more service.
 struct Joined {
     answer: TokenAnswer,
@@ -369,7 +376,7 @@ async fn join(
     resource: &Resource,
     no_input: bool,
 ) -> Result<Joined> {
-    let scopes = crate::cloud::PUBLIC.scopes(resource, credential.access);
+    let scopes = crate::cloud::PUBLIC.scopes(resource, credential.asks_as());
     let redeemed = credential.refresh_token().clone();
     let error = match identity.redeem(&redeemed, &scopes).await {
         Ok(answer) => {
@@ -578,6 +585,9 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         env.clock.clone(),
     );
     let how = args.how.interaction(env);
+    if resource == Resource::FlowService {
+        warn_of_breadth(env, credential.asks_as())?;
+    }
     let joined = join(
         env,
         &identity,

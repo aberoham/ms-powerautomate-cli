@@ -104,6 +104,7 @@ impl World {
             "oid": PERSON,
             "client_id": CLIENT,
             "access": access,
+            "administrative": access.starts_with("admin-"),
             "sign_in": "one",
             "refresh_token": "canary-refresh",
             "resources": {
@@ -163,6 +164,9 @@ impl World {
         for text in [run.captured.stdout.text(), run.captured.stderr.text()] {
             assert!(!text.contains("canary"), "{text}");
         }
+        // A mock server that is dropped waits for a lock of tokio, without
+        // tokio. A task that has used up its turn would never get it.
+        tokio::task::yield_now().await;
         run
     }
 }

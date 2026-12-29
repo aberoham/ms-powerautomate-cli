@@ -47,6 +47,9 @@ python3 tests/live/clean.py            # writes tests/recordings
 cargo test --test recordings --test fixture_lint
 ```
 
+The player signs in at the lowest level that a command needs, so record with the same: `admin` with a sign-in at `admin-read`, and every
+other scenario that only reads at `read`. Name `admin` when you record it, and leave it out of the others.
+
 `run.py` stops before the first request unless `paflow auth status` agrees with the variables. It writes to
 `target/live/recorded`, which git ignores. **Those files hold the tenant's data. Do not share them.** Tokens and cookies
 are not written, and an answer that repeats one is refused. The proxy does not open connections to the identity platform, and in a scenario that only reads it

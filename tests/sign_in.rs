@@ -943,3 +943,52 @@ fn r03_a_credential_belongs_to_one_cloud_tenant_person_and_registration() {
     assert_eq!(keys.len(), 6);
     assert!(keys.iter().all(|key| key.len() == 70 && !key.contains(':')));
 }
+
+/// The names of the permissions that the token of the flow service came with.
+fn permissions(shown: &Value) -> Vec<String> {
+    let tokens = shown["tokens"].as_array().unwrap();
+    let one = tokens.iter().find(|token| token["for"] == "flow-service");
+    let scope = one.unwrap()["scope"].as_str().unwrap();
+    let last = |name: &str| name.rsplit('/').next().unwrap().to_owned();
+    let names = scope.split_whitespace().map(last);
+    let own = ["openid", "profile", "offline_access"];
+    names.filter(|name| !own.contains(&name.as_str())).collect()
+}
+
+#[tokio::test]
+async fn each_level_asks_for_its_own_permissions_and_a_renewal_for_no_more() {
+    let read = ["Flows.Read.All", "Activity.Read.All"];
+    for (level, more) in [
+        ("read", &[][..]),
+        ("write", &["Flows.Manage.All"]),
+        ("admin-read", &["User"]),
+        ("admin-write", &["Flows.Manage.All", "User"]),
+    ] {
+        let store = Arc::new(MemoryStore::default());
+        let world = World::with(store.clone()).await;
+        let wanted = [&read[..], more].concat();
+        let args = ["--resources", "flow-service", "--access", level];
+        let run = world.login(&args).await;
+        let warned = run.captured.stderr.text().contains("changes too");
+        assert_eq!(warned, more.contains(&"User"), "{level}");
+        assert_eq!(permissions(&results(&run)), wanted, "{level}");
+        let renew = ["auth", "refresh", "--json"];
+        assert_eq!(permissions(&results(&world.run(&renew).await)), wanted);
+
+        // As a version stored it that did not know of the permission.
+        let text = secrets::find_value(store.as_ref(), &only_key());
+        let mut old: Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("administrative");
+        secrets::store_value_repairing(store.as_ref(), &only_key(), &old.to_string()).unwrap();
+        let renewed = permissions(&results(&world.run(&renew).await));
+        assert!(
+            !renewed.contains(&"User".to_owned()),
+            "{level}: {renewed:?}"
+        );
+        if level.starts_with("admin-") {
+            let args = ["admin", "flow", "list", TENANT, "--json"];
+            let told = failure(&world.run(&args).await);
+            assert!(told.contains("Sign in again"), "{told}");
+        }
+    }
+}

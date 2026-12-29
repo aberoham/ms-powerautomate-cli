@@ -16,7 +16,7 @@ use crate::commands::{
 use crate::credential::ResourceName;
 use crate::env::Env;
 use crate::error::Result;
-use crate::flow::Place;
+use crate::flow::{Place, Surface};
 use crate::output::OutputFormat;
 use crate::run::{Rows, Runs};
 
@@ -62,7 +62,8 @@ pub struct ListArgs {
     environment: Option<String>,
     #[arg(
         long,
-        help = "Only deleted flows that can still be restored, as far as the service shows them"
+        help = "Only deleted flows that can still be restored, as far as the service shows them, and \
+                those whose state is not known"
     )]
     deleted: bool,
     #[arg(
@@ -148,9 +149,11 @@ async fn open(
     env: &mut Env,
     options: &Options,
     environment: Option<&str>,
+    surface: Surface,
 ) -> Result<(Session, Place)> {
     let session = Session::open(env, options)?;
     admin::allowed(&session.credential)?;
+    surface.is_had(&session.credential)?;
     let default = default_environment(env, &session.credential)?;
     let target = options.target(default.as_deref());
     target.choose(environment)?;
@@ -160,7 +163,7 @@ async fn open(
 }
 
 fn with_details(document: &mut Value, details: Option<&Details>) {
-    document["connectors"] = json!(details.map(|details| &details.connectors));
+    document["connectors"] = json!(details.and_then(|details| details.connectors.as_ref()));
     if let Some(details) = details {
         document["triggers"] = json!(details.triggers);
         document["suspension_reason"] = json!(details.reason);
@@ -173,7 +176,8 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         false => &["NAME", "STATE", "CREATOR", "MODIFIED", "FLOW"],
     };
     let mut table = Table::new(options, headers)?;
-    let (session, place) = open(env, options, args.environment.as_deref()).await?;
+    let (session, place) =
+        open(env, options, args.environment.as_deref(), Surface::Service).await?;
     let which = match args.deleted {
         true => Which::Deleted,
         false => Which::Present,
@@ -204,12 +208,13 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
             true => {
                 let told = details.as_ref();
                 let triggers = told.and_then(|told| told.triggers.clone());
-                let connectors = told.map(|told| told.connectors.join(", "));
+                let connectors = told.and_then(|told| told.connectors.as_ref());
+                let connectors = connectors.map(|names| names.join(", "));
                 vec![
                     name,
                     state,
                     triggers.unwrap_or_default().join(", "),
-                    connectors.unwrap_or_else(|| "not read".to_owned()),
+                    connectors.unwrap_or_else(|| "unknown".to_owned()),
                     modified,
                     row.reference(),
                 ]
@@ -256,7 +261,10 @@ async fn get(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome
     let session = Session::open(env, options)?;
     let (place, reference) = open_admin(env, options, &session, &args).await?;
     let (found, details) = admin::find(&session, &place, &reference).await?;
-    let connectors = details.connectors.join(", ");
+    let connectors = match &details.connectors {
+        Some(names) => names.join(", "),
+        None => "unknown".to_owned(),
+    };
     let more = (!connectors.is_empty()).then(|| ("connectors".to_owned(), connectors));
     let mut document = found.document();
     with_details(&mut document, Some(&details));
@@ -266,13 +274,13 @@ async fn get(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome
 async fn uses(env: &mut Env, options: &Options, args: UsesArgs) -> Result<Outcome> {
     let connector = admin::connector(&args.connector)?;
     let mut table = Table::new(options, &["NAME", "STATE", "TRIGGER", "OPERATIONS", "FLOW"])?;
-    let (session, place) = open(env, options, args.environment.as_deref()).await?;
+    let (session, place) = open(env, options, args.environment.as_deref(), Surface::Ppapi).await?;
     let Rows { rows, outcome } = admin::uses(&session, &place, &connector).await?;
     for row in &rows {
         table.push(vec![
             row.name.clone().unwrap_or_default(),
             row.state.as_str().to_owned(),
-            crate::commands::solution::yes(Some(row.starts)),
+            crate::commands::solution::yes(row.starts),
             row.operations.join(", "),
             row.reference(),
         ]);

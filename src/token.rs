@@ -88,6 +88,10 @@ pub struct AccessToken {
 pub trait TokenProvider: Send + Sync {
     /// Known before any token is asked for.
     fn caller(&self) -> Caller;
+    /// Whether the administrative routes may be used with it (R-06).
+    fn administers(&self) -> bool {
+        false
+    }
     /// A token for `resource`, valid for at least `min_validity`. It is got
     /// silently or not at all (R-39).
     async fn token(&self, resource: &Resource, min_validity: Duration) -> Result<AccessToken>;

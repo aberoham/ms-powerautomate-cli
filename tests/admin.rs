@@ -302,3 +302,56 @@ async fn runs_and_owners_come_from_the_administrative_routes() {
     .await;
     assert_eq!(column(&listed, "role"), ["Owner"]);
 }
+
+fn list_of_names() -> String {
+    format!("/powerautomate/environments/{ENVIRONMENT}/cloudFlows")
+}
+
+const USES: [&str; 6] = [
+    "admin",
+    "flow",
+    "uses",
+    ENVIRONMENT,
+    "--connector",
+    "office365",
+];
+
+#[tokio::test]
+async fn names_that_were_not_all_read_are_told_and_what_is_unknown_stays_so() {
+    let world = world("admin-read", true).await;
+    let used = |flow: &str| json!({"workflowId": flow, "connector": "office365"});
+    let rows = json!({"value": [used(FLOW), used(OTHER)]});
+    answer(&world.platform, &actions(), &[], 200, rows).await;
+    let foreign = "https://foreign.contoso.example/more";
+    let first = json!({"nextLink": foreign, "value": [
+        {"workflowId": FLOW, "name": "Contoso Flow", "stateCode": "Activated"},
+    ]});
+    answer(&world.platform, &list_of_names(), &[], 200, first).await;
+    let listed = run(&world, &USES, 4).await;
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+    assert_eq!(
+        column(&listed, "name"),
+        [Value::Null, json!("Contoso Flow")]
+    );
+    assert_eq!(column(&listed, "is_trigger"), [Value::Null, Value::Null]);
+}
+
+#[tokio::test]
+async fn a_service_that_was_not_signed_in_to_is_missed_before_anything_is_asked() {
+    for (services, args) in [
+        (
+            "power-platform-api",
+            ["admin", "flow", "list", ENVIRONMENT].to_vec(),
+        ),
+        (
+            "power-platform-api",
+            vec!["admin", "flow", "get", ENVIRONMENT, FLOW],
+        ),
+        ("flow-service", USES.to_vec()),
+    ] {
+        let world = World::at_level(&[services], "admin-read").await;
+        run(&world, &args, 1).await;
+        assert!(sent(&world.platform).await.is_empty());
+        assert!(sent(&world.flow).await.is_empty());
+    }
+}

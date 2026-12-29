@@ -328,6 +328,7 @@ class Searching(unittest.TestCase):
             self.assertTrue(list(clean.left([text], SETTINGS)), text[:3])
         for name in clean.tables.LONG_NAMES:
             self.assertEqual([], list(clean.left([name], SETTINGS)))
+            self.assertTrue(list(clean.left(["x" * 20 + "-" + name.strip("/_") + "-" + "x" * 20], SETTINGS)), name)
             self.assertTrue(list(clean.left(["abc" + name.strip("/_") + "x" * 40], SETTINGS)), name)
         self.assertTrue(list(clean.left(["Payroll"], SETTINGS, ["payroll"])))
         self.assertTrue(list(clean.left(["for Dana."], SETTINGS)))

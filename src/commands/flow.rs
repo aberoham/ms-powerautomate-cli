@@ -455,6 +455,7 @@ pub async fn open_admin(
     args: &OnlyFlow,
 ) -> Result<(Place, FlowRef)> {
     crate::admin::allowed(&session.credential)?;
+    Surface::Service.is_had(&session.credential)?;
     let default = default_environment(env, &session.credential)?;
     need_admin(args, options.target(default.as_deref()))?;
     let target = options.target(default.as_deref());
@@ -654,7 +655,7 @@ pub async fn disable(
     administrator: bool,
 ) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, session.credential.access, administrator)?;
+    safety::allowed(options, &session.credential, administrator)?;
     let stop = match administrator {
         true => &ADMIN_STOP_FLOW,
         false => &STOP_FLOW,
@@ -764,7 +765,7 @@ pub async fn delete(
     administrator: bool,
 ) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, session.credential.access, administrator)?;
+    safety::allowed(options, &session.credential, administrator)?;
     let remove = match administrator {
         true => &ADMIN_DELETE_FLOW,
         false => &DELETE_FLOW,
