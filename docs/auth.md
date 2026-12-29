@@ -1,8 +1,8 @@
 # Signing in
 
 > **`paflow` cannot sign in yet.** That arrives with step 1.3 of [the specification](SPEC.md). What you can do
-> now is ask for the app registration it will need. Nothing on this page has been tried on a live
-> tenant. Labels such as (Docs) say where a claim came from; `SPEC.md` explains them.
+> now is ask for the app registration it will need. Of this page, only the script has been tried on a
+> live tenant. Labels such as (Docs) say where a claim came from; `SPEC.md` explains them.
 
 `paflow` will sign in as a person, through an app registration that belongs to your organisation. It ships
 no client id. Do not reuse the registration of another tool: it would widen what that tool may do.
@@ -21,7 +21,7 @@ role.
 az login --tenant <tenant-id>
 export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 ./contrib/create-paflow-app.sh            # reads the tenant and prints the plan; changes nothing
-./contrib/create-paflow-app.sh --apply    # changes the tenant: a person's decision, never an agent's
+./contrib/create-paflow-app.sh --apply    # changes the tenant: a person's decision
 ```
 
 | Variable or option | Meaning |
