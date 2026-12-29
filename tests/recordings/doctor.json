@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 11,
+    "count": 12,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -300,6 +300,12 @@
      },
      {
       "check": "flow disable",
+      "evidence": "needs the access level write, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "flow delete",
       "evidence": "needs the access level write, and this sign-in has read",
       "section": "Commands",
       "status": "missing"
