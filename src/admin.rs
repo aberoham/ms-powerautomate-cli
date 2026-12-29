@@ -233,6 +233,7 @@ pub async fn find(
     place: &Place,
     reference: &FlowRef,
 ) -> Result<(Flow, Details)> {
+    let mut listed = None;
     let id = match reference {
         FlowRef::Service(id) => id.as_str().to_owned(),
         FlowRef::Workflow(id) => id.as_str().to_owned(),
@@ -253,10 +254,24 @@ pub async fn find(
             let found = found.ok_or(PaflowError::FlowNotFound)?;
             let row = found.workflow.as_ref().map(WorkflowId::as_str);
             let id = row.or(found.service.as_ref().map(|name| name.as_str()));
-            id.ok_or(PaflowError::FlowNotFound)?.to_owned()
+            let id = id.ok_or(PaflowError::FlowNotFound)?.to_owned();
+            listed = Some(found);
+            id
         }
     };
-    let (found, record) = one(session, place, &id).await?;
+    let (mut found, record) = one(session, place, &id).await?;
+    if let Some(listed) = listed {
+        // What only the list says is not lost.
+        if listed.workflow.is_some() && listed.workflow != found.workflow {
+            return Err(PaflowError::message(
+                "the flow service's list and its record do not agree which row in Dataverse the \
+                 flow has",
+            ));
+        }
+        if listed.state != found.state {
+            found.states.extend(listed.states);
+        }
+    }
     let is = |known: Option<&str>| known.is_some_and(|known| known.eq_ignore_ascii_case(&id));
     // The kind that was typed is the kind that is meant (R-18).
     let meant = match reference {

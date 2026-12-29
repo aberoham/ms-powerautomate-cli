@@ -3,10 +3,10 @@
 //! (`docs/SPEC.md` sections 7.2 and 7.3).
 //!
 //! The service is never guessed, and there is no second choice. A flow with a
-//! row in Dataverse is changed there. The flow service is used only where the
-//! environment has no database.
+//! row in Dataverse is changed there. The flow service is used only for a flow
+//! without one: the environment has no database, or neither service has a row.
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::admin;
 use crate::commands::Session;
@@ -139,6 +139,9 @@ impl Subject {
             // database for it. A later read that is silent does not settle it.
             (None, Some(_)) => return Err(row_stated()),
             (organisation, None) => {
+                if names_a_row(&found) {
+                    return Err(row_stated());
+                }
                 let id = found.service.as_ref().ok_or_else(row_stated)?;
                 // A flow that is older than the database can lack a row
                 // (Observed 2026-12-29). Dataverse has to agree.
@@ -188,7 +191,7 @@ impl Subject {
         let (flow, version) = match at.surface {
             Surface::Service => {
                 let found = Flow::read(at.surface, &record)?;
-                if found.workflow.is_some() {
+                if names_a_row(&found) || stated(&record, "/properties/workflowUniqueId") {
                     return Err(row_stated());
                 }
                 let name = found.service.as_ref().map(FlowName::as_str);
@@ -196,8 +199,7 @@ impl Subject {
                     return Err(another());
                 }
                 // An owner that cannot be read is not the creator.
-                let stated = record.pointer("/properties/owningUser");
-                if stated.is_some_and(|owner| !owner.is_null()) && found.owner_in_entra.is_none() {
+                if stated(&record, "/properties/owningUser") && found.owner_in_entra.is_none() {
                     return Err(missing("its owner"));
                 }
                 // This service guards nothing, so the time is all there is.
@@ -375,6 +377,15 @@ fn missing(what: &str) -> PaflowError {
 
 fn another() -> PaflowError {
     PaflowError::NotSent("the service answered with another flow than the one asked for".to_owned())
+}
+
+fn stated(record: &Value, at: &str) -> bool {
+    record.pointer(at).is_some_and(|value| !value.is_null())
+}
+
+/// Whether the flow service gives any id that a row in Dataverse has.
+fn names_a_row(flow: &Flow) -> bool {
+    flow.workflow.is_some() || flow.unique.is_some() || flow.resource.is_some()
 }
 
 fn row_stated() -> PaflowError {

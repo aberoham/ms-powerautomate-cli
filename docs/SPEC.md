@@ -1186,8 +1186,8 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   and none is retried.
 - **No unconditional replacement.** The flow service documents no `If-Match`. A route there that
   replaces content is not offered until a precondition is shown to work.
-- **An unconditional delete or stop is offered, and says what it is.** A flow outside a solution
-  exists on the flow service alone, and that is where most clean-up is. For those two operations
+- **An unconditional delete or stop is offered, and says what it is.** A flow without a row in Dataverse
+  exists on the flow service alone, and much of the clean-up is there. For those two operations
   the tool reads the flow again as the last thing before sending and stops if the fingerprint
   differs from the plan's. **A window remains, and its length is not known.** The plan says:
   "this request carries no precondition; a change made after the last read is not detected", and
@@ -1238,7 +1238,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 
 **Phase W, the clean-up writes.**
 
-| Write | Flow in a solution | Flow outside a solution | Approval | Known before it ships |
+| Write | Flow with a row in Dataverse | Flow without one | Approval | Known before it ships |
 |---|---|---|---|---|
 | `flow disable <env> <flow>` | Dataverse `PATCH` of the state, with `If-Match` | flow service `stop` | `y` or `--yes` | Observed 2026-12-29: Q13, `statecode` alone is enough and `paflow` sends both, and `stop` answers the same for a flow already off |
 | `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the first eight characters of the flow's id, which the plan shows beside its name, owner and route; `--yes` only with `--expect-digest` | Observed 2026-12-29: both surfaces delete a flow that is on or off, and a deleted flow is 404 on both at once (`docs/api-notes.md`) |
