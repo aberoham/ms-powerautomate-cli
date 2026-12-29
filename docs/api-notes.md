@@ -147,3 +147,14 @@ one without it can read runs was not tried (Q1).
 - **Q8, runs.** The Power Platform API's `flowRuns` gave the same runs as the table, without the error. `$top` works and gives a
   next link. **`$filter`, `$orderby`, `status` and `startTime` are ignored, and nothing says so. With the flow's id in capital
   letters the answer is 204, as for a flow without runs,** while `cloudFlows?workflowId=` takes both forms.
+
+## Solutions, connection references and environment variables (2026-12-29)
+
+- `solutions?$filter=isvisible eq true` gives what the portal shows, the solution `Default` among it. As a solution's parts,
+  `Default` has every flow of the environment, also the flows that nobody put in a solution, and Microsoft's own.
+- `solutioncomponents?$filter=componenttype eq 29 and _solutionid_value eq <id>` gives the flows of one. `objectid` is the
+  `workflowid`. A flow made with the header `MSCRM.SolutionUniqueName` was there at once.
+- `connectionreferences`: `connectionid` is `null` for one that nobody bound. `connectorid` is
+  `/providers/Microsoft.PowerApps/apis/<connector>`.
+- `environmentvariabledefinitions`: `type` was 100000000 for a string, 100000001 for a number and 100000002 for a boolean, all
+  three with a default. `environmentvariablevalues` has a row only for a definition that somebody set here.

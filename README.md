@@ -46,6 +46,8 @@ paflow run list <environment> <flow> --status failed --since 7d
 paflow run actions <environment> <flow> <run>      # what each step did, in the order they started
 paflow run content <environment> <flow> <run> <action> --output --out result.json   # save what came out of one step
 paflow trigger history <environment> <flow> <trigger>    # did it look at all, and why did it not start a run
+paflow solution flows <environment> <solution>
+paflow connref list <environment>                  # which references no connection is bound to
 ```
 
 `--json` prints a result for a program. A list that could not be read to its end says so, and that exits

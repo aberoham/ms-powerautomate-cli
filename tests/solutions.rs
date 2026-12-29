@@ -56,7 +56,7 @@ async fn list(world: &World, name: &str, rows: Value) {
 }
 
 async fn run(world: &World, args: &[&str], code: i32) -> Value {
-    document(&world.run(args).await, code)
+    document(&world.run(&[args, &["--json"]].concat()).await, code)
 }
 
 fn row(id: &str, category: u32) -> Value {
@@ -226,7 +226,10 @@ async fn without_dataverse_nothing_is_sent() {
         &["connref", "list", ENVIRONMENT],
         &["envvar", "list", ENVIRONMENT],
     ] {
-        assert_eq!(failure_code(&world.run(args).await), "SignInNeeded");
+        assert_eq!(
+            failure_code(&world.run(&[args, &["--json"]].concat()).await),
+            "SignInNeeded"
+        );
     }
     assert!(sent(&world.platform).await.is_empty() && sent(&world.flow).await.is_empty());
 }

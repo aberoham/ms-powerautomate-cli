@@ -525,6 +525,7 @@ src/
   model/  wire.rs definition.rs inventory.rs
   run.rs                      runs, actions and triggers of the flow service
   run_copy.rs                 the runs that Dataverse has a copy of
+  solution.rs                 solutions, connection references and environment variables
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -1420,7 +1421,8 @@ themselves are Assumptions until run):
 | Solutions a flow is in | `solutioncomponents` with `componenttype eq 29`, never `workflow.solutionid`. A flow can be in several. Ids are asked for in chunks, not one long filter |
 | A flow moved into a solution | may still use direct connections and not references (Docs) |
 | Runs of a flow | `flowrun` is an elastic table. Its `workflowid` is a **string**, and the lookup is `_workflow_value`. Both hold the row of the flow (Observed 2026-12-29), and the lookup is the one asked by. No `$expand`: there is no property for the flow. A single row needs its `partitionid` |
-| Connection references | an empty `connectionid` is an unbound reference |
+| Connection references | an empty `connectionid` is an unbound reference (Observed 2026-12-29: `null`) |
+| The solution `Default` | has every flow of the environment as its parts, so being in it says nothing (Observed 2026-12-29). A part whose row cannot be read may be a flow, or a classic workflow: it counts as `unresolved` |
 
 ---
 

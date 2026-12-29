@@ -50,12 +50,13 @@ REGIONS = ["crm", *(f"crm{number}" for number in (4, 2, 3, 5, 6, 7, 8, 11, 12, 1
 # What `tests/support/world.rs` is set up with.
 ENVIRONMENT_NAME = "Contoso Dev"
 FLOW_NAME = "Contoso Flow"
+SOLUTION_NAME = "Contoso Solution"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     r"(?:default)?" + re.escape(MADE_UP.replace("-", "")) + r"\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com",
-    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
+    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"08580{22}\d{3}CU01",
     # What stands between the ids in the path of something below a flow.
     r"/(?:runs|actions|triggers|histories|repetitions|scopeRepetitions)(?=/)",
@@ -119,7 +120,7 @@ class Cleaner:
         # The parts of sentences that are not replaced values, with their places.
         self.sentences = []
         self.kind_run(settings.run_id, "")
-        for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME),
+        for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME), (settings.solution_name, SOLUTION_NAME),
                           (settings.account, ACCOUNT)):
             self.note(real, new)
 
@@ -236,6 +237,10 @@ class Cleaner:
         if text.casefold() not in self.replaced:
             self.note(text, f"Made-up name {self.number('name', text.casefold())}")
         return self.replaced[text.casefold()]
+
+    def kind_setting(self, text, at):
+        """The value of a variable. One such as `no` is a word of every sentence, so it is replaced only here."""
+        return self.kind_name(text, at) if len(text) > 3 else f"value {self.number('setting', text)}"
 
     def kind_run(self, text, at):
         """The id of a run, which the service also takes for what the run is tracked by."""
@@ -461,6 +466,10 @@ class Cleaner:
         if found:
             made = self.kind_id(found[1], at)
             return made and f"_workflow_value eq {made}"
+        found = re.fullmatch(r"componenttype eq 29 and _solutionid_value eq (\S+)", text)
+        if found:
+            made = self.kind_id(found[1], at)
+            return made and f"componenttype eq 29 and _solutionid_value eq {made}"
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")
@@ -650,7 +659,7 @@ def left(document, settings, replaced=()):
         else:
             needles |= set(spellings(word))
     for at, text in strings(document):
-        if STAND_INS.fullmatch(text) or SCHEMA.fullmatch(text) or text in tables.KINDS:
+        if STAND_INS.fullmatch(text) or SCHEMA.fullmatch(text) or text in tables.KINDS | tables.CONNECTORS:
             continue
         for layer in layers(text):
             rest = STAND_INS.sub(" ", SCHEMA.sub(" ", layer))
@@ -663,7 +672,7 @@ def left(document, settings, replaced=()):
             elif re.search(r"eyJ[\w-]{8,}|[^\s@\"]+@(?!odata\.(?:context|etag|nextLink|bind|count)\b)[\w-]+\.[\w.-]+|"
                            r"[\w-]+\.(?:crm\d*\.dynamics|onmicrosoft|sharepoint)\.com|environment\.api\.powerplatform", rest):
                 yield f"{at}: a token, an address or a host"
-            elif re.search(r"[A-Za-z0-9+/_=-]{40,}", rest):
+            elif re.search(r"[A-Za-z0-9+/_=-]{40,}", rest.replace(tables.LONG_COLUMN, " ")):
                 yield f"{at}: a long encoded text"
             else:
                 continue

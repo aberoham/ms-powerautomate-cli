@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -86,6 +86,16 @@ def run_copy(paflow):
         paflow("run", "list", *flow, "--source", source, expect=4)
         paflow("run", "list", *flow, "--source", source, "--status", "succeeded", "--accept-lossy")
         paflow("run", "list", "{env}", "workflow:{unknown}", "--source", source, expect=1)
+
+
+@scenario(writes=False)
+def solutions(paflow):
+    paflow("solution", "list", "{env}")
+    paflow("solution", "flows", "{env}", "{solution}")
+    paflow("solution", "flows", "{env}", "{unknown}", expect=1)
+    paflow("connref", "list", "{env}")
+    paflow("envvar", "list", "{env}")
+    paflow("envvar", "list", "{env}", "--show-values")
 
 
 @scenario(writes=False)

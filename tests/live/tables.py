@@ -200,6 +200,27 @@ PLATFORM_RUN = {
 }
 # How long the copy is kept: 28 days unless somebody chose otherwise.
 ORGANISATION = {"@odata.etag": "etag", "organizationid": "id", "flowruntimetoliveinseconds": "number"}
+# --- Around flows. All Observed 2026-12-29.
+
+SOLUTION_COLUMNS = "solutionid,uniquename,friendlyname,version,ismanaged,installedon"
+REFERENCE_COLUMNS = ("connectionreferenceid,connectionreferencelogicalname,connectionreferencedisplayname,connectorid,connectionid,"
+                     "statecode,ismanaged,_ownerid_value")
+VARIABLE_COLUMNS = "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged"
+# After an encoded comma it is as long as an encoded secret, and is none.
+LONG_COLUMN = "_environmentvariabledefinitionid_value"
+VALUE_COLUMNS = f"value,{LONG_COLUMN}"
+SOLUTION = {"@odata.etag": "etag", "solutionid": "id", "uniquename": "name", "friendlyname": "name", "version": "version",
+            "ismanaged": "flag", "installedon": "time", "_publisherid_value": "id"}
+CONNECTORS = {f"/providers/Microsoft.PowerApps/apis/{name}" for name in ("shared_commondataserviceforapps", "shared_conversionservice")}
+REFERENCE = {
+    "@odata.etag": "etag", "connectionreferenceid": "id", "connectionreferencelogicalname": "name",
+    "connectionreferencedisplayname": "name", "connectorid": CONNECTORS, "connectionid": "name", "statecode": "number",
+    "ismanaged": "flag", "_ownerid_value": "id"}
+VARIABLE = {"@odata.etag": "etag", "environmentvariabledefinitionid": "id", "schemaname": "name", "displayname": "name",
+            "type": "number", "defaultvalue": "setting", "ismanaged": "flag"}
+VALUE = {"@odata.etag": "etag", "environmentvariablevalueid": "id", "value": "setting", "_environmentvariabledefinitionid_value": "id"}
+CONTEXTS |= {f"solutions({SOLUTION_COLUMNS})", "solutioncomponents(objectid)", f"connectionreferences({REFERENCE_COLUMNS})",
+             f"environmentvariabledefinitions({VARIABLE_COLUMNS})", f"environmentvariablevalues({VALUE_COLUMNS})"}
 # These are as long as an encoded secret, and are none.
 KINDS = {f"{FLOWS}/{below}" for below in (
     "runs", "runs/actions", "runs/actions/repetitions", "runs/actions/scopeRepetitions", "triggers", "triggers/histories")}
@@ -233,6 +254,11 @@ ROUTES = [
         ("runs/{run}/actions/{step}", ACTION), ("runs/{run}/actions/{step}/repetitions/{round}", REPETITION), ("runs/{run}/actions/{step}/repetitions", rows(REPETITION)),
         ("runs/{run}/actions/{step}/scopeRepetitions", rows(REPETITION)), ("triggers", rows(TRIGGER)),
         ("triggers/{step}/histories", rows(FIRING)))),
+    Route("dataverse", "/api/data/v9.2/solutions", rows(SOLUTION)),
+    Route("dataverse", "/api/data/v9.2/solutioncomponents", rows({"@odata.etag": "etag", "solutioncomponentid": "id", "objectid": "id"})),
+    Route("dataverse", "/api/data/v9.2/connectionreferences", rows(REFERENCE)),
+    Route("dataverse", "/api/data/v9.2/environmentvariabledefinitions", rows(VARIABLE)),
+    Route("dataverse", "/api/data/v9.2/environmentvariablevalues", rows(VALUE)),
     # Answers with nothing.
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
 ]
@@ -265,11 +291,12 @@ HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.po
 QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
-    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon"},
-    "$orderby": {"name,workflowid", "starttime desc"}, "workflowId": "id",
+    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
+                                                           SOLUTION_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS},
+    "$orderby": {"name,workflowid", "starttime desc", "uniquename", "connectionreferencelogicalname", "schemaname"}, "workflowId": "id",
     "$filter": "filter",
 }
-FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
+FILTERS = {"isvisible eq true", "search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
            "status eq 'Failed'", "status eq 'Running'", "status eq 'Waiting'"}
 
 # --- Headers.
@@ -363,6 +390,12 @@ OUTPUT = {
     ("flow", "delete"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
+    ("solution", "list"): [{"id": "id", "name": "name", "title": "name", "version": "version", "managed": "flag", "installed_at": "time"}],
+    ("solution", "flows"): [ONE_FLOW],
+    ("connref", "list"): [{"id": "id", "name": "name", "title": "name", "connector": CONNECTORS, "connection": "name",
+                           "bound": "flag", "active": "flag", "managed": "flag", "owner": "id"}],
+    ("envvar", "list"): [{"id": "id", "name": "name", "title": "name", "type": {"string", "number", "boolean"},
+                          "managed": "flag", "set_by": {"environment", "default", "none"}, "value": "setting", "default": "setting"}],
     ("env", "list"): [ENVIRONMENT],
     ("env", "get"): ENVIRONMENT,
     ("doctor",): [CHECK],

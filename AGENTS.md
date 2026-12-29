@@ -66,6 +66,8 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `probe.rs` | the reads of `doctor --probe`, and how an answer becomes a shape |
 | `capability.rs` | what a command needs, as data, which `doctor` prints |
 | `run.rs` | runs, actions, repetitions and triggers, from the flow service |
+| `run_copy.rs` | the copy of the runs that Dataverse keeps |
+| `solution.rs` | solutions, connection references and environment variables |
 | `commands/` | one file for each noun, tables, and what the commands share |
 
 ## Tests
