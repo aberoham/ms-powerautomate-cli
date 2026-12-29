@@ -253,6 +253,9 @@ async fn r05_the_route_decides_host_version_and_token() {
         assert_eq!(request.url().host_str(), Some(host));
     }
 
+    // A list is never taken for one record.
+    assert!(world.transport.get(&list()).await.is_err());
+
     // A route cannot be pointed at another service, and a token for another
     // service is not sent.
     assert!(Request::new(&PUBLIC, &ONE, Resource::PowerPlatformApi, &["a", "b"], &[]).is_err());

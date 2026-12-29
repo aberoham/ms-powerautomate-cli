@@ -290,6 +290,14 @@ impl Transport {
 
     /// One read whose answer is a JSON object.
     pub async fn get(&self, request: &Request) -> Result<Value> {
+        let route = request.route();
+        // Its first page would pass for the whole list.
+        if route.paging != Paging::Single {
+            return Err(PaflowError::message(format!(
+                "internal error: the route {} is a list",
+                route.name
+            )));
+        }
         let reply = self.fetch(request, request.url(), None).await?;
         self.object(request, reply)
     }
@@ -713,8 +721,9 @@ impl Transport {
 
     /// A service's text, safe to print on one line.
     fn shown(&self, text: &str) -> String {
-        let text = self.redactor.redact_encoded(&sanitize(text));
-        urls_in_text(&text, &self.redactor)
+        // Addresses first: a part replaced earlier could hide where one starts.
+        let text = urls_in_text(&sanitize(text), &self.redactor);
+        self.redactor.redact_encoded(&text)
     }
 }
 
