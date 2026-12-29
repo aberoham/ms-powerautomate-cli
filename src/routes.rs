@@ -109,6 +109,20 @@ pub static FLOW_ENVIRONMENTS: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+pub static FLOW_ENVIRONMENT: Route = Route {
+    name: "flow-service.environment",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 pub static PLATFORM_ENVIRONMENTS: Route = Route {
     name: "power-platform-api.environments",
     service: Service::PowerPlatformApi,
@@ -118,6 +132,21 @@ pub static PLATFORM_ENVIRONMENTS: Route = Route {
     form: Form::Maker,
     callers: &[Caller::Delegated],
     paging: Paging::NextLink,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+pub static PLATFORM_ENVIRONMENT: Route = Route {
+    name: "power-platform-api.environment",
+    service: Service::PowerPlatformApi,
+    path: "/environmentmanagement/environments/{env}",
+    // Marked preview (Docs).
+    api_version: Some("2022-03-01-preview"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
     support: Support::Supported,
@@ -140,7 +169,13 @@ pub static WHO_AM_I: Route = Route {
 };
 
 /// Every request that the tool can send.
-pub static ALL: &[&Route] = &[&FLOW_ENVIRONMENTS, &PLATFORM_ENVIRONMENTS, &WHO_AM_I];
+pub static ALL: &[&Route] = &[
+    &FLOW_ENVIRONMENTS,
+    &FLOW_ENVIRONMENT,
+    &PLATFORM_ENVIRONMENTS,
+    &PLATFORM_ENVIRONMENT,
+    &WHO_AM_I,
+];
 
 /// A route with its identifiers and query filled in.
 #[derive(Debug, Clone)]

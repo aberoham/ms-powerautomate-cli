@@ -10,10 +10,13 @@ use serde_json::{json, Value};
 use crate::auth::{IdentityClient, Interaction, SignedIn, TokenAnswer};
 use crate::cli::Outcome;
 use crate::cloud::{OrgHost, EXAMPLE_ORGANISATION};
-use crate::commands::{finish, load_config, locked, stored, tokens, Options};
+use crate::commands::{
+    change_config, finish, load_config, locked, stored, tokens, Options, Session,
+};
 use crate::config::Account;
 use crate::credential::{Access, Credential, NewTokens, ResourceName, ResourceRecord, State};
 use crate::env::Env;
+use crate::environment::{self, Database, Source};
 use crate::error::{PaflowError, Result};
 use crate::ids::Guid;
 use crate::routes::{Request, FLOW_ENVIRONMENTS, PLATFORM_ENVIRONMENTS, WHO_AM_I};
@@ -404,6 +407,7 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
         oid: credential.oid.clone(),
         client_id: credential.client_id.clone(),
         signed_in_at: env.clock.now().to_string(),
+        default_environment: None,
         store: env.credentials.name().to_owned(),
         extra: BTreeMap::new(),
     };
@@ -439,9 +443,14 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
     }
     config.accounts.insert(
         credential.account.clone(),
-        Account {
-            extra: old.clone().map(|old| old.extra).unwrap_or_default(),
-            ..new.clone()
+        match old.clone() {
+            // What the person chose stays.
+            Some(old) => Account {
+                client_id: new.client_id.clone(),
+                signed_in_at: new.signed_in_at.clone(),
+                ..old
+            },
+            None => new.clone(),
         },
     );
     if config.default_account.is_none() {
@@ -493,11 +502,7 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         (ResourceName::FlowService, None) => Resource::FlowService,
         (ResourceName::PowerPlatformApi, None) => Resource::PowerPlatformApi,
         (ResourceName::Dataverse, Some(organisation)) => organisation,
-        (ResourceName::Dataverse, None) => {
-            return Err(PaflowError::message(format!(
-                "say which organisation: --dataverse-org {EXAMPLE_ORGANISATION}"
-            )))
-        }
+        (ResourceName::Dataverse, None) => of_environment(env, options).await?,
         (_, Some(_)) => {
             return Err(PaflowError::message(
                 "--dataverse-org belongs to dataverse alone",
@@ -525,6 +530,26 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
     let read = check(env, options, &newest, &resource).await?;
     let newest = change(env, &credential, |newest| newest.set_read(&resource, read)).await?;
     describe(env, options, &newest)
+}
+
+/// The organisation of the environment that `--env` names, by its record.
+async fn of_environment(env: &mut Env, options: &Options) -> Result<Resource> {
+    let Some(named) = &options.env else {
+        return Err(PaflowError::message(format!(
+            "say which organisation: --env <environment>, or --dataverse-org {EXAMPLE_ORGANISATION}"
+        )));
+    };
+    let wanted = environment::id_or_name(&crate::cloud::PUBLIC, named)?;
+    let session = Session::open(env, options)?;
+    let source = Source::choose(&session.credential)?;
+    let found = environment::find(&session.transport, source, &wanted).await?;
+    match found.database {
+        Database::Organisation { host, .. } => Ok(Resource::Dataverse(host)),
+        Database::None => Err(PaflowError::NoDataverse),
+        Database::Unreadable => Err(PaflowError::message(
+            "this environment's record names a Dataverse address that this version does not know",
+        )),
+    }
 }
 
 async fn refresh(env: &mut Env, options: &Options) -> Result<Outcome> {
@@ -656,11 +681,12 @@ fn list(env: &mut Env, options: &Options) -> Result<Outcome> {
 }
 
 async fn default(env: &mut Env, options: &Options, account: &str) -> Result<Outcome> {
-    let _lock = locked(env).await?;
-    let (dir, mut config) = load_config(env)?;
-    let name = config.account(Some(account))?.0.to_owned();
-    config.default_account = Some(name.clone());
-    config.save(&dir, &env.redactor)?;
+    let name = change_config(env, |config| {
+        let name = config.account(Some(account))?.0.to_owned();
+        config.default_account = Some(name.clone());
+        Ok(name)
+    })
+    .await?;
     let lines = [("default".to_owned(), name.clone())];
     finish(env, options, &json!({ "default_account": name }), &lines)
 }

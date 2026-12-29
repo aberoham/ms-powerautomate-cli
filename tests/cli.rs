@@ -16,6 +16,8 @@ const VARIABLES: &[&str] = &[
     "PAFLOW_PLAIN",
     "PAFLOW_CONFIG_DIR",
     "PAFLOW_ACCOUNT",
+    "PAFLOW_ENV",
+    "PAFLOW_SELECT",
     "PAFLOW_VERBOSE",
     "PAFLOW_TIMEOUT",
     "PAFLOW_NO_INPUT",

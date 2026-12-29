@@ -26,7 +26,9 @@ specification. No name, address, id or count of the tenant is here.
   holds `url` and `dataverseId`. Both ids are the `OrganizationId` that `WhoAmI` returns.
 - An environment without a database has none of those fields. **`databaseType` says `CommonDataService` for
   it all the same,** so that field proves nothing.
-- The Power Platform API leaves out `displayName` for the default environment. The flow service gives it.
+- The Power Platform API leaves out `displayName` for the default environment, and gives it the `state`
+  `Disabled`. The flow service gives a name, and calls its runtime `Enabled`. This environment has no
+  database, which `state` may be about (Derived).
 - **Q6, in part.** For an environment id that does not exist, the flow service answers 403 with
   `EnvironmentAccessDenied`, and the Power Platform API answers 404 without a body.
 - **Q9.** `properties.runtimeEndpoints["microsoft.Flow"]` names a regional host. `api.flow.microsoft.com`

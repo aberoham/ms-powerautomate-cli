@@ -1,0 +1,222 @@
+//! `paflow doctor`: what this sign-in can do, and how that is known
+//! (`docs/SPEC.md` section 6.3). It reads and never writes.
+
+use clap::Args;
+use serde_json::{json, Value};
+
+use crate::capability::{Need, Status};
+use crate::cli::Outcome;
+use crate::commands::{finish_table, Options, Session, Table};
+use crate::credential::{ResourceName, State};
+use crate::env::Env;
+use crate::environment::{self, Database, OrgBinding, Source};
+use crate::error::{PaflowError, Result};
+use crate::ids::EnvironmentRef;
+use crate::output::Completeness;
+
+#[derive(Debug, Clone, Args)]
+pub struct DoctorArgs {
+    #[arg(
+        long = "for",
+        value_name = "COMMAND",
+        help = "Check one command, given in quotes as you would type it, without running it"
+    )]
+    pub command: Option<String>,
+}
+
+struct Check {
+    section: &'static str,
+    check: String,
+    status: Status,
+    evidence: String,
+}
+
+#[derive(Default)]
+struct Report(Vec<Check>);
+
+impl Report {
+    fn add(
+        &mut self,
+        section: &'static str,
+        check: impl Into<String>,
+        (status, evidence): (Status, String),
+    ) {
+        self.0.push(Check {
+            section,
+            check: check.into(),
+            status,
+            evidence,
+        });
+    }
+}
+
+/// What a failed read shows. A refusal is an answer. A timeout, a busy
+/// service or a lookup that broke is not.
+fn verdict(error: &PaflowError) -> (Status, String) {
+    let refused = matches!(
+        error,
+        PaflowError::SignInNeeded { .. }
+            | PaflowError::NoDataverse
+            | PaflowError::EnvironmentNotFound
+    ) || error
+        .api()
+        .is_some_and(|api| matches!(api.status, 401 | 403))
+        || error
+            .oauth()
+            .and_then(|_| State::from_refusal(error))
+            .is_some();
+    let status = if refused {
+        Status::Missing
+    } else {
+        Status::Unknown
+    };
+    (status, error.to_string())
+}
+
+pub async fn run(
+    env: &mut Env,
+    options: &Options,
+    args: DoctorArgs,
+    commands: &[(String, Need)],
+    asked: Option<Need>,
+) -> Result<Outcome> {
+    let mut table = Table::new(options, &["SECTION", "CHECK", "STATUS", "EVIDENCE"])?;
+    let target = options
+        .env
+        .as_deref()
+        .map(|text| EnvironmentRef::parse(&crate::cloud::PUBLIC, text))
+        .transpose()?;
+    let session = Session::open(env, options)?;
+    let mut report = Report::default();
+    match (asked, args.command, target) {
+        (Some(need), Some(command), _) => {
+            report.add("Commands", command.trim(), need.judge(&session.credential));
+        }
+        (_, _, Some(EnvironmentRef::Organisation(host))) => {
+            let bound = OrgBinding::direct(&session.transport, &host).await;
+            report.add(
+                "Dataverse",
+                "organisation",
+                match bound {
+                    Ok(_) => (
+                        Status::Have,
+                        format!("{host} answered. It is not tied to an environment"),
+                    ),
+                    Err(error) => verdict(&error),
+                },
+            );
+        }
+        (_, _, Some(EnvironmentRef::IdOrName(wanted))) => {
+            one_environment(&session, &wanted, &mut report).await?;
+        }
+        (_, _, None) => {
+            everything(&session, &mut report).await?;
+            for (command, need) in commands {
+                report.add("Commands", command, need.judge(&session.credential));
+            }
+        }
+    }
+    let results: Vec<Value> = report
+        .0
+        .iter()
+        .map(|check| {
+            table.push(vec![
+                check.section.to_owned(),
+                check.check.clone(),
+                check.status.as_str().to_owned(),
+                check.evidence.clone(),
+            ]);
+            json!({
+                "section": check.section,
+                "check": check.check,
+                "status": check.status,
+                "evidence": check.evidence,
+            })
+        })
+        .collect();
+    let title = format!(
+        "{}, signed in as a person, access level {}, cloud {}. Credentials in {}",
+        session.credential.account,
+        session.credential.access.as_str(),
+        session.credential.cloud,
+        env.credentials.kind(),
+    );
+    let outcome = Completeness::local();
+    finish_table(env, options, &title, &table, &json!(results), &outcome)
+}
+
+async fn everything(session: &Session, report: &mut Report) -> Result<()> {
+    for source in [Source::FlowService, Source::PowerPlatformApi] {
+        let name = source.name();
+        let state = session.credential.state(name);
+        let found = match state {
+            State::Have => match environment::list(&session.transport, source, None).await {
+                Ok(list) => {
+                    let end = if list.outcome.complete {
+                        ""
+                    } else {
+                        " or more"
+                    };
+                    let note = match source {
+                        Source::FlowService => ". Microsoft does not support other programs here",
+                        Source::PowerPlatformApi => "",
+                    };
+                    let count = list.rows.len();
+                    (
+                        Status::Have,
+                        format!("answered, and lists {count}{end} environments{note}"),
+                    )
+                }
+                Err(error) => verdict(&error),
+            },
+            _ => (Status::Missing, state.explanation().to_owned()),
+        };
+        report.add("Services", name.as_str(), found);
+    }
+    let state = session.credential.state(ResourceName::Dataverse);
+    let dataverse = match state {
+        State::Have | State::Deferred => (
+            Status::Unknown,
+            "depends on the environment: paflow doctor --env <environment>".to_owned(),
+        ),
+        _ => (Status::Missing, state.explanation().to_owned()),
+    };
+    report.add("Services", ResourceName::Dataverse.as_str(), dataverse);
+    Ok(())
+}
+
+async fn one_environment(session: &Session, wanted: &str, report: &mut Report) -> Result<()> {
+    let source = Source::choose(&session.credential)?;
+    let found = match environment::find(&session.transport, source, wanted).await {
+        Ok(found) => found,
+        Err(error) => {
+            report.add("Environment", "record", verdict(&error));
+            return Ok(());
+        }
+    };
+    let named = format!("{}, from {}", found.title(), source.name().as_str());
+    report.add("Environment", "record", (Status::Have, named));
+    let database = match &found.database {
+        Database::Organisation { host, .. } => (Status::Have, host.to_string()),
+        Database::None => (
+            Status::Missing,
+            "the record names none, so there are no solutions here".to_owned(),
+        ),
+        Database::Unreadable => (
+            Status::Unknown,
+            "the record names an address this version does not know".to_owned(),
+        ),
+    };
+    report.add("Dataverse", "database", database);
+    if matches!(found.database, Database::Organisation { .. }) {
+        let bound = match OrgBinding::of(&session.transport, &found).await {
+            Ok(_) => (
+                Status::Have,
+                "it answered this account, and is the one in the record".to_owned(),
+            ),
+            Err(error) => verdict(&error),
+        };
+        report.add("Dataverse", "organisation", bound);
+    }
+    Ok(())
+}

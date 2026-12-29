@@ -280,7 +280,8 @@ of human output, and on standard error under `--results-only`.
 
 - `<env>`: an environment id, an exact display name, or `org:<host>`.
   - An id is an **opaque string**: the default environment's is `Default-<guid>`, not a GUID
-    (Community, m365#7678). Several matches of a name are an error listing ids.
+    (Observed 2026-12-29). The Power Platform API gives that one no name, so a name that is not
+    found is answered with the ids of the nameless. Several matches of a name are an error listing ids.
   - `org:<host>` names a Dataverse organisation directly, for a sign-in that cannot read
     environments. It reaches Dataverse commands only, is never stored as a default, and nothing
     read through it is joined to another surface (section 5.3, R-37).
@@ -1543,10 +1544,10 @@ could not answer stays a gate on that work: it is not built on a guess.
   that sends a request, in 1.3. `--select` comes with the first list, in 1.4.
 - **1.3 Sign-in.** Built. The sequence of section 5.2, the credential store, every `auth` command,
   and the file store of D8. R-01 to R-03, R-39, R-40. `add-resource` takes `--dataverse-org` alone
-  until 1.4 brings `--env`. How the storage questions were settled is in section 5.5.
-- **1.4 Environments and `doctor`.** `env list`, `env get`, `env default`, `OrgBinding`, the
-  `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `doctor --probe`. R-25,
-  R-37.
+  or `--env`. How the storage questions were settled is in section 5.5.
+- **1.4 Environments and `doctor`.** Built. `env list`, `env get`, `env default`, `OrgBinding`, the
+  `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `--select`, `--env`. R-25,
+  R-36 for `--select`, R-37. `doctor --probe` comes with the first probe, in 1.5.
 - **1.5 Plain flow reads and the probes for session A.** `flow list --source service` (both
   requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time: translation between surfaces waits for Q12
   and arrives with 1.8. Probes: `flow-list-variants`,

@@ -96,6 +96,13 @@ pub enum PaflowError {
     #[error("nobody is signed in; run 'paflow auth login'")]
     NotSignedIn,
 
+    /// By an environment's record (R-25).
+    #[error("this environment has no Dataverse database: its record names none")]
+    NoDataverse,
+
+    #[error("there is no such environment, or this account cannot open it")]
+    EnvironmentNotFound,
+
     #[error("interrupted")]
     Interrupted,
 
@@ -155,6 +162,8 @@ impl PaflowError {
             Self::OAuth(error) => (error.kind().name(), error.status),
             Self::SignInNeeded { .. } => ("SignInNeeded", 0),
             Self::NotSignedIn => ("NotSignedIn", 0),
+            Self::NoDataverse => ("NoDataverse", 0),
+            Self::EnvironmentNotFound => ("EnvironmentNotFound", 0),
             Self::Interrupted => ("Interrupted", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),
             Self::CredentialLockFailed { .. } => ("CredentialLockFailed", 0),
