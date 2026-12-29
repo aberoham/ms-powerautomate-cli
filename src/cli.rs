@@ -1,0 +1,690 @@
+//! The command line: global options, dispatch, and the printer that turns a
+//! command's `Outcome` or error into output and an exit code.
+//!
+//! Adapted from `ms-spo-cli` (`src/cli.rs`).
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io::Write;
+
+use clap::{error::ErrorKind, Args, CommandFactory, Parser, Subcommand};
+use serde_json::{json, Value};
+
+use crate::env::Env;
+use crate::error::{PaflowError, Result};
+use crate::output::{
+    error_value, sanitize, sanitize_multiline, Completeness, Document, OutputFormat, OutputOptions,
+};
+
+/// The command line. Clap never reads the process environment here: flag
+/// defaults come from `Env::vars` (see `FlagDefaults`).
+#[derive(Debug, Clone, Parser)]
+#[command(
+    name = "paflow",
+    // Fixed, so usage reads `paflow` and not `paflow.exe` on Windows.
+    bin_name = "paflow",
+    about = "Power Automate cloud flows from the terminal. Under construction: it does nothing \
+with a tenant yet",
+    // `--version` and `-V` print what `paflow version` prints (version_line).
+    version = VERSION,
+    propagate_version = true,
+    after_help = "\
+Exit codes: 0 success, 1 failure, 4 finished but incomplete, 130 interrupted.",
+    next_help_heading = "Global Options"
+)]
+struct Cli {
+    #[command(flatten)]
+    globals: GlobalArgs,
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// The options every command takes.
+#[derive(Debug, Clone, Args)]
+#[command(next_help_heading = "Global Options")]
+struct GlobalArgs {
+    #[arg(
+        long,
+        global = true,
+        help = "Print JSON, as {\"results\": ..., \"count\": ..., \"outcome\": ...} \
+[env: PAFLOW_JSON=true]"
+    )]
+    json: bool,
+    #[arg(
+        long,
+        global = true,
+        help = "With --json, print the results alone; an outcome that is not plainly complete \
+goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
+    )]
+    results_only: bool,
+    #[arg(
+        long,
+        global = true,
+        help = "Print plain text without decoration, also when PAFLOW_JSON is set \
+[env: PAFLOW_PLAIN=true]"
+    )]
+    plain: bool,
+}
+
+#[derive(Debug, Clone, Subcommand)]
+enum Command {
+    #[command(about = "Print the version, commit and build target")]
+    Version,
+}
+
+/// Defaults for flags, from the `PAFLOW_*` variables in `Env::vars`. Each
+/// accepts `true` or `1`, and `false` or `0`; an empty or unset variable is
+/// `false`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct FlagDefaults {
+    json: bool,
+    results_only: bool,
+    plain: bool,
+}
+
+impl FlagDefaults {
+    fn from_vars(vars: &BTreeMap<String, OsString>) -> std::result::Result<Self, String> {
+        let flag = |name: &str| {
+            variable(vars, name).ok_or_else(|| format!("{name} must be true or false (or 1 or 0)"))
+        };
+        Ok(Self {
+            json: flag("PAFLOW_JSON")?,
+            results_only: flag("PAFLOW_RESULTS_ONLY")?,
+            plain: flag("PAFLOW_PLAIN")?,
+        })
+    }
+}
+
+/// The value of a boolean variable, or `None` when it is neither.
+fn variable(vars: &BTreeMap<String, OsString>, name: &str) -> Option<bool> {
+    match vars.get(name).map(|value| value.to_str()) {
+        None | Some(Some("" | "false" | "0")) => Some(false),
+        Some(Some("true" | "1")) => Some(true),
+        Some(_) => None,
+    }
+}
+
+/// `word` when it is exactly `--` and the long name of a flag of some
+/// command in the tree, compared with the tree's own names.
+fn known_long_flag(word: &str) -> Option<String> {
+    fn walk(command: &clap::Command, word: &str) -> Option<String> {
+        command
+            .get_arguments()
+            .filter_map(clap::Arg::get_long)
+            .map(|long| format!("--{long}"))
+            .find(|flag| flag == word)
+            .or_else(|| {
+                command
+                    .get_subcommands()
+                    .find_map(|subcommand| walk(subcommand, word))
+            })
+    }
+    // Building adds Clap's own `--help` and `--version`.
+    let mut tree = Cli::command();
+    tree.build();
+    walk(&tree, word)
+}
+
+/// What a command produced. A fatal error is an `Err` from the command, which
+/// the top-level printer turns into exit 1.
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome {
+    pub exit_code: i32,
+    /// What to print as JSON; once the run has ended, what was printed,
+    /// after redaction.
+    pub document: Option<Document>,
+}
+
+impl Outcome {
+    pub fn finished(exit_code: i32, document: Option<Document>) -> Self {
+        Self {
+            exit_code,
+            document,
+        }
+    }
+}
+
+/// Runs the process's own command line and returns its exit code.
+pub async fn execute() -> i32 {
+    execute_with(Env::production(), std::env::args_os())
+        .await
+        .exit_code
+}
+
+/// Runs one command line in-process against `env`. Everything the command
+/// prints goes to `env.stdout` and `env.stderr`, through the redactor; JSON
+/// is redacted as a value before it is serialised. A failure to write or
+/// flush stdout makes the exit code 1.
+#[doc(hidden)]
+pub async fn execute_with<I, T>(env: Env, args: I) -> Outcome
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    drive(
+        env,
+        &args,
+        Cli::try_parse_from(&args).map(|cli| (cli.globals, cli.command)),
+        async |env: &mut Env, options: &OutputOptions, command: Command| match command {
+            Command::Version => version(env, options),
+        },
+    )
+    .await
+}
+
+/// Parses, runs and prints one command line: the flag defaults from
+/// `Env::vars`, the output options, the command, then the document or error,
+/// and the checks that both streams were written.
+async fn drive<P>(
+    mut env: Env,
+    args: &[OsString],
+    parsed: std::result::Result<(GlobalArgs, P), clap::Error>,
+    command: impl AsyncFnOnce(&mut Env, &OutputOptions, P) -> Result<Outcome>,
+) -> Outcome {
+    // Read on its own, so that another invalid variable still gets its error
+    // in JSON when asked.
+    let json_default = variable(&env.vars, "PAFLOW_JSON").unwrap_or(false);
+    let mut printer = Printer::default();
+    let mut outcome = match (parsed, FlagDefaults::from_vars(&env.vars)) {
+        (Ok((globals, payload)), Ok(defaults)) => {
+            let options = OutputOptions {
+                format: output_format(&globals, &defaults),
+                results_only: globals.results_only || defaults.results_only,
+            };
+            let interrupt = env.interrupt.clone();
+            // The interrupt is polled first, so that its signal handlers are
+            // in place before the command does anything, and so that a
+            // pending interrupt wins. Dropping the command drops what it
+            // holds, such as a file it was writing.
+            let result = tokio::select! {
+                biased;
+                () = interrupt.wait() => Err(PaflowError::Interrupted),
+                result = command(&mut env, &options, payload) => result,
+            };
+            match result {
+                Ok(outcome) => printer.deliver(&mut env, outcome),
+                // A command that failed because stdout refused its output
+                // gets the output diagnostic, not a second error.
+                Err(error) if env.stdout.has_failed() => printer.output_failed(&mut env, &error),
+                Err(error) => {
+                    let json_mode = options.format == OutputFormat::Json;
+                    let mut outcome = printer.fail(&mut env, json_mode, &error);
+                    if matches!(error, PaflowError::Interrupted) {
+                        outcome.exit_code = 130;
+                    }
+                    outcome
+                }
+            }
+        }
+        (Ok((globals, _)), Err(message)) => {
+            let usage = Cli::command().render_usage().to_string();
+            let message = format!(
+                "{message}\n\n{}\n\nFor more information, try '--help'.",
+                usage.trim_end()
+            );
+            printer.fail(
+                &mut env,
+                globals.json || (json_default && !globals.plain),
+                &PaflowError::message(message),
+            )
+        }
+        (Err(error), _) => printer.parse_failure(&mut env, args, json_default, error),
+    };
+    if let Err(error) = env.stdout.finish() {
+        outcome = printer.output_failed(&mut env, &error);
+    }
+    if env.stderr.finish().is_err() {
+        outcome.exit_code = 1;
+    }
+    outcome
+}
+
+/// The output format: a flag given on the command line wins over the
+/// `PAFLOW_*` variable behind the other one, so `--plain` overrides
+/// `PAFLOW_JSON=true` and `--json` overrides `PAFLOW_PLAIN=true`. With
+/// both flags, or both variables and no flag, JSON wins.
+fn output_format(cli: &GlobalArgs, defaults: &FlagDefaults) -> OutputFormat {
+    if cli.json {
+        OutputFormat::Json
+    } else if cli.plain {
+        OutputFormat::Plain
+    } else if defaults.json {
+        OutputFormat::Json
+    } else if defaults.plain {
+        OutputFormat::Plain
+    } else {
+        OutputFormat::Human
+    }
+}
+
+/// Writes results and errors, and remembers whether stdout has already
+/// failed, so the failure is reported once and no second document follows
+/// a partial one.
+#[derive(Debug, Default)]
+struct Printer {
+    stdout_failed: bool,
+}
+
+impl Printer {
+    /// The scope that `--results-only` leaves out of the results is written
+    /// first, and results whose scope could not be told are not printed.
+    fn deliver(&mut self, env: &mut Env, outcome: Outcome) -> Outcome {
+        let Some(document) = outcome.document else {
+            return outcome;
+        };
+        let unprintable = || {
+            PaflowError::message(
+                "refusing to print the result: a part of it outside a JSON string, such as a \
+                 number, matches a secret the tool holds",
+            )
+        };
+        let Some((stdout, bytes)) = printable(env, &document.stdout, true) else {
+            return self.fail(env, true, &unprintable());
+        };
+        let scope = match document.scope.map(|scope| printable(env, &scope, false)) {
+            None => None,
+            Some(None) => return self.fail(env, true, &unprintable()),
+            Some(Some((safe, line))) => {
+                // Flushed as well: a buffer could accept it and lose it.
+                let told = env
+                    .stderr
+                    .write_all(&line)
+                    .and_then(|()| env.stderr.flush());
+                if told.is_err() {
+                    let error = PaflowError::message(
+                        "the results are not printed, because what they leave out could not be \
+                         written to standard error",
+                    );
+                    return self.fail(env, true, &error);
+                }
+                Some(safe)
+            }
+        };
+        match env.stdout.write_all(&bytes) {
+            Ok(()) => Outcome::finished(outcome.exit_code, Some(Document { stdout, scope })),
+            Err(error) => self.output_failed(env, &error),
+        }
+    }
+
+    /// Exit 1: the error document on stdout under `--json`, otherwise
+    /// `Error: …` on stderr. An error document that cannot be printed
+    /// safely falls back to stderr. Every address in the message loses its
+    /// query, which can carry a signature that nobody registered.
+    fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
+        let message = safe_message(env, error);
+        if json_mode && !self.stdout_failed {
+            if let Some((stdout, bytes)) = printable(env, &error_value(error, &message), true) {
+                return match env.stdout.write_all(&bytes) {
+                    Ok(()) => Outcome::finished(
+                        1,
+                        Some(Document {
+                            stdout,
+                            scope: None,
+                        }),
+                    ),
+                    Err(write_error) => self.output_failed(env, &write_error),
+                };
+            }
+        }
+        let _ = writeln!(env.stderr, "Error: {}", sanitize_multiline(&message));
+        Outcome::finished(1, None)
+    }
+
+    /// Stdout could not be written or flushed: say so on stderr, once.
+    fn output_failed(&mut self, env: &mut Env, error: &dyn std::fmt::Display) -> Outcome {
+        if !self.stdout_failed {
+            self.stdout_failed = true;
+            let _ = writeln!(
+                env.stderr,
+                "Error: could not write to standard output: {}",
+                sanitize(&safe_message(env, error))
+            );
+        }
+        Outcome::finished(1, None)
+    }
+
+    /// Clap's help is success on stdout. Any other parse failure is an
+    /// argument error, exit 1, in the JSON error shape when JSON was asked
+    /// for, and otherwise as `Error: …` followed by Clap's usage.
+    fn parse_failure(
+        &mut self,
+        env: &mut Env,
+        args: &[OsString],
+        json_default: bool,
+        error: clap::Error,
+    ) -> Outcome {
+        let rendered = if error.kind() == ErrorKind::DisplayVersion {
+            format!("{}\n", version_line())
+        } else {
+            error.render().to_string()
+        };
+        if matches!(
+            error.kind(),
+            ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+        ) {
+            return match env.stdout.write_all(rendered.as_bytes()) {
+                Ok(()) => Outcome::finished(0, None),
+                Err(write_error) => self.output_failed(env, &write_error),
+            };
+        }
+        let message = if error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+            format!("a command is required\n\n{}", rendered.trim_end())
+        } else if matches!(
+            error.kind(),
+            ErrorKind::UnknownArgument | ErrorKind::InvalidSubcommand
+        ) {
+            // Clap names the word it did not expect, and repeats it in its
+            // tip; the word could be part of a pasted value, such as the
+            // second word of an unquoted query. Only Clap's usage context
+            // is kept, which is built from the command, never the input.
+            let usage = match error.get(clap::error::ContextKind::Usage) {
+                Some(clap::error::ContextValue::StyledStr(usage)) => {
+                    format!("\n\n{}", usage.to_string().trim_end())
+                }
+                _ => String::new(),
+            };
+            // A word equal to a long flag of some command in the tree is
+            // the tool's own text, not the input's, so it may be named: an
+            // agent that passed a flag to the wrong command learns which.
+            // Clap gives `--flag` for `--flag=value`, and anything else is
+            // withheld as before.
+            let known = match error.get(clap::error::ContextKind::InvalidArg) {
+                Some(clap::error::ContextValue::String(word)) => known_long_flag(word),
+                _ => None,
+            };
+            if let Some(flag) = known {
+                format!(
+                    "{flag} is not accepted here; it is a flag of this tool, so check which \
+                     command takes it, and that it comes before any --{usage}\n\nFor more \
+                     information, try '--help'."
+                )
+            } else {
+                format!(
+                    "an argument that this command does not take (not repeated here); quote a \
+                     value that holds spaces{usage}\n\nFor more information, try '--help'."
+                )
+            }
+        } else {
+            let text = rendered.trim();
+            text.strip_prefix("error: ").unwrap_or(text).to_owned()
+        };
+        // Clap quotes the value it refused, which could be a secret pasted
+        // into the wrong place. That value is left out. Clap drops terminal
+        // codes from what it prints, so a value that holds any is not found
+        // there as it was typed: then the whole message goes.
+        let message = match error.get(clap::error::ContextKind::InvalidValue) {
+            Some(clap::error::ContextValue::String(value)) if !value.is_empty() => {
+                let quoted = format!(" '{value}'");
+                if message.contains(&quoted) {
+                    message.replace(&quoted, "")
+                } else {
+                    "a value that an option does not take (not repeated here)\n\n\
+                     For more information, try '--help'."
+                        .to_owned()
+                }
+            }
+            _ => message,
+        };
+        let json_mode = json_requested(args, json_default);
+        self.fail(env, json_mode, &PaflowError::message(message))
+    }
+}
+
+/// An error's text with no query of an address and no registered secret,
+/// percent-encoded ones included.
+fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
+    let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
+    env.redactor.redact_encoded(&message)
+}
+
+/// A JSON document as it will be printed: strings redacted as values, then
+/// serialised with a final newline, on one line unless `pretty`. `None` when
+/// the serialised bytes still match a secret, which can only happen outside
+/// string contents (a number, say); byte redaction there would break the
+/// JSON, so the caller fails closed instead.
+fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
+    let safe = env.redactor.redact_value(value);
+    let mut bytes = if pretty {
+        serde_json::to_vec_pretty(&safe).ok()?
+    } else {
+        serde_json::to_vec(&safe).ok()?
+    };
+    bytes.push(b'\n');
+    (!env.redactor.recognises_bytes(&bytes)).then_some((safe, bytes))
+}
+
+/// Whether a command line Clap refused asked for JSON: `--json` before any
+/// `--`, or `PAFLOW_JSON=true` in `Env` unless `--plain` was given, as in
+/// `output_format`.
+fn json_requested(args: &[OsString], json_default: bool) -> bool {
+    let flags: Vec<&OsString> = args.iter().skip(1).take_while(|arg| *arg != "--").collect();
+    flags.iter().any(|arg| *arg == "--json")
+        || (json_default && !flags.iter().any(|arg| *arg == "--plain"))
+}
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// `PAFLOW_BUILD_COMMIT` as it was when the crate was compiled. A build with
+/// the variable unset or empty has no commit.
+const BUILD_COMMIT: Option<&str> = option_env!("PAFLOW_BUILD_COMMIT");
+/// Set by `build.rs` from Cargo's `TARGET`.
+const BUILD_TARGET: &str = env!("PAFLOW_BUILD_TARGET");
+
+/// `paflow <version> <commit> <target>`, or the same three fields in the
+/// JSON envelope. A build without a recorded commit prints `unknown` and
+/// JSON `null`.
+fn version(env: &mut Env, output: &OutputOptions) -> Result<Outcome> {
+    let commit = BUILD_COMMIT.filter(|value| !value.is_empty());
+    if output.format == OutputFormat::Json {
+        let result = json!({
+            "version": VERSION,
+            "commit": commit,
+            "target": BUILD_TARGET,
+        });
+        let document = output.document(&result, 1, &Completeness::local())?;
+        return Ok(Outcome::finished(0, Some(document)));
+    }
+    writeln!(env.stdout, "{}", version_line())?;
+    Ok(Outcome::finished(0, None))
+}
+
+/// `paflow <version> <commit> <target>`, as `paflow version` and
+/// `paflow --version` print it.
+fn version_line() -> String {
+    let commit = BUILD_COMMIT.filter(|value| !value.is_empty());
+    format!(
+        "paflow {VERSION} {} {}",
+        sanitize(commit.unwrap_or("unknown")),
+        sanitize(BUILD_TARGET)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::env::{Captured, ManualInterrupt};
+    use crate::output::Reason;
+
+    /// Drives a command that no command line can name yet.
+    async fn driven(
+        env: Env,
+        flags: &[&str],
+        command: impl AsyncFnOnce(&mut Env, &OutputOptions, Command) -> Result<Outcome>,
+    ) -> Outcome {
+        let mut args: Vec<OsString> = vec!["paflow".into(), "version".into()];
+        args.extend(flags.iter().map(Into::into));
+        let parsed = Cli::try_parse_from(&args).map(|cli| (cli.globals, cli.command));
+        drive(env, &args, parsed, command).await
+    }
+
+    fn cut_short(options: &OutputOptions) -> Result<Outcome> {
+        let outcome = Completeness {
+            complete: false,
+            reasons: vec![Reason::StoppedEarly],
+            ..Completeness::local()
+        };
+        let document = options.document(&["a"], 1, &outcome)?;
+        Ok(Outcome::finished(4, Some(document)))
+    }
+
+    #[tokio::test]
+    async fn the_exit_code_a_command_gives_is_kept_and_its_result_printed_whole() {
+        let (env, captured) = Env::in_memory();
+        let outcome = driven(env, &["--json"], async |_, options, _| cut_short(options)).await;
+        assert_eq!(outcome.exit_code, 4);
+        let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+        assert_eq!(printed["results"], json!(["a"]));
+        assert_eq!(printed["outcome"]["reasons"], json!(["stopped-early"]));
+        assert_eq!(captured.stderr.text(), "");
+    }
+
+    #[tokio::test]
+    async fn results_only_puts_an_incomplete_outcome_on_stderr_as_one_line() {
+        let (env, captured) = Env::in_memory();
+        let flags = ["--json", "--results-only"];
+        let outcome = driven(env, &flags, async |_, options, _| cut_short(options)).await;
+        assert_eq!(outcome.exit_code, 4);
+        let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+        assert_eq!(printed, json!(["a"]));
+        let stderr = captured.stderr.text();
+        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        let scope: Value = serde_json::from_str(&stderr).unwrap();
+        assert_eq!(scope["outcome"]["complete"], false);
+        assert_eq!(outcome.document.unwrap().scope, Some(scope));
+    }
+
+    /// Refuses to write, or accepts the bytes and loses them on a flush.
+    struct Refusing {
+        accepts: bool,
+    }
+
+    impl Write for Refusing {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.accepts {
+                return Ok(bytes.len());
+            }
+            Err(std::io::Error::other("closed"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("closed"))
+        }
+    }
+
+    #[tokio::test]
+    async fn results_whose_scope_cannot_be_told_are_not_printed() {
+        for accepts in [false, true] {
+            let captured = Captured::default();
+            let env = Env::with_writers(
+                Box::new(captured.stdout.clone()),
+                Box::new(Refusing { accepts }),
+            );
+            let flags = ["--json", "--results-only"];
+            let outcome = driven(env, &flags, async |_, options, _| cut_short(options)).await;
+            assert_eq!(outcome.exit_code, 1);
+            let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+            assert_eq!(printed["error"]["code"], "CommandFailed", "{accepts}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_error_shows_no_query_and_no_encoded_secret() {
+        for flags in [&["--json"][..], &[]] {
+            let (env, captured) = Env::in_memory();
+            env.redactor.register("canary+slash/0001");
+            let outcome = driven(env, flags, async |_, _, _| {
+                Err(PaflowError::message(
+                    "no answer from https://contoso.example/run?sig=canary-sig-0001 for \
+                     canary%2Bslash%2F0001",
+                ))
+            })
+            .await;
+            assert_eq!(outcome.exit_code, 1);
+            let printed = captured.stdout.text() + &captured.stderr.text();
+            assert!(printed.contains("contoso.example/run"), "{printed}");
+            assert!(!printed.contains("canary"), "{printed}");
+        }
+    }
+
+    /// The same when standard output is what failed.
+    #[tokio::test]
+    async fn an_error_after_a_failed_stdout_shows_no_query() {
+        let captured = Captured::default();
+        let env = Env::with_writers(
+            Box::new(Refusing { accepts: false }),
+            Box::new(captured.stderr.clone()),
+        );
+        let outcome = driven(env, &[], async |env, _, _| {
+            // A whole line: anything less is held back and fails later.
+            let _ = env.stdout.write_all(b"x\n");
+            assert!(env.stdout.has_failed());
+            Err(PaflowError::message(
+                "https://contoso.example/run?sig=canary-sig-0001",
+            ))
+        })
+        .await;
+        assert_eq!(outcome.exit_code, 1);
+        let printed = captured.stderr.text();
+        assert!(
+            printed.contains("could not write to standard output"),
+            "{printed}"
+        );
+        assert!(!printed.contains("canary"), "{printed}");
+    }
+
+    /// A pending interrupt wins, so nothing starts after it.
+    #[tokio::test]
+    async fn a_command_does_not_start_after_an_interrupt() {
+        let (mut env, _) = Env::in_memory();
+        let interrupt = Arc::new(ManualInterrupt::default());
+        interrupt.fire();
+        env.interrupt = interrupt;
+        let outcome = driven(env, &[], async |_, _, _| unreachable!()).await;
+        assert_eq!(outcome.exit_code, 130);
+    }
+
+    #[tokio::test]
+    async fn a_secret_in_a_result_is_redacted_and_one_in_a_number_stops_it() {
+        for (results, code) in [(json!(["canary-0001"]), 0), (json!([4815162]), 1)] {
+            let (env, captured) = Env::in_memory();
+            env.redactor.register("canary-0001");
+            env.redactor.register("4815162");
+            let outcome = driven(env, &["--json"], async |_, options, _| {
+                let document = options.document(&results, 1, &Completeness::local())?;
+                Ok(Outcome::finished(0, Some(document)))
+            })
+            .await;
+            assert_eq!(outcome.exit_code, code);
+            let printed = captured.stdout.text();
+            assert!(!printed.contains("canary") && !printed.contains("4815162"));
+            assert!(serde_json::from_str::<Value>(&printed).is_ok(), "{printed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_command_is_dropped_and_exits_130() {
+        for flags in [&["--json"][..], &[]] {
+            let (mut env, captured) = Env::in_memory();
+            let interrupt = Arc::new(ManualInterrupt::default());
+            env.interrupt = interrupt.clone();
+            let held = Arc::new(());
+            let watched = Arc::downgrade(&held);
+            let outcome = driven(env, flags, async |_, _, _| {
+                let _held = held;
+                interrupt.fire();
+                std::future::pending().await
+            })
+            .await;
+            assert_eq!(outcome.exit_code, 130);
+            assert!(watched.upgrade().is_none(), "the command was not dropped");
+            if flags.is_empty() {
+                assert_eq!(captured.stderr.text(), "Error: interrupted\n");
+            } else {
+                let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+                assert_eq!(printed["error"]["code"], "Interrupted");
+            }
+        }
+    }
+}
