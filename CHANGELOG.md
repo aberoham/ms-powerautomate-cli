@@ -11,6 +11,8 @@
   `--for` at one command without running it.
 - `paflow flow list` and `flow get` show cloud flows, from the flow service, Dataverse or the Power Platform
   API. A flow is named by its exact name, a typed id, a bare id or its address in the portal.
+- `paflow doctor --probe` prints the shape of what the services answer, with nothing of the tenant in it, so
+  that the output can be shown to others.
 - `--env` names an environment, and `--select` picks the columns of a table.
 - Credentials are kept in the system's credential store. `PAFLOW_TOKEN_STORE=file` keeps them in files that
   are not encrypted instead, and `auth status` says so.

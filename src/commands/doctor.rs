@@ -6,13 +6,15 @@ use serde_json::{json, Value};
 
 use crate::capability::{Need, Seen, Status};
 use crate::cli::Outcome;
-use crate::commands::{finish_table, Options, Session, Table};
+use crate::commands::{default_environment, finish_table, Options, Session, Table};
 use crate::credential::{Credential, ResourceName, State};
 use crate::env::Env;
 use crate::environment::{self, Database, OrgBinding, Source};
 use crate::error::{PaflowError, Result};
-use crate::ids::EnvironmentRef;
+use crate::flow::Place;
+use crate::ids::{EnvironmentRef, FlowRef};
 use crate::output::Completeness;
+use crate::probe::{Finding, Probe};
 
 #[derive(Debug, Clone, Args)]
 pub struct DoctorArgs {
@@ -22,6 +24,20 @@ pub struct DoctorArgs {
         help = "Check one command, given in quotes as you would type it, without running it"
     )]
     pub command: Option<String>,
+    #[arg(
+        long,
+        value_enum,
+        conflicts_with = "command",
+        help = "Read one fixed set of things in an environment and print the shape of the answers, \
+                with no name, id or count of yours in it"
+    )]
+    pub probe: Option<Probe>,
+    #[arg(
+        long,
+        requires = "probe",
+        help = "The flow that a probe looks at, named as in 'flow get'"
+    )]
+    pub flow: Option<String>,
 }
 
 struct Check {
@@ -81,6 +97,9 @@ pub async fn run(
     commands: &[(String, Need)],
     asked: Option<Need>,
 ) -> Result<Outcome> {
+    if let Some(which) = args.probe {
+        return probe(env, options, credential, which, args.flow.as_deref()).await;
+    }
     let mut table = Table::new(options, &["SECTION", "CHECK", "STATUS", "EVIDENCE"])?;
     // The variable is a default for other commands. It does not turn the whole
     // report into one about an environment.
@@ -151,6 +170,41 @@ pub async fn run(
     );
     let outcome = Completeness::local();
     finish_table(env, options, &title, &table, &json!(results), &outcome)
+}
+
+/// Says what a service answered, and nothing about the tenant: not even which
+/// environment or account was used.
+async fn probe(
+    env: &mut Env,
+    options: &Options,
+    credential: Credential,
+    which: Probe,
+    reference: Option<&str>,
+) -> Result<Outcome> {
+    let mut table = Table::new(options, &["ABOUT", "FOUND"])?;
+    let default = default_environment(env, &credential)?;
+    let target = options.target(default.as_deref()).place(None)?;
+    let reference = reference
+        .map(|text| FlowRef::parse(&crate::cloud::PUBLIC, text))
+        .transpose()?;
+    let session = Session::of(env, options, credential)?;
+    let place = Place::find(&session, &target).await?;
+    let findings = crate::probe::run(&session, &place, which, reference.as_ref()).await;
+    for finding in &findings {
+        for line in &finding.lines {
+            table.push(vec![finding.about.to_owned(), line.clone()]);
+        }
+    }
+    let results: Vec<Value> = findings.iter().map(Finding::document).collect();
+    let outcome = Completeness::local();
+    finish_table(
+        env,
+        options,
+        "Shapes only",
+        &table,
+        &json!(results),
+        &outcome,
+    )
 }
 
 async fn everything(session: &Session, report: &mut Report) -> Seen {

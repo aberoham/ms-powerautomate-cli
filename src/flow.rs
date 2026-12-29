@@ -120,7 +120,7 @@ impl Place {
         })
     }
 
-    async fn organisation(&self, transport: &Transport) -> Result<OrgBinding> {
+    pub async fn organisation(&self, transport: &Transport) -> Result<OrgBinding> {
         match (&self.environment, &self.host) {
             (Some(environment), _) => OrgBinding::of(transport, environment).await,
             (None, Some(host)) => OrgBinding::direct(transport, host).await,

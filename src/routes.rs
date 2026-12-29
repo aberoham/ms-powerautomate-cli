@@ -245,6 +245,21 @@ pub static WORKFLOW: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// What Dataverse says of the table itself.
+pub static WORKFLOW_TABLE: Route = Route {
+    name: "dataverse.workflow-table",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/EntityDefinitions(LogicalName='workflow')",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// Every request that the tool can send.
 pub static ALL: &[&Route] = &[
     &FLOW_ENVIRONMENTS,
@@ -257,6 +272,7 @@ pub static ALL: &[&Route] = &[
     &PLATFORM_FLOWS,
     &WORKFLOWS,
     &WORKFLOW,
+    &WORKFLOW_TABLE,
 ];
 
 /// A route with its identifiers and query filled in.

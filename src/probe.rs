@@ -1,0 +1,595 @@
+//! `doctor --probe`: a fixed set of reads whose answers are printed as shapes
+//! (`docs/SPEC.md` section 3.5). Nothing that belongs to the tenant is in a
+//! finding: no name, id, address or count. So a finding can be shown to others.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use serde_json::{json, Value};
+
+use crate::commands::Session;
+use crate::environment::OrgBinding;
+use crate::error::{PaflowError, Result};
+use crate::flow::{self, Place};
+use crate::http::Listing;
+use crate::ids::FlowRef;
+use crate::routes::{
+    Request, Route, FLOWS, FLOW_ENVIRONMENT, PLATFORM_ENVIRONMENT, PLATFORM_FLOWS, WORKFLOW,
+    WORKFLOWS, WORKFLOW_TABLE,
+};
+use crate::token::Resource;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Probe {
+    /// Whether one list of the flow service holds what two hold.
+    FlowListVariants,
+    /// Which ids of the flow service equal which of Dataverse.
+    FlowLinkFields,
+    /// Which types of row cloud flows have.
+    WorkflowKinds,
+    /// Whether rows of flows can be changed on a condition.
+    WorkflowEtag,
+    /// The keys in the stored definition of --flow.
+    ClientdataShape,
+    /// What the Power Platform API gives of a flow, and of how many.
+    PpapiFlows,
+    /// What the two services give of an environment.
+    EnvironmentRecord,
+}
+
+/// What was looked at, and its shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub about: &'static str,
+    pub lines: Vec<String>,
+}
+
+impl Finding {
+    pub fn document(&self) -> Value {
+        json!({ "about": self.about, "found": self.lines })
+    }
+}
+
+/// `none`, `one` or `several`, and never a count.
+fn quantity(count: usize) -> &'static str {
+    match count {
+        0 => "none",
+        1 => "one",
+        _ => "several",
+    }
+}
+
+/// Their children have names that a maker chose.
+const NAMED_BY_MAKERS: &[&str] = &[
+    "actions",
+    "triggers",
+    "parameters",
+    "connectionReferences",
+    "cases",
+    "staticResults",
+    "authorizedUsers",
+];
+
+/// What a maker wrote, down to the last key.
+const WRITTEN_BY_MAKERS: &[&str] = &[
+    "inputs",
+    "outputs",
+    "metadata",
+    "schema",
+    "triggerSchema",
+    "expression",
+    "runAfter",
+    "defaultValue",
+    "trackedProperties",
+    "tags",
+];
+
+/// Fields whose words the service defines.
+const VOCABULARY: &[&str] = &[
+    "state",
+    "type",
+    "kind",
+    "statecode",
+    "statuscode",
+    "category",
+    "modernflowtype",
+    "stateCode",
+    "statusCode",
+    "modernFlowType",
+    "componentState",
+    "sharingType",
+    "provisioningMethod",
+    "installationStatus",
+    "userType",
+    "flowSuspensionReason",
+    "schemaVersion",
+    "databaseType",
+    "environmentSku",
+];
+
+/// A key of the service's own looks like one. Anything else is not printed.
+fn key(name: &str) -> &str {
+    let letters = name.chars().filter(char::is_ascii_alphabetic).count();
+    let digits = name.chars().filter(char::is_ascii_digit).count();
+    let plain = name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '@' | '.'));
+    match plain && letters > 0 && digits <= 2 && name.len() <= 60 {
+        true => name,
+        false => "<key>",
+    }
+}
+
+/// A word such as `Started` or `Microsoft.Flow/flows`, or a small number.
+fn word(value: &Value) -> Option<String> {
+    match value {
+        Value::Number(number) => number
+            .as_i64()
+            .filter(|number| (-1..=10_000).contains(number))
+            .map(|number| number.to_string()),
+        Value::String(text) => {
+            let digits = text.chars().filter(char::is_ascii_digit).count();
+            let plain = text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.'));
+            (plain && !text.is_empty() && digits <= 4 && text.len() <= 60).then(|| text.clone())
+        }
+        _ => None,
+    }
+}
+
+#[derive(Debug, Default)]
+struct Seen {
+    kinds: BTreeSet<&'static str>,
+    words: BTreeSet<String>,
+    times: usize,
+    /// How often it was an object, which its fields are counted against.
+    objects: usize,
+}
+
+/// The fields of some JSON, by path: their types, and whether each was always
+/// there.
+#[derive(Debug, Default)]
+struct Shape(BTreeMap<String, Seen>);
+
+impl Shape {
+    fn of<'a>(values: impl IntoIterator<Item = &'a Value>) -> Self {
+        let mut shape = Self::default();
+        for value in values {
+            shape.walk(value, "", "");
+        }
+        shape
+    }
+
+    fn walk(&mut self, value: &Value, path: &str, name: &str) {
+        let seen = self.0.entry(path.to_owned()).or_default();
+        seen.times += 1;
+        seen.objects += usize::from(value.is_object());
+        seen.kinds.insert(match value {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::String(text) if text.is_empty() => "empty string",
+            Value::String(_) => "string",
+            Value::Array(items) => match quantity(items.len()) {
+                "none" => "array of none",
+                "one" => "array of one",
+                _ => "array of several",
+            },
+            Value::Object(_) => "object",
+        });
+        if VOCABULARY.contains(&name) {
+            seen.words.extend(word(value));
+        }
+        if WRITTEN_BY_MAKERS.contains(&name) {
+            return;
+        }
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    self.walk(item, &format!("{path}[]"), "");
+                }
+            }
+            Value::Object(fields) => {
+                for (field, value) in fields {
+                    // A maker can call an action `state`, or `inputs`.
+                    let chosen = NAMED_BY_MAKERS.contains(&name);
+                    let shown = if chosen { "<key>" } else { key(field) };
+                    let below = match path {
+                        "" => shown.to_owned(),
+                        path => format!("{path}.{shown}"),
+                    };
+                    let known = if shown == "<key>" { "" } else { shown };
+                    self.walk(value, &below, known);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (path, seen) in &self.0 {
+            let parent = path.rsplit_once('.').map_or("", |(parent, _)| parent);
+            let objects = self.0.get(parent).map_or(0, |parent| parent.objects);
+            let mut line = format!(
+                "{}: {}",
+                if path.is_empty() { "<record>" } else { path },
+                Vec::from_iter(seen.kinds.iter().copied()).join(" or ")
+            );
+            if !path.is_empty()
+                && !path.ends_with("<key>")
+                && !path.ends_with("[]")
+                && seen.times < objects
+            {
+                line.push_str(", not always there");
+            }
+            if !seen.words.is_empty() {
+                let words = Vec::from_iter(seen.words.iter().cloned());
+                line.push_str(&format!(" ({})", words.join(", ")));
+            }
+            lines.push(line);
+        }
+        lines
+    }
+}
+
+/// How two sets of ids compare: `equal`, `subset` or `differs`.
+fn compare(left: &HashSet<String>, right: &HashSet<String>) -> &'static str {
+    if left == right {
+        "equal"
+    } else if left.is_subset(right) || right.is_subset(left) {
+        "subset"
+    } else {
+        "differs"
+    }
+}
+
+fn ids(rows: &[Value], pointer: &str) -> HashSet<String> {
+    rows.iter()
+        .filter_map(|row| row.pointer(pointer)?.as_str())
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+/// A failed read is a finding too: its kind, its status and the service's code.
+fn failed(error: &PaflowError) -> String {
+    let (kind, status) = error.metadata();
+    match error.api() {
+        Some(api) if !api.code.is_empty() => {
+            format!("failed: {kind}, HTTP {status}, {}", key(&api.code))
+        }
+        _ => format!("failed: {kind}, HTTP {status}"),
+    }
+}
+
+fn found(about: &'static str, lines: Result<Vec<String>>) -> Finding {
+    let lines = lines.unwrap_or_else(|error| vec![failed(&error)]);
+    Finding { about, lines }
+}
+
+/// Lists and records for one probe.
+struct Reader<'a> {
+    session: &'a Session,
+    place: &'a Place,
+}
+
+impl Reader<'_> {
+    fn environment(&self) -> Result<&str> {
+        let environment = self.place.environment.as_ref();
+        environment
+            .map(|environment| environment.id.as_str())
+            .ok_or_else(|| PaflowError::message("this probe needs an environment, not org:<host>"))
+    }
+
+    async fn organisation(&self) -> Result<OrgBinding> {
+        self.place.organisation(&self.session.transport).await
+    }
+
+    async fn list(
+        &self,
+        route: &'static Route,
+        resource: Resource,
+        ids: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Listing> {
+        let transport = &self.session.transport;
+        let request = Request::new(transport.cloud(), route, resource, ids, query)?;
+        let listing = transport.list(&request, None, None).await?;
+        match listing.stopped {
+            // Half a list compares as nothing.
+            Some(_) => Err(PaflowError::message("a list did not end")),
+            None => Ok(listing),
+        }
+    }
+
+    async fn get(
+        &self,
+        route: &'static Route,
+        resource: Resource,
+        ids: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Value> {
+        let transport = &self.session.transport;
+        let request = Request::new(transport.cloud(), route, resource, ids, query)?;
+        transport.get(&request).await
+    }
+
+    async fn flows(&self, query: &[(&str, &str)]) -> Result<Listing> {
+        let id = self.environment()?;
+        self.list(&FLOWS, Resource::FlowService, &[id], query).await
+    }
+
+    async fn rows(&self, columns: &str) -> Result<Listing> {
+        let resource = Resource::Dataverse(self.organisation().await?.host);
+        let query = [("$select", columns), ("$filter", "category eq 5")];
+        self.list(&WORKFLOWS, resource, &[], &query).await
+    }
+
+    async fn variants(&self) -> Result<Vec<String>> {
+        const WITH: (&str, &str) = ("include", "includeSolutionCloudFlows");
+        const PERSONAL: (&str, &str) = ("$filter", "search('personal')");
+        const SHARED: (&str, &str) = ("$filter", "search('team')");
+        let of = |listing: Listing| ids(&listing.rows, "/name");
+        let plain = of(self.flows(&[]).await?);
+        let included = of(self.flows(&[WITH]).await?);
+        let personal = of(self.flows(&[WITH, PERSONAL]).await?);
+        let shared = of(self.flows(&[WITH, SHARED]).await?);
+        let both = personal.union(&shared).cloned().collect();
+        Ok(vec![
+            format!("plain list: {}", quantity(plain.len())),
+            format!("personal list: {}", quantity(personal.len())),
+            format!("shared list: {}", quantity(shared.len())),
+            format!(
+                "plain against plain with solution flows: {}",
+                compare(&plain, &included)
+            ),
+            format!(
+                "plain against personal and shared: {}",
+                compare(&plain, &both)
+            ),
+        ])
+    }
+
+    async fn links(&self) -> Result<Vec<String>> {
+        let flows = self.flows(&[]).await?;
+        let rows = self.rows("workflowid,workflowidunique,resourceid").await?;
+        let mut results: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        for flow in &flows.rows {
+            let link = flow.pointer("/properties/workflowEntityId");
+            let stated = link.and_then(Value::as_str).is_some();
+            let states = if stated { "stated" } else { "not stated" };
+            results
+                .entry("workflowEntityId".to_owned())
+                .or_default()
+                .insert(states);
+            let row = rows
+                .rows
+                .iter()
+                .find(|row| stated && same(link, row.get("workflowid")));
+            let there = if row.is_some() { "found" } else { "not found" };
+            results
+                .entry("the row it states".to_owned())
+                .or_default()
+                .insert(there);
+            let Some(row) = row else { continue };
+            for (name, value) in [
+                ("name", flow.get("name")),
+                (
+                    "workflowUniqueId",
+                    flow.pointer("/properties/workflowUniqueId"),
+                ),
+            ] {
+                for column in ["workflowid", "workflowidunique", "resourceid"] {
+                    let other = row.get(column).filter(|value| !value.is_null());
+                    let result = match (value, other) {
+                        (None, _) | (_, None) => "one is missing",
+                        _ if same(value, other) => "equal",
+                        _ => "differs",
+                    };
+                    let pair = format!("{name} against {column}");
+                    results.entry(pair).or_default().insert(result);
+                }
+            }
+        }
+        let mut lines = vec![format!("flows: {}", quantity(flows.rows.len()))];
+        for (pair, found) in results {
+            lines.push(format!("{pair}: {}", Vec::from_iter(found).join(" or ")));
+        }
+        Ok(lines)
+    }
+
+    async fn kinds(&self) -> Result<Vec<String>> {
+        let rows = self.rows("type,modernflowtype,statecode").await?.rows;
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for row in &rows {
+            let shown = |name: &str| word(&row[name]).unwrap_or_else(|| "missing".to_owned());
+            let kind = format!(
+                "type {}, modernflowtype {}, statecode {}",
+                shown("type"),
+                shown("modernflowtype"),
+                shown("statecode")
+            );
+            *counts.entry(kind).or_default() += 1;
+        }
+        let lines = counts
+            .iter()
+            .map(|(kind, count)| format!("{kind}: {}", quantity(*count)));
+        Ok(std::iter::once(format!("rows: {}", quantity(rows.len())))
+            .chain(lines)
+            .collect())
+    }
+
+    async fn etag(&self) -> Result<Vec<String>> {
+        let resource = Resource::Dataverse(self.organisation().await?.host);
+        let query = [("$select", "LogicalName,IsOptimisticConcurrencyEnabled")];
+        let table = self.get(&WORKFLOW_TABLE, resource, &[], &query).await?;
+        let enabled = match table["IsOptimisticConcurrencyEnabled"].as_bool() {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "missing",
+        };
+        let rows = self.rows("workflowid").await?.rows;
+        let with = rows
+            .iter()
+            .filter(|row| row["@odata.etag"].is_string())
+            .count();
+        let tags = match with {
+            0 => "none",
+            with if with == rows.len() => "all",
+            _ => "some",
+        };
+        Ok(vec![
+            format!("IsOptimisticConcurrencyEnabled: {enabled}"),
+            format!("rows with @odata.etag: {tags}"),
+        ])
+    }
+
+    async fn clientdata(&self, reference: Option<&FlowRef>) -> Result<Vec<String>> {
+        let reference = reference
+            .ok_or_else(|| PaflowError::message("this probe looks at one flow; add --flow"))?;
+        let source = Some(flow::Surface::Dataverse);
+        let found = flow::find(self.session, self.place, reference, source).await?;
+        let id = found.workflow.ok_or(PaflowError::FlowNotFound)?;
+        let resource = Resource::Dataverse(self.organisation().await?.host);
+        let query = [("$select", "clientdata")];
+        let row = self
+            .get(&WORKFLOW, resource, &[id.as_str()], &query)
+            .await?;
+        let Some(text) = row["clientdata"].as_str() else {
+            return Ok(vec!["clientdata: missing".to_owned()]);
+        };
+        match serde_json::from_str::<Value>(text) {
+            Ok(content) => Ok(Shape::of([&content]).lines()),
+            Err(_) => Ok(vec!["clientdata: text that is not JSON".to_owned()]),
+        }
+    }
+
+    async fn platform_flows(&self) -> Result<Vec<String>> {
+        let id = self.environment()?;
+        let resource = Resource::PowerPlatformApi;
+        let listing = self.list(&PLATFORM_FLOWS, resource, &[id], &[]).await?;
+        let mut lines = Shape::of(&listing.rows).lines();
+        lines.push(format!("pages: {}", quantity(listing.pages as usize)));
+        let compared = match self.rows("workflowid").await {
+            Ok(rows) => compare(
+                &ids(&listing.rows, "/workflowId"),
+                &ids(&rows.rows, "/workflowid"),
+            ),
+            Err(_) => "the rows could not be read",
+        };
+        lines.push(format!("against the rows in Dataverse: {compared}"));
+        Ok(lines)
+    }
+
+    async fn record(&self, route: &'static Route, resource: Resource) -> Result<Vec<String>> {
+        let id = self.environment()?;
+        let record = self.get(route, resource, &[id], &[]).await?;
+        Ok(Shape::of([&record]).lines())
+    }
+}
+
+fn same(left: Option<&Value>, right: Option<&Value>) -> bool {
+    match (left.and_then(Value::as_str), right.and_then(Value::as_str)) {
+        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+        _ => false,
+    }
+}
+
+pub async fn run(
+    session: &Session,
+    place: &Place,
+    probe: Probe,
+    reference: Option<&FlowRef>,
+) -> Vec<Finding> {
+    let read = Reader { session, place };
+    match probe {
+        Probe::FlowListVariants => vec![found("lists of the flow service", read.variants().await)],
+        Probe::FlowLinkFields => {
+            vec![found(
+                "flows against their rows in Dataverse",
+                read.links().await,
+            )]
+        }
+        Probe::WorkflowKinds => vec![found("rows with category 5", read.kinds().await)],
+        Probe::WorkflowEtag => vec![found("the table of flows", read.etag().await)],
+        Probe::ClientdataShape => vec![found("clientdata", read.clientdata(reference).await)],
+        Probe::PpapiFlows => {
+            vec![found(
+                "flows of the Power Platform API",
+                read.platform_flows().await,
+            )]
+        }
+        Probe::EnvironmentRecord => {
+            let service = read.record(&FLOW_ENVIRONMENT, Resource::FlowService).await;
+            let platform = read
+                .record(&PLATFORM_ENVIRONMENT, Resource::PowerPlatformApi)
+                .await;
+            vec![
+                found("the flow service's record", service),
+                found("the Power Platform API's record", platform),
+            ]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shape_holds_nothing_that_a_maker_or_a_tenant_wrote() {
+        let planted = json!({
+            "displayName": "planted name",
+            "state": "Started",
+            "type": "planted words here",
+            "count": 48151,
+            "00000000-0000-4000-8000-000000000001": 1,
+            "planted key": 1,
+            "planted-key": 1,
+            "url": "https://planted.example/",
+            "definition": {
+                "actions": {
+                    "planted_action": {
+                        "type": "Compose",
+                        "inputs": {"planted_input": "planted"},
+                        "runAfter": {"planted_before": ["Succeeded"]},
+                        "actions": {"inputs": {"type": "Http", "planted": 1}},
+                    },
+                    "state": "planted",
+                },
+                "parameters": {"$connections": {"defaultValue": {"planted_default": 1}}},
+                "triggers": {"planted_trigger": {"kind": "Button"}},
+            },
+            "connectionReferences": {"planted_reference": {"id": "planted"}},
+        });
+        let lines = Shape::of([&planted, &json!({"state": "Stopped"})]).lines();
+        let text = lines.join("\n");
+        // One line has the word in a key of the service's own form, which a
+        // maker's action cannot have: it stands below `actions`.
+        for line in &lines {
+            let only = line.contains("<key>.planted");
+            assert!(only || !line.contains("planted"), "{line}");
+        }
+        assert!(!text.contains("48151") && !text.contains("0000"), "{text}");
+        for expected in [
+            "state: string (Started, Stopped)",
+            "displayName: string, not always there",
+            "definition.actions.<key>.type: string (Compose)",
+            "definition.actions.<key>.actions.<key>.type: string (Http)",
+            "connectionReferences.<key>.id: string",
+        ] {
+            assert!(
+                lines.iter().any(|line| line.contains(expected)),
+                "{expected}\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn sets_are_compared_without_their_members() {
+        let set = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+        assert_eq!(compare(&set(&["a", "b"]), &set(&["b", "a"])), "equal");
+        assert_eq!(compare(&set(&["a", "b"]), &set(&["a"])), "subset");
+        assert_eq!(compare(&set(&["a", "b"]), &set(&["a", "c"])), "differs");
+    }
+}

@@ -1,6 +1,9 @@
 //! A stored sign-in, and one mock server for each service. A request that a
 //! test did not expect gets 418.
 
+// Each test file uses a part of this.
+#![allow(dead_code)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
