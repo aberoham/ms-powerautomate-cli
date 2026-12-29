@@ -1035,7 +1035,7 @@ SECTION      CHECK                    STATUS   EVIDENCE
 Hosts        flow service             have     token, 58 min. Unsupported by Microsoft
 Hosts        power platform api       have     token, 58 min
 Hosts        dataverse                unknown  depends on the environment: doctor --env <env>
-Environments list                     have     3 environments, from the power platform api
+Environments list                     have     lists environments, from the power platform api
 Commands     flow list                have     flow service: flows you own or that are shared with you
 Commands     admin flow list          unknown  not tried: access level read does not use it
 ```
@@ -1054,7 +1054,8 @@ and not afterwards. A `Need` is **evaluated for an invocation**: the source aske
 whether the environment has a database, and the resources this sign-in has. So `flow list` with
 no `--source` needs any one of three resources, `flow list --source all` needs two unless the
 environment has no database, and `flow list --source dataverse org:<host>` needs one. A Dataverse
-need names a table and a privilege, not a scope. `doctor`, `--help`, the 403 message and
+need names a table and a privilege, not a scope. `doctor --for` refuses what the command itself would
+refuse before it sent anything. `doctor`, `--help`, the 403 message and
 `docs/auth.md` are generated from it.
 
 ### 6.4 Explaining a refusal
@@ -1276,7 +1277,7 @@ names, suspension reasons, run error messages and the service's error messages a
 someone else.
 
 - **Terminal output is always sanitised**: control sequences and bidirectional formatting
-  characters are removed or shown escaped.
+  characters are removed. JSON holds them as escapes, so nothing is lost.
 - **`--json` keeps service data in fields of its own.** The tool never puts the service's text
   into a field that suggests a command to run.
 - **`--wrap-untrusted`** wraps every such value in a tag that carries a random value made for that

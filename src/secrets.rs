@@ -424,7 +424,25 @@ impl CredentialStore for FileStore {
 
     fn delete(&self, key: &str) -> Result<bool> {
         crate::files::check_dir_kind(&self.0)?;
-        match std::fs::remove_file(self.path(key)?) {
+        let path = self.path(key)?;
+        // Removing one of two names would leave the credential under the other.
+        if let Ok(found) = std::fs::symlink_metadata(&path) {
+            if crate::files::is_link_like(&found) {
+                return Err(crate::files::refusal(
+                    &path,
+                    "is a link; remove it yourself",
+                ));
+            }
+            #[cfg(unix)]
+            if std::os::unix::fs::MetadataExt::nlink(&found) > 1 {
+                return Err(crate::files::refusal(
+                    &path,
+                    "has a second name (a hard link), which would keep the credential; remove \
+                     that one first",
+                ));
+            }
+        }
+        match std::fs::remove_file(path) {
             Ok(()) => Ok(true),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error.into()),
@@ -568,14 +586,20 @@ fn store_value_inner(
             };
             if let Err(error) = write() {
                 // Chunks that no header names are secrets nobody can find.
-                // They stay only if the header is in place after all, or if
-                // that cannot be read.
-                if let Ok(current) = stored_header(store, key, repair) {
-                    if current.is_none_or(|current| current.slot != slot) {
-                        let _ = delete_chunks(store, key, slot, 0);
-                    }
-                }
-                return Err(error);
+                // They stay only if the header is in place after all.
+                let left = match stored_header(store, key, repair) {
+                    Ok(Some(current)) if current.slot == slot => Ok(()),
+                    Ok(_) => delete_chunks(store, key, slot, 0),
+                    Err(unreadable) => Err(unreadable),
+                };
+                return Err(match left {
+                    Ok(()) => error,
+                    Err(why) => error.context(format!(
+                        "parts of the sign-in may be left in {} under names that start with \
+                         {key}, because they could not be removed ({why}). Remove them yourself",
+                        store.kind()
+                    )),
+                });
             }
             // The new header is live; the other slot now holds only old data.
             delete_chunks(store, key, 1 - slot, 0)
@@ -642,12 +666,16 @@ fn read_chunks(store: &dyn CredentialStore, key: &str, slot: u8, count: usize) -
 
 /// Delete every chunk in `slot` from `start` to the bound. The sweep does not
 /// stop at the first absent entry, because an interrupted cleanup can leave
-/// later chunks behind a gap, and those hold pieces of a refresh token.
+/// later chunks behind a gap, and those hold pieces of a refresh token. Nor
+/// does it stop at one that cannot be deleted, which it reports at the end.
 fn delete_chunks(store: &dyn CredentialStore, key: &str, slot: u8, start: usize) -> Result<()> {
+    let mut failed = Ok(());
     for index in start..MAX_CHUNKS {
-        store.delete(&chunk_key(key, slot, index))?;
+        if let Err(error) = store.delete(&chunk_key(key, slot, index)) {
+            failed = failed.and(Err(error));
+        }
     }
-    Ok(())
+    failed
 }
 
 /// A credential store held in memory, for tests. It never touches the
@@ -660,6 +688,7 @@ pub struct MemoryStore {
     fail_writes: AtomicBool,
     fail_deletes: AtomicBool,
     fail_headers: AtomicBool,
+    fail_first_chunk_deletion: AtomicBool,
     chunk_bytes: Option<usize>,
     /// Password entries are kept as UTF-16LE, as keyring's Windows backend
     /// stores them; secret entries stay raw.
@@ -676,6 +705,7 @@ impl Default for MemoryStore {
             fail_writes: AtomicBool::default(),
             fail_deletes: AtomicBool::default(),
             fail_headers: AtomicBool::default(),
+            fail_first_chunk_deletion: AtomicBool::default(),
             chunk_bytes: CHUNK_BYTES,
             utf16_passwords: cfg!(windows),
         }
@@ -719,6 +749,11 @@ impl MemoryStore {
     /// write that stops after its chunks and before its header.
     pub fn fail_headers(&self, fail: bool) {
         self.fail_headers.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes the first chunk of a slot impossible to delete.
+    pub fn fail_first_chunk_deletion(&self, fail: bool) {
+        self.fail_first_chunk_deletion.store(fail, Ordering::SeqCst);
     }
 
     pub fn remove(&self, key: &str) {
@@ -814,7 +849,10 @@ impl CredentialStore for MemoryStore {
         let is_chunk = key
             .rsplit_once(':')
             .is_some_and(|(_, last)| last.chars().all(|c| c.is_ascii_digit()));
-        if self.fail_deletes.load(Ordering::SeqCst) && !is_chunk {
+        let first = is_chunk && key.ends_with(":0");
+        if (self.fail_deletes.load(Ordering::SeqCst) && !is_chunk)
+            || (self.fail_first_chunk_deletion.load(Ordering::SeqCst) && first)
+        {
             return Err(PaflowError::message(
                 "the in-memory credential store refused the deletion",
             ));

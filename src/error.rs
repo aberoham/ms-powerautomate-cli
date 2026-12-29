@@ -100,6 +100,10 @@ pub enum PaflowError {
     #[error("this environment has no Dataverse database: its record names none")]
     NoDataverse,
 
+    /// A binding is by the environment's record alone (R-37).
+    #[error("the Dataverse organisation that answered is not the one in the environment's record")]
+    OtherOrganisation,
+
     #[error("there is no such environment, or this account cannot open it")]
     EnvironmentNotFound,
 
@@ -163,6 +167,7 @@ impl PaflowError {
             Self::SignInNeeded { .. } => ("SignInNeeded", 0),
             Self::NotSignedIn => ("NotSignedIn", 0),
             Self::NoDataverse => ("NoDataverse", 0),
+            Self::OtherOrganisation => ("OtherOrganisation", 0),
             Self::EnvironmentNotFound => ("EnvironmentNotFound", 0),
             Self::Interrupted => ("Interrupted", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),

@@ -16,13 +16,14 @@ use crate::capability::Need;
 use crate::commands::auth::AuthCommand;
 use crate::commands::doctor::DoctorArgs;
 use crate::commands::env::EnvCommand;
-use crate::commands::Options;
+use crate::commands::{Options, Target};
 use crate::env::{Env, TOKEN_STORE};
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
 use crate::http::Exchange;
 use crate::output::{
-    error_value, sanitize, sanitize_multiline, Completeness, Document, OutputFormat, OutputOptions,
+    error_value, escape_invisible, sanitize, sanitize_multiline, Completeness, Document,
+    OutputFormat, OutputOptions,
 };
 
 /// The command line. Clap never reads the process environment here: flag
@@ -278,11 +279,13 @@ where
 
 impl Command {
     /// What this invocation needs. A new command does not compile without an
-    /// answer.
-    fn need(&self) -> Need {
+    /// answer. What the command would refuse before it sent anything is refused
+    /// here in the same words.
+    fn need(&self, target: Target) -> Result<Need> {
         match self {
-            Self::Env(command) => command.need(),
-            Self::Version | Self::Doctor(_) | Self::Auth(_) => Need::Nothing,
+            Self::Env(command) => command.need(target),
+            Self::Auth(command) => command.need(target),
+            Self::Version | Self::Doctor(_) => Ok(Need::Nothing),
         }
     }
 }
@@ -301,25 +304,36 @@ fn needs() -> Vec<(String, Need)> {
         .filter_map(|(name, rest)| {
             let words = name.split(' ').chain(rest.split_whitespace());
             let cli = Cli::try_parse_from(std::iter::once("paflow").chain(words)).ok()?;
-            Some(((*name).to_owned(), cli.command.need()))
+            Some((
+                (*name).to_owned(),
+                cli.command.need(Target::default()).ok()?,
+            ))
         })
         .collect()
 }
 
 /// The need of a command given as one text, which is parsed and never run.
-fn need_of(text: &str) -> Result<Need> {
+fn need_of(text: &str, options: &Options, default: Option<&str>) -> Result<Need> {
     let mut words = split_words(text)?;
     if words.first().is_none_or(|word| word != "paflow") {
         words.insert(0, "paflow".to_owned());
     }
-    Cli::try_parse_from(words)
-        .map(|cli| cli.command.need())
-        // Clap's message could repeat what was typed.
-        .map_err(|_| {
-            PaflowError::message(
-                "--for was not given a whole command of this version; see paflow --help",
-            )
-        })
+    // Clap's message could repeat what was typed.
+    let cli = Cli::try_parse_from(words).map_err(|_| {
+        PaflowError::message(
+            "--for was not given a whole command of this version; see paflow --help",
+        )
+    })?;
+    if cli.globals.account.is_some() {
+        return Err(PaflowError::message(
+            "give --account to doctor itself, not inside --for",
+        ));
+    }
+    let mut target = options.target(default);
+    if let Some(named) = &cli.globals.env {
+        (target.env, target.env_is_flag) = (Some(named.as_str()), true);
+    }
+    cli.command.need(target)
 }
 
 /// Words as a shell would split them, with quotes and nothing else.
@@ -389,9 +403,16 @@ async fn dispatch(
         Command::Version => version(env, output),
         Command::Env(command) => crate::commands::env::run(env, &options, command).await,
         Command::Doctor(args) => {
-            let asked = args.command.as_deref().map(need_of).transpose()?;
+            let credential = crate::commands::stored(env, &options)?;
+            let asked = match &args.command {
+                None => None,
+                Some(text) => {
+                    let default = crate::commands::default_environment(env, &credential)?;
+                    Some(need_of(text, &options, default.as_deref())?)
+                }
+            };
             let commands = needs();
-            crate::commands::doctor::run(env, &options, args, &commands, asked).await
+            crate::commands::doctor::run(env, &options, credential, args, &commands, asked).await
         }
         Command::Auth(command) => crate::commands::auth::run(env, &options, command).await,
     };
@@ -701,13 +722,14 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// JSON, so the caller fails closed instead.
 fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
     let safe = env.redactor.redact_value(value);
-    let mut bytes = if pretty {
-        serde_json::to_vec_pretty(&safe).ok()?
+    let mut text = if pretty {
+        serde_json::to_string_pretty(&safe).ok()?
     } else {
-        serde_json::to_vec(&safe).ok()?
+        serde_json::to_string(&safe).ok()?
     };
-    bytes.push(b'\n');
-    (!env.redactor.recognises_bytes(&bytes)).then_some((safe, bytes))
+    text.push('\n');
+    let known = env.redactor.recognises(&text);
+    (!known).then(|| (safe, escape_invisible(&text).into_bytes()))
 }
 
 /// Whether a command line Clap refused asked for JSON: `--json` before any

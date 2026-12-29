@@ -259,7 +259,13 @@ async fn r37_the_organisation_is_the_one_in_the_environments_record() {
         .unwrap()
         .iter()
         .all(|check| check["status"] == "have"));
-    assert_eq!(sent(&world.dataverse).await.len(), 1);
+    let asked = sent(&world.dataverse).await;
+    assert_eq!(asked.len(), 1);
+    // Each host gets its own token (R-03).
+    assert_eq!(
+        asked[0].headers["authorization"],
+        "Bearer canary-access-contoso"
+    );
     assert!(sent(&world.other).await.is_empty());
 
     // Another organisation answers at the address in the record.
@@ -288,6 +294,10 @@ async fn r37_the_organisation_is_the_one_in_the_environments_record() {
     let checks = document(&run, 0)["results"].clone();
     assert_eq!(checks.as_array().unwrap().len(), 1);
     assert_eq!(checks[0]["status"], "have");
+    assert_eq!(
+        sent(&world.other).await[0].headers["authorization"],
+        "Bearer canary-access-second"
+    );
     for server in [&world.flow, &world.platform, &world.dataverse] {
         assert!(sent(server).await.is_empty());
     }
@@ -349,6 +359,11 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
         ("env list", "missing"),
         ("paflow env get 'Contoso Dev'", "missing"),
         ("env default", "have"),
+        ("auth add-resource dataverse --env Dev", "missing"),
+        (
+            "auth add-resource dataverse --dataverse-org contoso.crm.dynamics.com",
+            "have",
+        ),
         ("version", "have"),
     ] {
         let run = world.run(&["doctor", "--for", command, "--json"]).await;
@@ -358,11 +373,143 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
             "{command}"
         );
     }
-    for command in ["env", "env lst", "env get 'x", ""] {
+    // What the command itself would refuse is refused here.
+    for command in [
+        "env",
+        "env lst",
+        "env get 'x",
+        "",
+        "env get",
+        "env get org:contoso.crm.dynamics.com",
+        "env get one --env two",
+        "auth add-resource dataverse",
+        "env list --account sam@contoso.example",
+    ] {
         let run = world.run(&["doctor", "--for", command, "--json"]).await;
         assert_eq!(run.outcome.exit_code, 1, "{command}");
     }
     for server in [&world.flow, &world.platform, &world.dataverse] {
         assert!(sent(server).await.is_empty());
     }
+}
+
+#[tokio::test]
+async fn a_record_that_cannot_be_read_proves_nothing() {
+    let world = World::new().await;
+    let mut records = platform_records();
+    records[0]["url"] = json!(7);
+    records[1]["dataverseId"] = json!("canary");
+    answer(
+        &world.platform,
+        PLATFORM,
+        &[],
+        200,
+        json!({"value": records}),
+    )
+    .await;
+    let listed = document(&world.run(&["env", "list", "--json"]).await, 0);
+    for row in listed["results"].as_array().unwrap() {
+        assert_eq!(row["dataverse"], "unknown");
+    }
+    let world = World::with(&["flow-service"]).await;
+    let mut records = flow_records();
+    records[1]["properties"]["linkedEnvironmentMetadata"] = json!({"instanceApiUrl": "x"});
+    answer(&world.flow, FLOW, &[], 200, json!({"value": records})).await;
+    let listed = document(&world.run(&["env", "list", "--json"]).await, 0);
+    assert_eq!(listed["results"][0]["dataverse"], "none");
+    assert_eq!(listed["results"][1]["dataverse"], "unknown");
+
+    // A record without an id costs that record, and the claim to be whole.
+    let world = World::new().await;
+    let mut records = platform_records();
+    records[0] = json!({});
+    answer(
+        &world.platform,
+        PLATFORM,
+        &[],
+        200,
+        json!({"value": records}),
+    )
+    .await;
+    let listed = document(&world.run(&["env", "list", "--json"]).await, 4);
+    assert_eq!(listed["count"], 1);
+    let source = &listed["outcome"]["sources"]["power-platform-api"];
+    assert_eq!(source["status"], "stopped-early");
+}
+
+#[tokio::test]
+async fn a_claims_challenge_is_not_a_missing_environment() {
+    let world = World::with(&["flow-service"]).await;
+    let refusal = json!({"error": {"code": "EnvironmentAccessDenied", "message": "Nein."}});
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(403)
+                .insert_header(
+                    "WWW-Authenticate",
+                    r#"Bearer error="insufficient_claims", claims="e30=""#,
+                )
+                .set_body_json(refusal),
+        )
+        .mount(&world.flow)
+        .await;
+    let run = world.run(&["env", "get", ENVIRONMENT, "--json"]).await;
+    assert_eq!(failure_code(&run), "ClaimsChallenge");
+}
+
+/// The identity platform gives a token for whatever is asked.
+async fn gives_tokens(world: &World) {
+    let answer = json!({
+        "token_type": "Bearer", "expires_in": 3600, "scope": "",
+        "access_token": "canary-access-new", "refresh_token": "canary-refresh-new",
+    });
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(answer))
+        .mount(&world.identity)
+        .await;
+}
+
+#[tokio::test]
+async fn r37_adding_dataverse_by_environment_checks_the_organisation() {
+    let args = ["auth", "add-resource", "dataverse", "--env", ENVIRONMENT];
+    let args = [&args[..], &["--json"]].concat();
+    let world = both().await;
+    gives_tokens(&world).await;
+    let shown = document(&world.run(&args).await, 0);
+    assert_eq!(
+        shown["results"]["resources"]["dataverse"]["read"],
+        "permitted"
+    );
+
+    let world = World::new().await;
+    gives_tokens(&world).await;
+    let at = format!("{PLATFORM}/{ENVIRONMENT}");
+    answer(
+        &world.platform,
+        &at,
+        &[],
+        200,
+        platform_records()[1].clone(),
+    )
+    .await;
+    let caller = json!({"OrganizationId": TENANT, "UserId": PERSON});
+    answer(&world.dataverse, WHO_AM_I, &[], 200, caller).await;
+    assert_eq!(failure_code(&world.run(&args).await), "OtherOrganisation");
+}
+
+#[tokio::test]
+async fn text_that_reorders_a_line_is_escaped_in_json() {
+    let world = World::new().await;
+    let records = json!([{"id": "one", "displayName": "Dev\u{202e}oproD"}]);
+    answer(
+        &world.platform,
+        PLATFORM,
+        &[],
+        200,
+        json!({"value": records}),
+    )
+    .await;
+    let run = world.run(&["env", "list", "--json"]).await;
+    assert!(!run.captured.stdout.text().contains('\u{202e}'));
+    let name = &document(&run, 0)["results"][0]["name"];
+    assert_eq!(name, "Dev\u{202e}oproD");
 }

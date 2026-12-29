@@ -8,12 +8,12 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::cli::Outcome;
-use crate::config::Config;
+use crate::config::{Account, Config};
 use crate::credential::{Credential, StoredTokens};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::http::{HttpClient, Settings, Transport};
-use crate::output::{sanitize, Completeness, OutputFormat, OutputOptions};
+use crate::output::{escape_invisible, sanitize, Completeness, OutputFormat, OutputOptions};
 use crate::token::TokenProvider;
 
 pub mod auth;
@@ -36,11 +36,20 @@ pub struct Options {
     pub ca_bundle: Option<PathBuf>,
 }
 
-impl Options {
+/// Where the environment of a command comes from when no argument names it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Target<'a> {
+    pub env: Option<&'a str>,
+    pub env_is_flag: bool,
+    /// The account's own choice.
+    pub default: Option<&'a str>,
+}
+
+impl Target<'_> {
     /// The environment of a command that takes one: the argument, else
     /// `--env`, else the account's default. `org:<host>` is refused.
-    pub fn environment(&self, env: &mut Env, named: Option<&str>) -> Result<String> {
-        let chosen = match (named, self.env.as_deref()) {
+    pub fn choose(&self, named: Option<&str>) -> Result<String> {
+        let chosen = match (named, self.env) {
             (Some(named), Some(flag)) if self.env_is_flag && named != flag => {
                 return Err(PaflowError::message(
                     "the argument and --env name different environments",
@@ -48,17 +57,21 @@ impl Options {
             }
             (Some(named), _) => named.to_owned(),
             (None, Some(flag)) => flag.to_owned(),
-            (None, None) => {
-                let (_, config) = load_config(env)?;
-                let (_, account) = config.account(self.account.as_deref())?;
-                account.default_environment.clone().ok_or_else(|| {
-                    PaflowError::message(
-                        "name an environment, or choose one with 'paflow env default'",
-                    )
-                })?
-            }
+            (None, None) => self.default.map(str::to_owned).ok_or_else(|| {
+                PaflowError::message("name an environment, or choose one with 'paflow env default'")
+            })?,
         };
         crate::environment::id_or_name(&crate::cloud::PUBLIC, &chosen)
+    }
+}
+
+impl Options {
+    pub fn target<'a>(&'a self, default: Option<&'a str>) -> Target<'a> {
+        Target {
+            env: self.env.as_deref(),
+            env_is_flag: self.env_is_flag,
+            default,
+        }
     }
 
     pub fn settings(&self, env: &Env) -> Settings {
@@ -121,6 +134,25 @@ pub fn stored(env: &mut Env, options: &Options) -> Result<Credential> {
     Ok(credential)
 }
 
+/// The account in `config` that holds this very sign-in. Another process may
+/// have chosen another default, or signed somebody else in, since the command
+/// started.
+pub fn account_of<'a>(config: &'a mut Config, credential: &Credential) -> Result<&'a mut Account> {
+    config
+        .accounts
+        .values_mut()
+        .find(|account| account.store_key() == credential.key())
+        .ok_or_else(|| PaflowError::message("the account was signed out while this command ran"))
+}
+
+/// The environment that the person of this sign-in chose.
+pub fn default_environment(env: &mut Env, credential: &Credential) -> Result<Option<String>> {
+    let (_, mut config) = load_config(env)?;
+    Ok(account_of(&mut config, credential)?
+        .default_environment
+        .clone())
+}
+
 pub async fn locked(env: &Env) -> Result<Option<crate::secrets::CredentialLock>> {
     match &env.state_lock {
         Some(lock) => lock.take().await.map(Some),
@@ -150,6 +182,11 @@ pub struct Session {
 impl Session {
     pub fn open(env: &mut Env, options: &Options) -> Result<Self> {
         let credential = stored(env, options)?;
+        Self::of(env, options, credential)
+    }
+
+    /// For a sign-in that is read already, so that the whole command uses one.
+    pub fn of(env: &Env, options: &Options, credential: Credential) -> Result<Self> {
         let tokens = Arc::new(tokens(env, options, credential.clone())?);
         Ok(Self {
             transport: options.transport(env, options.client()?, tokens),
@@ -307,8 +344,8 @@ pub fn finish_table(
     }
     table.write(&mut env.stdout, plain)?;
     if !outcome.is_plainly_complete() {
-        let told = serde_json::json!({ "outcome": outcome });
-        writeln!(env.stderr, "{told}")?;
+        let told = serde_json::json!({ "outcome": outcome }).to_string();
+        writeln!(env.stderr, "{}", escape_invisible(&told))?;
     }
     Ok(Outcome::finished(code, None))
 }

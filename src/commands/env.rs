@@ -5,11 +5,13 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::{change_config, finish, finish_table, load_config, Options, Session, Table};
-use crate::credential::ResourceName;
+use crate::commands::{
+    account_of, change_config, default_environment, finish, finish_table, load_config, Options,
+    Session, Table, Target,
+};
 use crate::env::Env;
 use crate::environment::{self, Environment, Environments, Source};
-use crate::error::{PaflowError, Result};
+use crate::error::Result;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum EnvCommand {
@@ -35,11 +37,16 @@ pub struct ListArgs {
 }
 
 impl EnvCommand {
-    pub fn need(&self) -> Need {
+    pub fn need(&self, target: Target) -> Result<Need> {
         match self {
-            Self::Default { environment: None } => Need::Nothing,
-            _ => Need::FirstOf(&[ResourceName::PowerPlatformApi, ResourceName::FlowService]),
+            Self::Default { environment: None } => return Ok(Need::Nothing),
+            Self::Default {
+                environment: Some(named),
+            } => drop(environment::id_or_name(&crate::cloud::PUBLIC, named)?),
+            Self::Get { environment } => drop(target.choose(environment.as_deref())?),
+            Self::List(_) => {}
         }
+        Ok(Source::NEED)
     }
 }
 
@@ -78,8 +85,11 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
 }
 
 async fn get(env: &mut Env, options: &Options, named: Option<String>) -> Result<Outcome> {
-    let wanted = options.environment(env, named.as_deref())?;
     let session = Session::open(env, options)?;
+    let default = default_environment(env, &session.credential)?;
+    let wanted = options
+        .target(default.as_deref())
+        .choose(named.as_deref())?;
     let source = Source::choose(&session.credential)?;
     let found = environment::find(&session.transport, source, &wanted).await?;
     let mut lines = vec![("id".to_owned(), found.id.as_str().to_owned())];
@@ -114,10 +124,7 @@ async fn default(env: &mut Env, options: &Options, wanted: Option<String>) -> Re
     let id = found.id.as_str().to_owned();
     let account = session.credential.account.clone();
     change_config(env, |config| {
-        let entry = config.accounts.get_mut(&account).ok_or_else(|| {
-            PaflowError::message("the account was signed out while this command ran")
-        })?;
-        entry.default_environment = Some(id.clone());
+        account_of(config, &session.credential)?.default_environment = Some(id.clone());
         Ok(())
     })
     .await?;

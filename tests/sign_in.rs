@@ -41,6 +41,8 @@ struct Platform {
     cancel: bool,
     tenant: Option<&'static str>,
     /// Laid over the claims of an ID token.
+    /// Changes the ID token after it was made.
+    reshape_token: Option<fn(&str) -> String>,
     claims: Value,
     /// Laid over a token answer.
     answer: Value,
@@ -177,7 +179,10 @@ impl Respond for Fake {
             let encode = |value: &Value| {
                 base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string())
             };
-            let token = format!("{}.{}.x", encode(&json!({"alg": "none"})), encode(&claims));
+            let mut token = format!("{}.{}.x", encode(&json!({"alg": "none"})), encode(&claims));
+            if let Some(reshape) = state.reshape_token {
+                token = reshape(&token);
+            }
             answer["id_token"] = json!(token);
         }
         lay_over(&mut answer, &state.answer);
@@ -739,9 +744,11 @@ async fn a_renewal_does_not_undo_that_of_another_process() {
 #[tokio::test]
 async fn an_id_token_that_is_not_whole_current_and_ours_is_refused() {
     let past = ms_powerautomate_cli::env::test_epoch().as_second() - 3600;
+    let later = past + 7200;
     for (claims, said) in [
         (json!({"exp": past}), "expired"),
         (json!({"exp": null}), "expired"),
+        (json!({"nbf": later}), "not valid yet"),
         (json!({"iss": "https://contoso.example/v2.0"}), "issuer"),
         (json!({"iss": null}), "issuer"),
         (json!({"aud": OTHER}), "another application"),
@@ -759,8 +766,20 @@ async fn an_id_token_that_is_not_whole_current_and_ours_is_refused() {
         .with(|state| state.claims = json!({"nonce": "another"}));
     let message = failure(&world.login(&["--browser"]).await);
     assert!(message.contains("another sign-in"), "{message}");
+    // Good claims in a token that is not whole.
+    let reshapes: [fn(&str) -> String; 3] = [
+        |token| token.trim_end_matches(".x").to_owned(),
+        |token| token.trim_end_matches('x').to_owned(),
+        |token| token[token.find('.').unwrap()..].to_owned(),
+    ];
+    for reshape in reshapes {
+        let world = World::new().await;
+        world.fake.with(|state| state.reshape_token = Some(reshape));
+        let message = failure(&world.login(&[]).await);
+        assert!(message.contains("cannot be read"), "{message}");
+        assert_eq!(world.config(), None);
+    }
     for answer in [
-        json!({"id_token": "e30.e30"}),
         json!({"expires_in": 0}),
         json!({"expires_in": "soon"}),
         json!({"access_token": ""}),
@@ -855,6 +874,13 @@ fn a_chunked_write_that_fails_leaves_no_chunk_behind() {
     let text = "canary-refresh-0001 canary-refresh-0002";
     assert!(ms_powerautomate_cli::secrets::store_value_repairing(&store, "key", text).is_err());
     assert_eq!(store.keys(), Vec::<String>::new());
+
+    // What cannot be removed is told, and does not keep the rest.
+    store.fail_first_chunk_deletion(true);
+    let error =
+        ms_powerautomate_cli::secrets::store_value_repairing(&store, "key", text).unwrap_err();
+    assert!(error.to_string().contains("may be left"), "{error}");
+    assert_eq!(store.keys().len(), 1);
 }
 
 #[cfg(unix)]
@@ -870,6 +896,9 @@ fn the_file_store_refuses_a_hard_link_and_an_open_folder() {
     let second = root.path().join("second");
     std::fs::hard_link(folder.join("key.json"), &second).unwrap();
     assert!(store.get_password("key").is_err());
+    // A logout would leave the credential under the second name.
+    assert!(store.delete("key").is_err());
+    assert!(folder.join("key.json").exists());
     std::fs::remove_file(second).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(store.get_password("key").is_err());

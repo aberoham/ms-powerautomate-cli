@@ -8,10 +8,11 @@ use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 
 use crate::auth::{IdentityClient, Interaction, SignedIn, TokenAnswer};
+use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::cloud::{OrgHost, EXAMPLE_ORGANISATION};
 use crate::commands::{
-    change_config, finish, load_config, locked, stored, tokens, Options, Session,
+    change_config, finish, load_config, locked, stored, tokens, Options, Session, Target,
 };
 use crate::config::Account;
 use crate::credential::{Access, Credential, NewTokens, ResourceName, ResourceRecord, State};
@@ -114,6 +115,42 @@ impl HowArgs {
             .map(|text| OrgHost::parse(&crate::cloud::PUBLIC, text).map(Resource::Dataverse))
             .transpose()
     }
+}
+
+impl AuthCommand {
+    pub fn need(&self, target: Target) -> Result<Need> {
+        let Self::AddResource(args) = self else {
+            return Ok(Need::Nothing);
+        };
+        match args.named()? {
+            Some(_) => Ok(Need::Nothing),
+            None => environment_named(target.env).map(|_| Source::NEED),
+        }
+    }
+}
+
+impl AddArgs {
+    /// The service, unless it is the Dataverse of the environment in `--env`.
+    fn named(&self) -> Result<Option<Resource>> {
+        match (self.name, self.how.organisation()?) {
+            (ResourceName::FlowService, None) => Ok(Some(Resource::FlowService)),
+            (ResourceName::PowerPlatformApi, None) => Ok(Some(Resource::PowerPlatformApi)),
+            (ResourceName::Dataverse, organisation) => Ok(organisation),
+            (_, Some(_)) => Err(PaflowError::message(
+                "--dataverse-org belongs to dataverse alone",
+            )),
+        }
+    }
+}
+
+/// The environment whose Dataverse is to be added.
+fn environment_named(named: Option<&str>) -> Result<String> {
+    let named = named.ok_or_else(|| {
+        PaflowError::message(format!(
+            "say which organisation: --env <environment>, or --dataverse-org {EXAMPLE_ORGANISATION}"
+        ))
+    })?;
+    environment::id_or_name(&crate::cloud::PUBLIC, named)
 }
 
 pub async fn run(env: &mut Env, options: &Options, command: AuthCommand) -> Result<Outcome> {
@@ -296,7 +333,7 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     }
     for resource in &known {
         if credential.state(ResourceName::of(resource)) == State::Have {
-            let read = check(env, options, &credential, resource).await?;
+            let read = check(env, options, &credential, resource, None).await?;
             credential.set_read(resource, read);
         }
     }
@@ -360,6 +397,7 @@ async fn check(
     options: &Options,
     credential: &Credential,
     resource: &Resource,
+    expected: Option<&Guid>,
 ) -> Result<String> {
     let route = match resource {
         Resource::FlowService => &FLOW_ENVIRONMENTS,
@@ -373,9 +411,12 @@ async fn check(
     let read = match resource {
         Resource::Dataverse(_) => transport.get(&request).await.and_then(|answer| {
             let organisation = answer["OrganizationId"].as_str().and_then(Guid::parse);
-            organisation
-                .map(drop)
-                .ok_or_else(|| PaflowError::message("the answer names no organisation"))
+            let answered = organisation
+                .ok_or_else(|| PaflowError::message("the answer names no organisation"))?;
+            match expected.is_none_or(|expected| *expected == answered) {
+                true => Ok(()),
+                false => Err(PaflowError::OtherOrganisation),
+            }
         }),
         _ => transport.list(&request, None, Some(1)).await.map(drop),
     };
@@ -498,18 +539,16 @@ async fn change(
 
 async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result<Outcome> {
     may_ask(options)?;
-    let resource = match (args.name, args.how.organisation()?) {
-        (ResourceName::FlowService, None) => Resource::FlowService,
-        (ResourceName::PowerPlatformApi, None) => Resource::PowerPlatformApi,
-        (ResourceName::Dataverse, Some(organisation)) => organisation,
-        (ResourceName::Dataverse, None) => of_environment(env, options).await?,
-        (_, Some(_)) => {
-            return Err(PaflowError::message(
-                "--dataverse-org belongs to dataverse alone",
-            ))
+    let mut credential = stored(env, options)?;
+    let (resource, expected) = match args.named()? {
+        Some(resource) => (resource, None),
+        None => {
+            let found = of_environment(env, options, &credential).await?;
+            // Finding it may have renewed the sign-in.
+            credential = change(env, &credential, |_| {}).await?;
+            found
         }
     };
-    let credential = stored(env, options)?;
     let identity = IdentityClient::new(
         options.client()?,
         options.settings(env),
@@ -527,27 +566,30 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         newest.accept(&resource, &joined.answer, joined.redeemed.as_ref(), now);
     })
     .await?;
-    let read = check(env, options, &newest, &resource).await?;
+    let read = check(env, options, &newest, &resource, expected.as_ref()).await?;
+    let is_other = read == PaflowError::OtherOrganisation.metadata().0;
     let newest = change(env, &credential, |newest| newest.set_read(&resource, read)).await?;
+    if is_other {
+        return Err(PaflowError::OtherOrganisation);
+    }
     describe(env, options, &newest)
 }
 
 /// The organisation of the environment that `--env` names, by its record.
-async fn of_environment(env: &mut Env, options: &Options) -> Result<Resource> {
-    let Some(named) = &options.env else {
-        return Err(PaflowError::message(format!(
-            "say which organisation: --env <environment>, or --dataverse-org {EXAMPLE_ORGANISATION}"
-        )));
-    };
-    let wanted = environment::id_or_name(&crate::cloud::PUBLIC, named)?;
-    let session = Session::open(env, options)?;
+async fn of_environment(
+    env: &Env,
+    options: &Options,
+    credential: &Credential,
+) -> Result<(Resource, Option<Guid>)> {
+    let wanted = environment_named(options.env.as_deref())?;
+    let session = Session::of(env, options, credential.clone())?;
     let source = Source::choose(&session.credential)?;
     let found = environment::find(&session.transport, source, &wanted).await?;
     match found.database {
-        Database::Organisation { host, .. } => Ok(Resource::Dataverse(host)),
+        Database::Organisation { host, id } => Ok((Resource::Dataverse(host), id)),
         Database::None => Err(PaflowError::NoDataverse),
         Database::Unreadable => Err(PaflowError::message(
-            "this environment's record names a Dataverse address that this version does not know",
+            "this environment's record speaks of Dataverse in a form that this version does not know",
         )),
     }
 }

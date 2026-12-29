@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
+use crate::capability::Need;
 use crate::cloud::{Cloud, OrgHost};
 use crate::credential::{Credential, ResourceName, State};
-use crate::error::{PaflowError, Result};
+use crate::error::{ErrorKind, PaflowError, Result};
 use crate::http::Transport;
 use crate::ids::{EnvironmentId, EnvironmentRef, Guid};
 use crate::output::Completeness;
@@ -25,6 +26,10 @@ pub enum Source {
 }
 
 impl Source {
+    /// Any one of them will do for a command that reads environments.
+    pub const NEED: Need =
+        Need::FirstOf(&[ResourceName::PowerPlatformApi, ResourceName::FlowService]);
+
     /// The supported one, else the other. It is chosen by what the sign-in
     /// has and not by trying: a failure of one is not answered by the other.
     pub fn choose(credential: &Credential) -> Result<Self> {
@@ -76,7 +81,8 @@ pub enum Database {
     },
     /// The record names none.
     None,
-    /// It names one whose address is not a Dataverse host this tool knows.
+    /// It speaks of one, and not in a form that says which: an address that is
+    /// no Dataverse host this tool knows, or an id that is none.
     Unreadable,
 }
 
@@ -126,17 +132,23 @@ impl Environment {
             .ok_or_else(|| {
                 PaflowError::message("the service sent an environment without a usable id")
             })?;
-        let stated = text(record, organisation);
-        let database = match text(record, address) {
-            Some(address) => match OrgHost::parse(cloud, &address) {
-                Ok(host) => Database::Organisation {
-                    host,
-                    id: stated.as_deref().and_then(Guid::parse),
-                },
-                Err(_) => Database::Unreadable,
-            },
-            None if stated.is_some() => Database::Unreadable,
-            None => Database::None,
+        // Only a record that leaves all of it out says that there is none.
+        let stated = |pointer: &str| record.pointer(pointer).filter(|value| !value.is_null());
+        let traces: &[&str] = match source {
+            Source::PowerPlatformApi => &["/url", "/dataverseId"],
+            Source::FlowService => &["/properties/linkedEnvironmentMetadata"],
+        };
+        let database = if traces.iter().all(|pointer| stated(pointer).is_none()) {
+            Database::None
+        } else {
+            let host = text(record, address).and_then(|text| OrgHost::parse(cloud, &text).ok());
+            let id = text(record, organisation).as_deref().and_then(Guid::parse);
+            match host {
+                Some(host) if id.is_some() || stated(organisation).is_none() => {
+                    Database::Organisation { host, id }
+                }
+                _ => Database::Unreadable,
+            }
         };
         // The Power Platform API calls the default environment `Disabled` where
         // the flow service calls it `Enabled` (Observed 2026-12-29). It seems
@@ -199,12 +211,19 @@ pub async fn list(
 ) -> Result<Environments> {
     let cloud = transport.cloud();
     let request = Request::new(cloud, source.list_route(), source.resource(), &[], &[])?;
-    let listing = transport.list(&request, None, limit).await?;
-    let rows = listing
-        .rows
-        .iter()
-        .map(|record| Environment::read(cloud, source, record))
-        .collect::<Result<Vec<_>>>()?;
+    let mut listing = transport.list(&request, None, limit).await?;
+    let mut rows = Vec::new();
+    for record in &listing.rows {
+        match Environment::read(cloud, source, record) {
+            Ok(row) => rows.push(row),
+            // What could be read is kept, and is not called the whole.
+            Err(error) if listing.stopped.is_none() => listing.stopped = Some(error.to_string()),
+            Err(_) => {}
+        }
+    }
+    if let (true, false, Some(why)) = (rows.is_empty(), listing.rows.is_empty(), &listing.stopped) {
+        return Err(PaflowError::message(why.clone()));
+    }
     let name = source.name().as_str();
     let read = listing.source("environments this account can open");
     Ok(Environments {
@@ -230,9 +249,12 @@ async fn one(transport: &Transport, source: Source, id: &str) -> Result<Environm
     let record = transport.get(&request).await.map_err(|error| {
         // Observed 2026-12-29: an id that does not exist is a 404 from the
         // Power Platform API, and this 403 from the flow service.
-        let absent = error
-            .api()
-            .is_some_and(|api| api.status == 404 || api.code == "EnvironmentAccessDenied");
+        // Its kind weighs stronger evidence first, such as a claims challenge.
+        let absent = error.api().is_some_and(|api| match api.kind {
+            ErrorKind::NotFoundOrHidden => true,
+            ErrorKind::AccessDenied => api.code == "EnvironmentAccessDenied",
+            _ => false,
+        });
         match absent {
             true => PaflowError::EnvironmentNotFound,
             false => error,
@@ -318,10 +340,7 @@ impl OrgBinding {
             .as_ref()
             .is_some_and(|id| *id != binding.organisation_id)
         {
-            return Err(PaflowError::message(
-                "the Dataverse organisation that answered is not the one in the environment's \
-                 record",
-            ));
+            return Err(PaflowError::OtherOrganisation);
         }
         binding.environment = Some(environment.id.clone());
         Ok(binding)

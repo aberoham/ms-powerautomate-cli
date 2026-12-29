@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use crate::capability::{Need, Status};
 use crate::cli::Outcome;
 use crate::commands::{finish_table, Options, Session, Table};
-use crate::credential::{ResourceName, State};
+use crate::credential::{Credential, ResourceName, State};
 use crate::env::Env;
 use crate::environment::{self, Database, OrgBinding, Source};
 use crate::error::{PaflowError, Result};
@@ -76,6 +76,7 @@ fn verdict(error: &PaflowError) -> (Status, String) {
 pub async fn run(
     env: &mut Env,
     options: &Options,
+    credential: Credential,
     args: DoctorArgs,
     commands: &[(String, Need)],
     asked: Option<Need>,
@@ -86,7 +87,7 @@ pub async fn run(
         .as_deref()
         .map(|text| EnvironmentRef::parse(&crate::cloud::PUBLIC, text))
         .transpose()?;
-    let session = Session::open(env, options)?;
+    let session = Session::of(env, options, credential)?;
     let mut report = Report::default();
     match (asked, args.command, target) {
         (Some(need), Some(command), _) => {
@@ -150,22 +151,20 @@ async fn everything(session: &Session, report: &mut Report) -> Result<()> {
         let name = source.name();
         let state = session.credential.state(name);
         let found = match state {
-            State::Have => match environment::list(&session.transport, source, None).await {
+            State::Have => match environment::list(&session.transport, source, Some(1)).await {
                 Ok(list) => {
-                    let end = if list.outcome.complete {
-                        ""
+                    // Whether it answers is the question, and one row is
+                    // enough for it. A count would need the whole list.
+                    let what = if list.rows.is_empty() {
+                        "no environment"
                     } else {
-                        " or more"
+                        "environments"
                     };
                     let note = match source {
                         Source::FlowService => ". Microsoft does not support other programs here",
                         Source::PowerPlatformApi => "",
                     };
-                    let count = list.rows.len();
-                    (
-                        Status::Have,
-                        format!("answered, and lists {count}{end} environments{note}"),
-                    )
+                    (Status::Have, format!("answered, and lists {what}{note}"))
                 }
                 Err(error) => verdict(&error),
             },
@@ -204,7 +203,7 @@ async fn one_environment(session: &Session, wanted: &str, report: &mut Report) -
         ),
         Database::Unreadable => (
             Status::Unknown,
-            "the record names an address this version does not know".to_owned(),
+            "the record speaks of one in a form this version does not know".to_owned(),
         ),
     };
     report.add("Dataverse", "database", database);
