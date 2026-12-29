@@ -64,6 +64,8 @@ impl Status {
     ];
 
     fn read(raw: Option<&str>) -> Self {
+        // Microsoft's word for a copied run that succeeded (Docs).
+        let raw = raw.map(|raw| if raw == "Success" { "Succeeded" } else { raw });
         let known = Self::ALL.iter().find(|(_, _, word)| Some(*word) == raw);
         known.map_or(Self::Unknown, |(status, _, _)| *status)
     }

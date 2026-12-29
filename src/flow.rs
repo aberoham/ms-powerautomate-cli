@@ -754,13 +754,17 @@ pub async fn on_platform(session: &Session, place: &Place, reference: &FlowRef) 
         }
     };
     let transport = &session.transport;
-    let environment = place.environment(Surface::Ppapi)?.id.as_str();
+    let environment = place.environment(Surface::Ppapi)?;
+    // It would answer 404, as for a flow that is not there (R-25).
+    if environment.database == Database::None {
+        return Err(PaflowError::NoDataverse);
+    }
     let resource = Resource::PowerPlatformApi;
     let query = [("workflowId", id)];
-    let ids = [environment];
+    let ids = [environment.id.as_str()];
     let request = Request::new(transport.cloud(), &PLATFORM_FLOWS, resource, &ids, &query)?;
     let mut listing = transport.list(&request, None, None).await?;
-    let mut rows = listing.read(|record| Flow::read(Surface::Ppapi, record))?;
+    let mut rows = distinct(listing.read(|record| Flow::read(Surface::Ppapi, record))?);
     if listing.stopped.is_some() {
         return Err(cut_short());
     }

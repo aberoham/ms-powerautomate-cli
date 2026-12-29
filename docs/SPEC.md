@@ -1401,7 +1401,7 @@ someone else.
   text. The only suspension reason with a code is the data loss prevention one (Docs).
 - **Run status is two enums.** The flow service says `Succeeded`, `Running`, `Failed`, `Cancelled` and, of an action,
   `Skipped` (Observed 2026-12-29), and others (Community). The Dataverse copy is documented as "Success, Failed, or Cancelled" in a free
-  string (Docs). It had `Failed` and `Cancelled`, the words of the flow service (Observed 2026-12-29), so one table reads both. Another word is `unknown`, beside the word itself.
+  string (Docs). It had `Failed` and `Cancelled`, the words of the flow service (Observed 2026-12-29), so one table reads both, and takes `Success` for `Succeeded`. Another word is `unknown`, beside the word itself.
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
