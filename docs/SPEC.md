@@ -1330,8 +1330,8 @@ someone else.
   from it is identified by the row it states, and the reference that the tool prints for it is
   `service:` with that `workflowid`, which never changes.
 - **The join is between the flow service and Dataverse, and nothing else.** The Power Platform
-  API's records carry a `workflowId` and are shown by `--source ppapi` alone. They join nothing
-  until that field has been seen beside the others.
+  API's records carry the same `workflowid` (Observed 2026-12-29) and are shown by `--source ppapi` alone:
+  they say nothing that the rows do not.
 
   Two records are the same flow only when the service says so: the flow-service record's
   `properties.workflowEntityId` equals a Dataverse `workflowid` in the organisation bound to that
