@@ -302,6 +302,11 @@ const SAMPLES: &[(&str, &str)] = &[
     ("env default", "contoso-dev"),
     ("flow list", "contoso-dev"),
     ("flow get", "contoso-dev contoso-flow"),
+    (
+        "flow definition",
+        "contoso-dev contoso-flow --out flow.json",
+    ),
+    ("flow diff", "contoso-dev contoso-flow flow.json"),
 ];
 
 fn needs() -> Vec<(String, Need)> {

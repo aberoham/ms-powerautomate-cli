@@ -9,6 +9,7 @@ pub mod cloud;
 pub mod commands;
 pub mod config;
 pub mod credential;
+pub mod definition;
 pub mod env;
 pub mod environment;
 pub mod error;

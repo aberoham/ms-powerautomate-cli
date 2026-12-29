@@ -111,7 +111,7 @@ impl Place {
         }
     }
 
-    fn environment(&self, surface: Surface) -> Result<&Environment> {
+    pub fn environment(&self, surface: Surface) -> Result<&Environment> {
         self.environment.as_ref().ok_or_else(|| {
             PaflowError::message(format!(
                 "org:<host> has Dataverse alone; {} needs an environment",
@@ -231,7 +231,7 @@ fn triggers(record: &Value) -> Option<Vec<String>> {
 
 /// The columns of a row. `clientdata` can be megabytes and `credentials` is
 /// never asked for.
-const COLUMNS: &str =
+pub const COLUMNS: &str =
     "workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,\
                        ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value";
 
@@ -242,7 +242,7 @@ const CLOUD_FLOW: i64 = 5;
 const DEFINITION: i64 = 1;
 
 impl Flow {
-    fn read(surface: Surface, record: &Value) -> Result<Self> {
+    pub fn read(surface: Surface, record: &Value) -> Result<Self> {
         let at = |name: &str| match surface {
             Surface::Service => format!("/properties/{name}"),
             _ => format!("/{name}"),
@@ -440,7 +440,7 @@ pub async fn list(
 
 /// The address that starts a flow can hold a signature, and a maker can have
 /// pasted it into a name (section 7.5).
-fn hide(transport: &Transport, record: &Value) {
+pub fn hide(transport: &Transport, record: &Value) {
     let Some(address) = text(record, "/properties/flowTriggerUri") else {
         return;
     };

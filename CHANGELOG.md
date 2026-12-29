@@ -11,6 +11,8 @@
   `--for` at one command without running it.
 - `paflow flow list` and `flow get` show cloud flows, from the flow service, Dataverse or the Power Platform
   API. A flow is named by its exact name, a typed id, a bare id or its address in the portal.
+- `paflow flow definition` saves the definition of a flow to a file, and points out what looks like a secret in
+  it. `flow diff` compares a saved one with the flow as it is now.
 - `paflow doctor --probe` prints the shape of what the services answer, with nothing of the tenant in it, so
   that the output can be shown to others.
 - `--env` names an environment, and `--select` picks the columns of a table.

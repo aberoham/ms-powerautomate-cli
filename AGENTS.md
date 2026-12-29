@@ -2,8 +2,9 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phase 0, steps 1.1 to 1.5 are built:** the skeleton, the script for an app
-registration, the transport, signing in, environments, `doctor`, `flow list` and `flow get`.
+how to read it. **Phase 0, steps 1.1 to 1.7 are built:** the skeleton, the script for an app
+registration, the transport, signing in, environments, `doctor`, and the `flow`
+commands that read.
 
 ## Rules that hold now
 
@@ -59,6 +60,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `credential.rs` | what is stored about a sign-in, its lock, and the silent renewal of tokens |
 | `environment.rs` | environments, and which Dataverse organisation belongs to one |
 | `flow.rs` | flows on each service, and finding the one that a person means |
+| `definition.rs` | a definition as it is stored: reading, the envelope, comparing, looking for secrets |
 | `probe.rs` | the reads of `doctor --probe`, and how an answer becomes a shape |
 | `capability.rs` | what a command needs, as data, which `doctor` prints |
 | `commands/` | one file for each noun, tables, and what the commands share |

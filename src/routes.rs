@@ -12,6 +12,12 @@ use crate::error::{PaflowError, Result};
 use crate::ids::encode;
 use crate::token::{Caller, Resource};
 
+/// The largest answer that is read.
+pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+/// The same where the answer holds a definition, which is escaped once more
+/// inside a string.
+pub const MAX_DEFINITION_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Service {
     FlowService,
@@ -89,6 +95,8 @@ pub struct Route {
     pub page_size: Option<PageSize>,
     /// Whether 204 means an empty list here. Elsewhere it is an error.
     pub no_content_is_empty: bool,
+    /// More bytes than this are not read.
+    pub largest_answer: usize,
     pub support: Support,
     pub evidence: Evidence,
 }
@@ -105,6 +113,7 @@ pub static FLOW_ENVIRONMENTS: Route = Route {
     paging: Paging::NextLink,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Unsupported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -119,6 +128,7 @@ pub static FLOW_ENVIRONMENT: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Unsupported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -134,6 +144,7 @@ pub static PLATFORM_ENVIRONMENTS: Route = Route {
     paging: Paging::NextLink,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -149,6 +160,7 @@ pub static PLATFORM_ENVIRONMENT: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -164,6 +176,7 @@ pub static WHO_AM_I: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -179,6 +192,7 @@ pub static FLOWS: Route = Route {
     paging: Paging::NextLink,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Unsupported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -193,6 +207,7 @@ pub static FLOW: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_DEFINITION_BYTES,
     support: Support::Unsupported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -208,6 +223,7 @@ pub static PLATFORM_FLOWS: Route = Route {
     paging: Paging::NextLink,
     page_size: None,
     no_content_is_empty: true,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -227,6 +243,7 @@ pub static WORKFLOWS: Route = Route {
         largest: 5000,
     }),
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -241,6 +258,7 @@ pub static WORKFLOW: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_DEFINITION_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };
@@ -256,6 +274,7 @@ pub static WORKFLOW_TABLE: Route = Route {
     paging: Paging::Single,
     page_size: None,
     no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
     support: Support::Supported,
     evidence: Evidence::Observed("2026-12-29"),
 };

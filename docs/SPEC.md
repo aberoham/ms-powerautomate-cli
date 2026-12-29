@@ -358,7 +358,7 @@ the phase in section 11.
 | `env list`, `env get <env>`, `env default [<env>]` | read, local | P, else F | 1 |
 | `flow list <env> [--source service\|dataverse\|ppapi\|all] [--state on\|off\|suspended]` | read | F, D, P | 1 |
 | `flow get <env> <flow> [--source service\|dataverse]` (state, ids, owner, trigger kind, why it is off) | read | F or D | 1 |
-| `flow definition <env> <flow> --out FILE [--raw] [--source service\|dataverse]` | read | F or D | 1 |
+| `flow definition <env> <flow> --out FILE [--force] [--raw] [--source service\|dataverse]` | read | F or D | 1 |
 | `flow diff <env> <flow> FILE [--show-values]` | read | F or D | 1 |
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
@@ -440,7 +440,9 @@ missing is exported with a note that its kind is unknown.
 **`flow diff`** compares a saved envelope with the flow as it is now, read from the same surface
 as the envelope. It refuses an envelope from another tenant, environment, organisation or flow, or of a format
 it does not know. It compares `content` alone, reports a change of state separately, and prints
-what differs by JSON path, without values unless `--show-values` is given.
+what differs by JSON path, without values unless `--show-values` is given. A value that looks like a
+secret is not shown even then: this goes to a terminal or a log. Differences do not change the exit
+code; `same` in the JSON says whether there are any.
 
 #### Administration
 
@@ -599,8 +601,8 @@ definition to the service, and nothing read shows what the service does with it.
   `x-ms-correlation-id`, `traceparent`, whichever came back) are kept and printed with every
   error. Dataverse requests send `OData-Version: 4.0` and `OData-MaxVersion: 4.0`, and do not ask
   for every annotation.
-- **Limits.** 8 MiB per JSON body. A definition and an action's content may be larger and are
-  streamed to a file (pp#302: a definition cut at a fixed size). Every request has a timeout.
+- **Limits.** 8 MiB per JSON body. 64 MiB where the answer holds a definition (section 4.9;
+  pp#302: a definition cut at a fixed size). An action's content may be larger and is streamed to a file. Every request has a timeout.
 - **TLS and proxies.** One HTTP client. System trust store plus `--ca-bundle`. No flag disables
   verification.
 - **Check status, then content type, then parse** (R-13). A sign-in or proxy page with HTTP 200 is
@@ -709,7 +711,7 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "state", "content"}` |
+| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "name", "state", "content"}` |
 | **backup** | a write, before it replaces or removes | section 7 |
 
 - **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
@@ -721,11 +723,11 @@ A definition is the thing people will keep and compare. Three formats, never mix
   FlowAgent's issues describe a runtime shape (`host.connectionName`, `authentication`) and a
   design shape (`host.connectionReferenceName`) (Community, pp#287, #346), while Microsoft's own
   Dataverse sample carries `authentication` and `host.connectionName` (Docs). Which is stored
-  where is not settled (Q14). The tool records and never converts, and `flow diff` compares only
+  where, for a flow with connections, is not settled (Q14). The tool records and never converts, and `flow diff` compares only
   envelopes of one surface.
-- **`--raw` does not depend on the decoder.** The answer is streamed to a private temporary file
-  first. `--raw` keeps those bytes. The envelope is parsed from that file, with a limit of 64 MiB
-  in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
+- **`--raw` does not depend on the decoder.** It keeps the bytes of the answer. The answer is read into
+  memory and not into a second file, which would be one more copy of what a maker typed. The limit is
+  64 MiB in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
   than the definition: `clientdata` arrives escaped inside a string.
 - **Duplicate keys, and a number that does not survive a round trip, are an error** for the
   envelope, not silently resolved. `--raw` still works.
@@ -1558,8 +1560,8 @@ could not answer stays a gate on that work: it is not built on a guess.
   surfaces arrives with 1.8. R-15 within a surface, R-18, R-23, R-24, R-25. The probes
   `flow-list-variants`, `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`,
   `ppapi-flows` and `environment-record`.
-- **1.6 Live session A** (section 11.1).
-- **1.7 Definitions**, in the shape Q14 found. `flow definition`, `flow diff`. R-21, R-22, R-28,
+- **1.6 Live session A** (section 11.1). Held on 2026-12-29. Its answers are in `api-notes.md`.
+- **1.7 Definitions**, in the shape Q14 found. Built: `flow definition`, `flow diff`. R-21, R-22, R-28,
   R-38.
 - **1.8 The combined inventory**, whose gate Q12 passed (section 8). Translation between surfaces. R-15 across surfaces,
   R-37.
