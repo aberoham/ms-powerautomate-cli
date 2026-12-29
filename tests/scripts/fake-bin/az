@@ -18,10 +18,12 @@ State keys: tenant, signed_in, users, groups, sps, apps, assignments,
 grants, next_id, page_size, next_link_base, new_sp_hidden_polls, faults,
 edits.
   A fault {"match": <regex>, "nth": <1-based>, "kind": "timeout" |
-  "throttle" | "server" | "definite" | "empty", "applied": <bool>} fires on the nth
+  "throttle" | "server" | "definite" | "empty" | "hollow" | "cut", "applied": <bool>} fires on the nth
   call whose arguments, joined by spaces, match. With "applied" the change
   takes effect before the failure.
-  An "empty" fault succeeds and prints nothing.
+  An "empty" fault succeeds and prints nothing. A "hollow" one answers with an
+  object that holds nothing, and a "cut" one leaves out the last field of
+  every line.
   An edit {"match", "nth", "target": "app" | "grant" | "tenant", "key": <appId or grant
   id>, "set": {...}} changes that object just before the nth matching call,
   as another administrator would.
@@ -41,8 +43,11 @@ RRA_QUERY = (
     "requiredResourceAccess[].[resourceAppId, join(',', resourceAccess[].join(':', [id, type]))]"
 )
 PAGED_QUERY = re.compile(
-    r"\[\[\['next', \"@odata\.nextLink\"\]\], value\[\]\.\['row', ([A-Za-z, ]+)\]\]\[\]"
+    r"\[\[\['next', \"@odata\.nextLink\", type\(value\)\]\], value\[\]\.\['row', ([A-Za-z, ]+)\]\]\[\]"
 )
+
+# What list_az in the script puts around the query for a list.
+LIST_QUERY = re.compile(r"\[(.+), \[\['paflow:end-of-list'\]\]\]\[\]")
 
 FAULT_MESSAGES = {
     "timeout": "ERROR: HTTPSConnectionPool(host='graph.microsoft.com', port=443): "
@@ -156,8 +161,8 @@ def rra_rows(app):
 QUERIES = {
     "id": lambda o: o["id"],
     "tenantId": lambda o: o["tenantId"],
-    "[].id": lambda o: [x["id"] for x in o],
-    "[].appId": lambda o: [x["appId"] for x in o],
+    "[].[id]": lambda o: [[x["id"]] for x in o],
+    "[].[appId]": lambda o: [[x["appId"]] for x in o],
     "[].[id, appRoleAssignmentRequired]": lambda o: [
         [x["id"], x.get("appRoleAssignmentRequired", False)] for x in o
     ],
@@ -166,7 +171,7 @@ QUERIES = {
         [x["id"], x["signInAudience"], x.get("isFallbackPublicClient"), x["displayName"]] for x in o
     ],
     "publicClient.redirectUris": lambda o: o.get("publicClient", {}).get("redirectUris", []),
-    "appRoles[].id": lambda o: [role["id"] for role in o.get("appRoles", [])],
+    "appRoles[].[id]": lambda o: [[role["id"]] for role in o.get("appRoles", [])],
     RRA_QUERY: rra_rows,
     "[id, userPrincipalName]": lambda o: [o["id"], o["userPrincipalName"]],
     "[id, displayName]": lambda o: [o["id"], o["displayName"]],
@@ -175,13 +180,17 @@ QUERIES = {
 
 
 def apply_query(query, result):
+    if listed := LIST_QUERY.fullmatch(query):
+        return QUERIES[listed.group(1)](result) + [["paflow:end-of-list"]]
     if query in QUERIES:
         return QUERIES[query](result)
     paged = PAGED_QUERY.fullmatch(query)
-    if paged and isinstance(result, dict) and "value" in result:
+    if paged and isinstance(result, dict):
         fields = paged.group(1).split(", ")
-        rows = [["next", result.get("@odata.nextLink")]]
-        rows += [["row"] + [item.get(field) for field in fields] for item in result["value"]]
+        items = result.get("value")
+        kind = "null" if items is None else "array"
+        rows = [["next", result.get("@odata.nextLink"), kind]]
+        rows += [["row"] + [item.get(field) for field in fields] for item in items or []]
         return rows
     raise unsupported(f"query: {query}")
 
@@ -568,6 +577,13 @@ def main():
         if fault is not None and fault["kind"] in NO_FINAL_NEWLINE:
             ending = ""
         if fault is not None and fault["kind"] == "empty":
+            return 0
+        if fault is not None and fault["kind"] == "hollow":
+            emit({}, options)
+            return 0
+        if fault is not None and fault["kind"] == "cut":
+            rows = apply_query(options["--query"], run(state, words, options))
+            sys.stdout.write(tsv([row[:-1] if len(row) > 1 else row for row in rows]))
             return 0
         if fault is not None and not fault.get("applied", False):
             raise AzError(FAULT_MESSAGES[fault["kind"]])
