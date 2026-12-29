@@ -88,6 +88,7 @@ async fn r33_the_flows_of_a_solution_are_its_parts_asked_for_in_chunks() {
     let listed = run(&world, &args, 4).await;
     assert_eq!(listed["results"].as_array().unwrap().len(), 28);
     assert_eq!(listed["outcome"]["unresolved"], 1);
+    assert_eq!(listed["outcome"]["sources"]["dataverse"]["items"], 28);
     assert_eq!(listed["outcome"]["complete"], false);
     let asked = sent(&world.dataverse).await;
     let parts = asked
@@ -116,6 +117,9 @@ async fn a_solution_is_found_by_its_id_its_name_or_a_title_that_is_the_only_one(
         let message = refused["error"]["message"].as_str().unwrap();
         assert!(message.contains(told), "{message}");
     }
+    let before = sent(&world.dataverse).await.len();
+    run(&world, &["solution", "flows", ENVIRONMENT, " "], 1).await;
+    assert_eq!(sent(&world.dataverse).await.len(), before);
     // Nothing is asked about a solution that was not found.
     let asked = sent(&world.dataverse).await;
     let parts = asked
@@ -238,7 +242,8 @@ async fn a_failed_chunk_keeps_the_flows_before_it_and_an_unknown_kind_is_unresol
     let args = ["solution", "flows", ENVIRONMENT, "contoso_core"];
     let listed = run(&world, &args, 4).await;
     assert_eq!(listed["results"].as_array().unwrap().len(), 24);
-    assert_eq!(listed["outcome"]["unresolved"], 2);
+    // Of the one in the failed chunk, nobody knows.
+    assert_eq!(listed["outcome"]["unresolved"], 1);
     let reasons = json!(["stopped-early", "unresolved"]);
     assert_eq!(listed["outcome"]["reasons"], reasons);
 }

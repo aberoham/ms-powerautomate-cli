@@ -75,7 +75,7 @@ impl FlowsArgs {
             [environment, solution] => (Some(environment.as_str()), solution.as_str()),
             words => (None, words.last().map_or("", String::as_str)),
         };
-        match solution.is_empty() {
+        match solution.trim().is_empty() {
             true => Err(PaflowError::message("name a solution")),
             false => Ok((environment, solution)),
         }

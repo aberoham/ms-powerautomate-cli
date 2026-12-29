@@ -220,17 +220,22 @@ impl<'a> Organisation<'a> {
         rows.into_iter().filter(new).collect()
     }
 
-    /// What `next` gives, or nothing of it and why. What was read before it stays.
-    fn or_stopped(before: &mut Listing, next: Result<Listing>) -> Listing {
-        let next = next.unwrap_or_else(|error| Listing {
-            stopped: Some(error.to_string()),
-            ..Listing::default()
-        });
+    /// What `next` gives, or nothing of it and why. What was read before it
+    /// stays. An interrupt is of the command.
+    fn or_stopped(before: &mut Listing, next: Result<Listing>) -> Result<Listing> {
+        let next = match next {
+            Err(error) if error.metadata().0 == "Interrupted" => return Err(error),
+            Err(error) => Listing {
+                stopped: Some(error.to_string()),
+                ..Listing::default()
+            },
+            Ok(next) => next,
+        };
         before.pages += next.pages;
         if before.stopped.is_none() {
             before.stopped.clone_from(&next.stopped);
         }
-        next
+        Ok(next)
     }
 
     async fn all(&self, route: &'static Route, query: &[(&str, &str)]) -> Result<Listing> {
@@ -315,6 +320,7 @@ impl<'a> Organisation<'a> {
         let transport = &self.session.transport;
         let mut found = HashSet::new();
         let mut rows = Vec::new();
+        let mut asked: Vec<&Guid> = Vec::new();
         for chunk in ids.chunks(CHUNK) {
             let each: Vec<String> = chunk
                 .iter()
@@ -322,21 +328,43 @@ impl<'a> Organisation<'a> {
                 .collect();
             let filter = each.join(" or ");
             let listing = flow::workflows(transport, self.host.clone(), &filter, None).await;
-            for record in &Self::or_stopped(&mut parts, listing).rows {
-                // One without its kind could be a flow, so it is not found.
-                let has_kind = record["category"].is_i64() && record["type"].is_i64();
-                let new = has_kind && found.insert(id(record, "workflowid")?);
-                // A solution can hold classic workflows and business rules too.
-                if new && flow::is_cloud_flow(record) {
-                    rows.push(flow::cloud_flow(record)?);
+            let mut listing = Self::or_stopped(&mut parts, listing)?;
+            let read = listing.read(|record| {
+                let id = id(record, "workflowid")?;
+                if !chunk.contains(&id) {
+                    return Err(PaflowError::message(
+                        "Dataverse answered with another row than the ones asked for",
+                    ));
                 }
+                // One without its kind could be a flow.
+                let has_kind = record["category"].is_i64() && record["type"].is_i64();
+                // A solution can hold classic workflows and business rules too.
+                let is_flow = has_kind && flow::is_cloud_flow(record);
+                let flow = is_flow.then(|| flow::cloud_flow(record)).transpose()?;
+                Ok((id, has_kind, flow))
+            });
+            let read = read.unwrap_or_default();
+            if parts.stopped.is_none() {
+                parts.stopped.clone_from(&listing.stopped);
+            }
+            for (id, has_kind, flow) in read {
+                if has_kind && found.insert(id) {
+                    rows.extend(flow);
+                }
+            }
+            // Of a list that was cut, nobody knows what the rest would show.
+            if listing.stopped.is_none() {
+                asked.extend(chunk);
             }
         }
         rows.sort_by(|one, other| one.name.cmp(&other.name));
-        let missing = ids.iter().filter(|id| !found.contains(id)).count();
+        let missing = asked.iter().filter(|id| !found.contains(**id)).count();
         let covers = "the flows that this solution has as its parts and that your security roles \
                       let you read";
         let mut outcome = Self::outcome(&parts, covers);
+        for source in outcome.sources.values_mut() {
+            source.items = Some(rows.len() as u64);
+        }
         if missing > 0 {
             // Which of them are flows, nobody can tell from here.
             outcome = outcome.unresolved(missing as u64);
@@ -376,7 +404,7 @@ impl<'a> Organisation<'a> {
         let mut rows = Self::once(listing.read(Variable::read)?, |row| &row.id);
         let query = [("$select", "value,_environmentvariabledefinitionid_value")];
         let values = self.all(&VARIABLE_VALUES, &query).await;
-        let mut values = Self::or_stopped(&mut listing, values);
+        let mut values = Self::or_stopped(&mut listing, values)?;
         let set = values.read(|record| {
             let of = id(record, "_environmentvariabledefinitionid_value")?;
             Ok((of, text(record, "value")))
