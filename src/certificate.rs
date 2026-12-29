@@ -43,6 +43,13 @@ impl std::fmt::Debug for Certificate {
 impl Certificate {
     /// The lines of its key are registered with the redactor.
     pub fn read(path: &Path, redactor: &Redactor) -> Result<Self> {
+        // The key itself, given where its file is meant, must not be shown.
+        let given = path.to_string_lossy();
+        if given.contains("-----BEGIN") || given.contains(['\n', '\r']) {
+            return Err(PaflowError::message(
+                "--certificate takes the path of a file, and not what is in it",
+            ));
+        }
         let shown = sanitize(&path.display().to_string());
         let failed =
             |what: String| PaflowError::message(format!("the certificate file {shown} {what}"));
@@ -52,6 +59,9 @@ impl Certificate {
             return Err(failed("is not a file".to_owned()));
         }
         let file = std::fs::File::open(path).map_err(unreadable)?;
+        if !file.metadata().map_err(unreadable)?.is_file() {
+            return Err(failed("is not a file".to_owned()));
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -71,13 +81,19 @@ impl Certificate {
         if data.len() as u64 > MAX_FILE {
             return Err(failed("is too large to be a certificate".to_owned()));
         }
-        let mut in_key = false;
+        let (mut in_key, mut whole) = (false, String::new());
         for line in String::from_utf8_lossy(&data).lines().map(str::trim) {
             if line.starts_with("-----") {
                 in_key = line.starts_with("-----BEGIN ") && line.contains("PRIVATE KEY");
-            } else if in_key && line.len() >= 16 {
-                redactor.register(line);
+            } else if in_key {
+                whole.push_str(line);
+                if line.len() >= 16 {
+                    redactor.register(line);
+                }
             }
+        }
+        if !whole.is_empty() {
+            redactor.register(&whole);
         }
         Self::parse(&data).map_err(failed)
     }
@@ -129,10 +145,20 @@ impl Certificate {
         }
         // The file can also hold the certificates that signed this one.
         let public = key.public_key().as_ref();
-        let own = certificates
+        let mut of_key = certificates
             .iter()
-            .find(|body| fields(body).is_some_and(|found| found.key == public))
+            .filter(|body| fields(body).is_some_and(|found| found.key == public));
+        let own = of_key
+            .next()
             .ok_or_else(|| "holds a certificate that belongs to another key".to_owned())?;
+        // Which of them is on the app registration cannot be seen here.
+        if of_key.any(|other| other != own) {
+            return Err(
+                "holds several certificates of the same key; keep the one that is on the app \
+                 registration"
+                    .to_owned(),
+            );
+        }
         let (starts, ends) = fields(own)
             .and_then(|found| validity(found.validity))
             .ok_or_else(|| "holds a certificate whose dates cannot be read".to_owned())?;
@@ -254,7 +280,12 @@ fn fields(certificate: &[u8]) -> Option<Fields<'_>> {
     if !after.is_empty() {
         return None;
     }
-    let (_, mut rest, _) = inside(whole)?;
+    let (_, mut rest, signed) = inside(whole)?;
+    // What it was signed with, and the signature.
+    let (_, _, signature) = inside(signed)?;
+    if !element(signature).is_some_and(|(tag, _, after)| tag == BIT_STRING && after.is_empty()) {
+        return None;
+    }
     if let (VERSION, _, after) = element(rest)? {
         rest = after;
     }
@@ -321,6 +352,9 @@ fn blocks(text: &str) -> std::result::Result<Vec<(&str, Vec<u8>)>, String> {
     for line in text.lines().map(str::trim) {
         let label = |edge: &str| line.strip_prefix(edge)?.strip_suffix("-----");
         if let Some(begin) = label("-----BEGIN ") {
+            if open.is_some() {
+                return Err("has a damaged block".to_owned());
+            }
             open = Some((begin, String::new()));
         } else if let Some(end) = label("-----END ") {
             // Its label is not quoted: a damaged file can have anything there.
@@ -401,7 +435,8 @@ mod tests {
         assert_eq!(claims["nbf"], now.as_second());
         assert_eq!(claims["exp"], now.as_second() + 600);
         let again = certificate.assertion("the-app", audience, now).unwrap();
-        assert_ne!(again.expose(), jwt.expose());
+        let again = again.expose().split('.').nth(1).unwrap();
+        assert_ne!(read(again)["jti"], claims["jti"]);
     }
 
     #[test]
@@ -410,8 +445,31 @@ mod tests {
         let body = key.lines().nth(1).unwrap();
         let relabelled = key.replace("PRIVATE KEY", "RSA PRIVATE KEY");
         let locked = key.replace("PRIVATE KEY", "ENCRYPTED PRIVATE KEY");
+        // Of the same key, with another signature; and one with none.
+        let lines = certificate.lines().filter(|line| !line.starts_with('-'));
+        let der = STANDARD.decode(lines.collect::<String>()).unwrap();
+        let pem = |der: &[u8]| {
+            let body = STANDARD.encode(der);
+            format!("-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----")
+        };
+        let mut other = der.clone();
+        *other.last_mut().unwrap() ^= 1;
+        let whole = element(&der).unwrap().1;
+        let length = whole.len() - element(whole).unwrap().2.len();
+        let mut unsigned = vec![0x30, 0x82];
+        unsigned.extend(u16::try_from(length).unwrap().to_be_bytes());
+        unsigned.extend(&whole[..length]);
         for (text, says) in [
             (key.to_owned(), "holds no certificate"),
+            (
+                format!("{key}\n{certificate}\n{}", pem(&other)),
+                "several certificates of the same key",
+            ),
+            (format!("{key}\n{}", pem(&unsigned)), "another key"),
+            (
+                format!("-----BEGIN PRIVATE KEY-----\n{key}\n{certificate}"),
+                "damaged block",
+            ),
             (certificate.to_owned(), "holds no private key"),
             (format!("{key}\n{key}\n{certificate}"), "several"),
             (format!("{relabelled}\n{certificate}"), "pkcs8 -topk8"),

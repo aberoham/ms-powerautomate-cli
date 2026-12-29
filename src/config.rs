@@ -41,6 +41,9 @@ const CONFIG_FILE: &str = "config.json";
 /// The schema version this release writes. A file with a higher one is
 /// refused: a change that an older release can ignore keeps the number.
 pub const SCHEMA_VERSION: u32 = 1;
+/// Of a file with the sign-in of an application. An older version would look for
+/// its credential under another key, and a logout would leave it behind.
+const WITH_APPLICATION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -210,7 +213,7 @@ impl Config {
         let contents = read_verified(path, &metadata, warnings)?;
         let config: Self =
             serde_json::from_slice(&contents).map_err(|error| unreadable_json(path, &error))?;
-        if config.version > SCHEMA_VERSION {
+        if config.version > WITH_APPLICATION {
             return Err(refusal(
                 path,
                 "was written by a newer paflow; install that version or a later one",
@@ -223,7 +226,12 @@ impl Config {
     /// tree privately first. A value the Redactor recognises (a registered
     /// secret or a JSON Web Token) is refused before anything is written.
     pub fn save(&self, dir: &Path, redactor: &Redactor) -> Result<()> {
-        let value = serde_json::to_value(self)?;
+        let mut value = serde_json::to_value(self)?;
+        let application = self.accounts.values().any(|account| account.application);
+        value["version"] = match application {
+            true => WITH_APPLICATION.into(),
+            false => SCHEMA_VERSION.into(),
+        };
         let data = serde_json::to_vec_pretty(&value)?;
         // The value checks cover strings whose JSON escaping or percent
         // encoding hides a match;
@@ -474,7 +482,7 @@ mod tests {
     fn a_file_from_a_newer_release_is_refused_and_one_without_a_version_is_read() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("config.json");
-        fs::write(&path, br#"{"version": 2}"#).unwrap();
+        fs::write(&path, br#"{"version": 3}"#).unwrap();
         let error = Config::load(dir.path(), &mut no_warnings())
             .unwrap_err()
             .to_string();

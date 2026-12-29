@@ -121,7 +121,7 @@ if a service still needs consent. `paflow auth status` then shows which services
   this tool alone. `--access admin-write` is `write` and `admin-read` together. A sign-in at
   `admin-read` by a version before this one never gets the permission by itself: sign in again.
   `paflow admin flow uses` asks the Power Platform API alone, and needs the level and not that permission.
-- Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input`, `auth login` refuses, and
+- Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input`, `auth login` refuses unless it has a `--certificate`, and
   `auth add-resource` does what it can without a person and refuses when one is needed.
 
 ## 5. Where the sign-in is kept
@@ -165,12 +165,14 @@ An administrator prepares two things. `paflow` makes neither.
 ```bash
 paflow auth login --certificate app.pem --client-id <client id> --tenant-id <tenant id> \
   --dataverse-org https://contoso.crm.dynamics.com
+export PAFLOW_ACCOUNT=<client id>
 paflow doctor --env org:contoso.crm.dynamics.com
 paflow flow list org:contoso.crm.dynamics.com
 ```
 
 - **Name the target as `org:<host>`.** An environment's name or id needs a signed-in person.
-- The account is named by its client id. Beside a person's sign-in, choose it with `--account <client id>`.
+- The account is named by its client id. Without `PAFLOW_ACCOUNT` or `--account <client id>`, a person's sign-in that was there first is used.
+- A version of `paflow` before this one refuses the configuration while an application is signed in.
 - `auth login` fails, and saves nothing, when the certificate is not on the registration or the environment has no application user for it.
   A user without a role passes, and every read then fails: `doctor --env org:<host>` shows that.
 - **`paflow` stores the path of the file and not the key,** and reads it again for each new token. Keep the file where it is. A

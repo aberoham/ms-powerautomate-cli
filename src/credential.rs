@@ -388,10 +388,17 @@ impl Credential {
         self.sign_in == other.sign_in
     }
 
-    /// Takes the tokens and the records of a copy of this sign-in.
-    pub fn take_from(&mut self, copy: Self) {
-        self.resources.extend(copy.resources);
-        self.tokens.extend(copy.tokens);
+    /// Takes the token and the record of one service from a copy of this sign-in.
+    /// Another process may have renewed the others since it was copied.
+    pub fn take_from(&mut self, mut copy: Self, resource: &Resource) {
+        let name = ResourceName::of(resource);
+        if let Some(record) = copy.resources.remove(&name) {
+            self.resources.insert(name, record);
+        }
+        let key = token_key(resource);
+        if let Some(token) = copy.tokens.remove(&key) {
+            self.tokens.insert(key, token);
+        }
     }
 
     /// Records what one named read answered with a service's token.

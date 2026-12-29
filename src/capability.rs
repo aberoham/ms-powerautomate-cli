@@ -12,6 +12,8 @@ use crate::credential::{Credential, ResourceName, State};
 pub enum Need {
     /// No service, or none in particular.
     Nothing,
+    /// No service, and a sign-in of a person.
+    Person,
     /// One of each group: the first that the sign-in has.
     All(&'static [&'static [ResourceName]]),
     /// The same, for a command that uses an administrative route.
@@ -60,13 +62,13 @@ fn seen(credential: &Credential, name: ResourceName, now: &Seen) -> Status {
 impl Need {
     pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
         let groups = match self {
-            Self::Nothing => return (Status::Have, "needs no service".to_owned()),
-            Self::Change(_) | Self::Admin(_) | Self::AdminChange(_)
+            Self::Person | Self::Change(_) | Self::Admin(_) | Self::AdminChange(_)
                 if credential.is_application() =>
             {
                 let why = "needs a signed-in person, and this sign-in is an application";
                 return (Status::Missing, why.to_owned());
             }
+            Self::Nothing | Self::Person => return (Status::Have, "needs no service".to_owned()),
             Self::Change(_) if !credential.access.writes() => {
                 let why = format!(
                     "needs the access level write, and this sign-in has {}",

@@ -148,7 +148,8 @@ impl AuthCommand {
         };
         args.one_organisation(target.env_is_flag)?;
         match args.named()? {
-            Some(_) => Ok(Need::Nothing),
+            Some(Resource::Dataverse(_)) => Ok(Need::Nothing),
+            Some(_) => Ok(Need::Person),
             None => environment_named(target.env).map(|_| Source::NEED),
         }
     }
@@ -700,7 +701,10 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         };
         let mut checked = credential.clone();
         ask_as_application(env, options, &identity, &mut checked, host).await?;
-        let newest = change(env, &credential, |newest| newest.take_from(checked)).await?;
+        let newest = change(env, &credential, |newest| {
+            newest.take_from(checked, &resource)
+        })
+        .await?;
         return describe(env, options, &newest);
     }
     let how = args.how.interaction(env);

@@ -289,3 +289,91 @@ async fn a_new_token_comes_from_the_file_and_an_organisation_can_be_added() {
     let accounts = document(&world.run(&["auth", "list", "--json"]).await, 0);
     assert_eq!(accounts["results"].as_array().unwrap().len(), 1);
 }
+
+/// A variable with the key itself in place of the path of its file.
+#[tokio::test]
+async fn a_key_given_as_the_path_is_not_shown() {
+    let world = World::new().await;
+    let key = include_str!("fixtures/auth/made-up-app.pem");
+    let organisation = format!("https://{HOST}");
+    let certificate = format!("--certificate={key}");
+    let args = [
+        "auth",
+        "login",
+        &certificate,
+        "--client-id",
+        CLIENT,
+        "--tenant-id",
+        TENANT,
+    ];
+    let more = ["--dataverse-org", &organisation, "--json"];
+    let run = world.run(&[&args[..], &more].concat()).await;
+    let told = format!(
+        "{}{}",
+        run.captured.stdout.text(),
+        run.captured.stderr.text()
+    );
+    assert!(told.contains("the path of a file"), "{told}");
+    for line in key.lines().filter(|line| line.len() > 40) {
+        assert!(!told.contains(line));
+    }
+}
+
+/// An older version would look under another key and leave the credential.
+#[tokio::test]
+async fn an_older_version_refuses_the_configuration_of_an_application() {
+    let (world, _) = signed_in().await;
+    let version = |world: &World| {
+        let file = std::fs::read(world.config_dir().join("config.json")).unwrap();
+        serde_json::from_slice::<Value>(&file).unwrap()["version"].clone()
+    };
+    assert_eq!(version(&world), 2);
+    as_app(&world, &["auth", "logout"], 0).await;
+    assert_eq!(version(&world), 1);
+}
+
+#[tokio::test]
+async fn doctor_judges_a_command_as_it_would_run() {
+    let (world, _) = signed_in().await;
+    let probe = format!("doctor --probe workflow-kinds --env org:{HOST}");
+    for (command, status) in [
+        ("auth add-resource flow-service", "missing"),
+        (probe.as_str(), "have"),
+    ] {
+        let told = as_app(&world, &["doctor", "--for", command], 0).await;
+        let text = told.to_string();
+        assert!(text.contains(&format!("\"status\":\"{status}\"")), "{text}");
+    }
+}
+
+/// Another process renewed a token while this one asked for a new one.
+#[test]
+fn a_new_organisation_leaves_a_token_that_was_renewed_meanwhile() {
+    use ms_powerautomate_cli::cloud::{OrgHost, PUBLIC};
+    use ms_powerautomate_cli::credential::Credential;
+    use ms_powerautomate_cli::ids::Guid;
+    use ms_powerautomate_cli::token::Resource;
+    let of = |host: &str| Resource::Dataverse(OrgHost::parse(&PUBLIC, host).unwrap());
+    let (old, new) = (of(HOST), of(OTHER_HOST));
+    let id = |text: &str| Guid::parse(text).unwrap();
+    let mut stored =
+        Credential::of_application(&PUBLIC, id(TENANT), id(CLIENT), "app.pem".into()).unwrap();
+    let accept = |to: &mut Credential, resource: &Resource, token: &str| {
+        let answer = json!({"access_token": token, "expires_in": 3599});
+        let answer = serde_json::from_value(answer).unwrap();
+        to.accept(
+            resource,
+            &answer,
+            None,
+            "2026-01-01T00:00:00Z".parse().unwrap(),
+        );
+    };
+    accept(&mut stored, &old, "first");
+    let mut copy = stored.clone();
+    accept(&mut stored, &old, "renewed");
+    accept(&mut copy, &new, "added");
+    stored.take_from(copy, &new);
+    let text = serde_json::to_string(&stored).unwrap();
+    assert!(text.contains("renewed") && text.contains("added"), "{text}");
+    assert!(!text.contains("first"), "{text}");
+}

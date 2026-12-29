@@ -217,6 +217,11 @@ impl IdentityClient {
         ];
         let (status, body) = self.post("token", &form).await?;
         let answer = self.answer("signing in as the application", status, &body);
+        // It is stored, and the service has nothing to add to what was asked.
+        let answer = answer.map(|answer| TokenAnswer {
+            scope: scope.to_owned(),
+            ..answer
+        });
         answer.map_err(|error| {
             // The certificate is not on the registration, or its time is over.
             let unknown = error

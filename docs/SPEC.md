@@ -1024,6 +1024,8 @@ application**, and `doctor` says what one is before a user makes one.
 - **A file store is an explicit choice** (D8), in the form `ms-teams-cli` has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
   configuration directory, directory 0700 and files 0600, unencrypted, and `auth status` and
   `doctor` say that it is in use.
+- `config.json` has version 2 while an application is signed in, and else 1. An older `paflow` would look for that credential under
+  another key, and leave it behind at a logout, so it has to refuse the file.
 - `config.json` holds no secret: accounts, the default account, a default environment per account,
   and a schema version. Modes 0600 and 0700, atomic writes. On Windows the files sit in the
   user's profile and rely on its access list; the tool sets none, and `docs/auth.md` says so. An account key is bound to one `tid`
@@ -1546,7 +1548,7 @@ not be dropped without editing this table.
 | R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.4 for `--select` |
 | R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
 | R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
-| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and never under `--no-input`: the one refuses before any request, the other once the silent way has failed | `spo`; this review | 1.3 |
+| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and never one that needs a person under `--no-input`: the one refuses before any request, the other once the silent way has failed. An application's needs none | `spo`; this review | 1.3 |
 | R-40 | Identity-protocol requests go only to the cloud's authority, on fixed paths, and carry no tenant data | this review | 1.3 |
 
 **The rules for an application** are those of section 5.4. Their tests are in `tests/application.rs` and
