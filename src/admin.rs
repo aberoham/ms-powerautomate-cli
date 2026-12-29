@@ -19,8 +19,15 @@ use crate::token::Resource;
 
 /// Refused before anything is asked of a service.
 pub fn allowed(credential: &Credential) -> Result<()> {
-    if credential.access.reads_as_administrator() {
+    if credential.administers() {
         return Ok(());
+    }
+    if credential.access.reads_as_administrator() {
+        return Err(PaflowError::message(
+            "this sign-in is of a version of paflow that did not ask for the permission that the \
+             administrative routes need. Sign in again with 'paflow auth login', and the same \
+             --access",
+        ));
     }
     Err(PaflowError::message(format!(
         "this sign-in has the access level {}, which uses no administrative route. 'paflow auth \
@@ -78,13 +85,13 @@ pub async fn list(
     let mut listing = transport.list(&request, None, None).await?;
     let mut rows = listing.read(read)?;
     let mut seen = HashSet::new();
-    rows.retain(|row| seen.insert(row.reference().to_ascii_lowercase()));
     // With the option the list has all, and without it none that is deleted.
     // One whose state is not known could be meant, so it stays.
     rows.retain(|row| match row.state {
         State::Unknown => true,
         state => (state == State::Deleted) == (which == Which::Deleted),
     });
+    rows.retain(|row| seen.insert(row.reference().to_ascii_lowercase()));
     let limited = limit.is_some_and(|limit| rows.len() > limit);
     rows.truncate(limit.unwrap_or(usize::MAX));
     let mut source = listing.source(which.covers());
@@ -99,7 +106,8 @@ pub async fn list(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Details {
     pub triggers: Option<Vec<String>>,
-    pub connectors: Vec<String>,
+    /// `None` when the record does not say.
+    pub connectors: Option<Vec<String>>,
     pub reason: Option<String>,
 }
 
@@ -108,18 +116,21 @@ impl Details {
         let used = &record["properties"]["connectionReferences"];
         let connector = |one: &Value| {
             let id = one["id"].as_str().and_then(|id| id.rsplit('/').next());
-            id.map(str::to_owned)
+            id.filter(|id| !id.is_empty()).map(str::to_owned)
         };
-        let connectors: Option<Vec<String>> = match used {
-            Value::Null => Some(Vec::new()),
-            Value::Object(used) => used.values().map(connector).collect(),
-            _ => None,
+        let unreadable =
+            || PaflowError::message("the service sent a flow whose connectors cannot be read");
+        let connectors = match used {
+            Value::Null => None,
+            Value::Object(used) => {
+                let names: Option<Vec<String>> = used.values().map(connector).collect();
+                let mut names = names.ok_or_else(unreadable)?;
+                names.sort();
+                names.dedup();
+                Some(names)
+            }
+            _ => return Err(unreadable()),
         };
-        let mut connectors = connectors.ok_or_else(|| {
-            PaflowError::message("the service sent a flow whose connectors cannot be read")
-        })?;
-        connectors.sort();
-        connectors.dedup();
         Ok(Self {
             triggers: flow.triggers.clone(),
             connectors,
@@ -153,6 +164,13 @@ async fn one(session: &Session, place: &Place, id: &str) -> Result<(Flow, Value)
         ));
     }
     Ok((found, record))
+}
+
+/// Marks what is not whole, and keeps an earlier reason.
+fn cut(source: &mut Source, why: &str) {
+    let before = source.reason.take().map(|before| format!("{before}; "));
+    source.reason = Some(format!("{}{why}", before.unwrap_or_default()));
+    source.status = SourceStatus::StoppedEarly;
 }
 
 /// How many times in a row a flow may fail to be read before the rest is left.
@@ -196,10 +214,10 @@ pub async fn details(
     if let Some(error) = failed {
         let mut sources = std::mem::take(&mut flows.outcome.sources);
         for source in sources.values_mut() {
-            source.status = SourceStatus::StoppedEarly;
-            source.reason = Some(format!(
-                "{missing} flows were not read by themselves: {error}"
-            ));
+            cut(
+                source,
+                &format!("{missing} flows were not read by themselves: {error}"),
+            );
         }
         let name = Surface::Service.name().as_str();
         flows.outcome = Completeness::of(sources, &[name], flows.outcome.limited);
@@ -262,8 +280,8 @@ pub struct User {
     pub state: State,
     /// What it calls there, each once.
     pub operations: Vec<String>,
-    /// Whether the connector starts it.
-    pub starts: bool,
+    /// Whether the connector starts it. `None` when the service did not say.
+    pub starts: Option<bool>,
 }
 
 impl User {
@@ -330,7 +348,7 @@ pub async fn uses(session: &Session, place: &Place, connector: &str) -> Result<R
             PaflowError::message("the service sent an action without the id of its flow")
         })?;
         let operation = record["operationId"].as_str().map(str::to_owned);
-        let starts = record["isTrigger"].as_bool() == Some(true);
+        let starts = record["isTrigger"].as_bool();
         Ok((WorkflowId::new(id), operation, starts))
     })?;
     let mut rows: Vec<User> = Vec::new();
@@ -342,12 +360,17 @@ pub async fn uses(session: &Session, place: &Place, connector: &str) -> Result<R
                 name: None,
                 state: State::Unknown,
                 operations: Vec::new(),
-                starts: false,
+                starts: Some(false),
             });
             rows.len() - 1
         });
         let row = &mut rows[at];
-        row.starts |= starts;
+        // One that starts it is enough, and one that is unknown leaves it open.
+        row.starts = match (row.starts, starts) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        };
         row.operations.extend(operation);
         row.operations.sort();
         row.operations.dedup();
@@ -373,11 +396,18 @@ async fn name_them(
     source: &mut Source,
 ) -> Result<()> {
     let known = match flow::list(session, place, Surface::Ppapi, None, None).await {
-        Ok(known) => known.rows,
+        Ok(known) => {
+            if !known.outcome.complete {
+                let told = known.outcome.sources.into_values();
+                let told = told.filter_map(|source| source.reason).next();
+                let why = told.unwrap_or_else(|| "the list broke off".to_owned());
+                cut(source, &format!("not every name was read: {why}"));
+            }
+            known.rows
+        }
         Err(error) if error.metadata().0 == "Interrupted" => return Err(error),
         Err(error) => {
-            source.status = SourceStatus::StoppedEarly;
-            source.reason = Some(format!("the names could not be read: {error}"));
+            cut(source, &format!("the names could not be read: {error}"));
             return Ok(());
         }
     };

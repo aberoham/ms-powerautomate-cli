@@ -35,7 +35,7 @@ use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{
-    Method, Paging, Request, Route, Service, SizeParameter, WriteRequest, RUN_CONTENT,
+    Form, Method, Paging, Request, Route, Service, SizeParameter, WriteRequest, RUN_CONTENT,
 };
 use crate::safety::{Answer, ApprovedWrite, WritePlan};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
@@ -663,6 +663,12 @@ impl Transport {
     }
 
     fn check_caller(&self, route: &'static Route) -> Result<()> {
+        if route.form == Form::Admin && !self.tokens.administers() {
+            return Err(PaflowError::message(
+                "this sign-in uses no administrative route. 'paflow auth login --access admin-read' \
+                 allows them",
+            ));
+        }
         let caller = self.tokens.caller();
         if route.callers.contains(&caller) {
             return Ok(());

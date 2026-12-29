@@ -337,6 +337,9 @@ target has** and this sign-in can reach, **and every one of them must answer**. 
 | a surface failed in any way but 404 | refused: the id cannot be shown to be unambiguous. Give a typed reference |
 | found on none | `NotFoundOrHidden` |
 
+The administrative commands ask one route alone, which takes each kind of id by itself. They refuse an answer in which the id does not
+stand, or stands as another kind than the one typed. Dataverse is not asked too, since an administrator may have no role there.
+
 ### 3.5 Commands
 
 "Surface" is where the request goes: **F** the flow service, **D** Dataverse, **P** the Power
@@ -480,7 +483,7 @@ The v2 admin list returns less than a maker's list: name, state, creator and tim
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
 It had every cloud flow that Dataverse had, and those without a row. The route ignores an option that it does not know.
 `--deleted` shows only flows without a row in Dataverse that an administrator deleted, since the service shows no other.
-`admin flow uses` never shows a parameter: the service sends what makers typed. `--details` reads each flow in turn, after printing how
+`admin flow uses` never shows a parameter: the service sends what makers typed. `--details` reads each flow in turn, after printing, in the form for people, how
 many requests that is.
 
 **Writes** are listed in section 7.3, not here: `flow disable` and `flow delete` in phase W, the
@@ -828,7 +831,7 @@ service read is asked to prove identity: Dataverse's `WhoAmI` returns a Datavers
 business unit and an organisation id, and they are kept as what they are.
 
 1. **Choose.** `--resources` names any of `flow-service`, `power-platform-api`, `dataverse`. The
-   default is all three. `--access` is `read`, `admin-read` or `write`, and later `admin-write` (point 3 below).
+   default is all three. `--access` is `read`, `admin-read`, `write` or `admin-write` (point 3 below).
 2. **Sign in interactively** for the first chosen resource whose host is known, plus `openid`,
    `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. Device
    code is the default, as in `spo`. `--browser` signs in with the system browser and PKCE, is
@@ -896,7 +899,7 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
    | `read` | the read scopes | plans no write and uses no administrative route |
    | `admin-read` | also `User` | also uses the administrative reads. Such a route answers by the caller's role. The token could make changes as well, and the tool plans none |
    | `write` | also `Flows.Manage.All` | plans writes to flows the caller owns |
-   | `admin-write`, from phase 4 | those of `write`, and `User` | also plans the administrative writes |
+   | `admin-write` | those of `write`, and `User` | the administrative reads, and writes to flows the caller owns. The administrative writes are step 4.7 |
 
    Raising the level needs `auth login` again, and for `write` a registration made with
    `--with-writes` and consented to. On the flow service the level does decide which scopes the

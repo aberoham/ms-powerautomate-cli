@@ -217,6 +217,8 @@ pub async fn of_flow(
 ) -> Result<(Flow, Rows<Use>)> {
     let found = definition::read(session, place, reference, None).await?;
     let content = found.content()?;
+    // What is in it is not printed, wherever else it stands.
+    definition::secrets(&content, session.transport.redactor());
     let named = match found.surface {
         Surface::Service => &content["connectionReferences"],
         _ => &content["properties"]["connectionReferences"],
@@ -515,7 +517,10 @@ async fn on_service(
     let mut listing = transport.list(&request, None, None).await?;
     let mut rows = listing.read(Owner::on_service)?;
     let mut seen = std::collections::HashSet::new();
-    rows.retain(|row| seen.insert((row.entra.clone(), row.role.clone())));
+    rows.retain(|row| {
+        let id = row.entra.as_ref().map(|id| id.to_ascii_lowercase());
+        seen.insert((id, row.role.clone()))
+    });
     let mut source = listing.source("who the flow service gives the flow to, and in which role");
     source.items = Some(rows.len() as u64);
     Ok((rows, source))

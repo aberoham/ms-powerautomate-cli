@@ -64,9 +64,9 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
-            Self::Admin(_) if !credential.access.reads_as_administrator() => {
+            Self::Admin(_) if !credential.administers() => {
                 let why = format!(
-                    "needs the access level admin-read, and this sign-in has {}",
+                    "needs a new sign-in at the access level admin-read, and this one has {}",
                     credential.access.as_str()
                 );
                 return (Status::Missing, why);
