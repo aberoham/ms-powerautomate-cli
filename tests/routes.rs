@@ -57,8 +57,14 @@ fn r29_only_the_transport_sends_and_it_only_reads() {
 #[test]
 fn r05_hosts_and_versions_are_written_in_one_place() {
     for (name, code) in sources() {
-        if !matches!(name.as_str(), "cloud.rs" | "ids.rs") {
-            for host in ["microsoft.com", "powerplatform.com", "dynamics.com"] {
+        if !matches!(name.as_str(), "cloud.rs") {
+            for host in [
+                "microsoft.com",
+                "microsoftonline.com",
+                "powerplatform.com",
+                "powerautomate.com",
+                "dynamics.com",
+            ] {
                 assert!(!code.contains(host), "{name} names a host of {host}");
             }
         }

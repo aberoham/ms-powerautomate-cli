@@ -184,5 +184,8 @@ mod tests {
         let mut pager = Pager::new(Paging::Dataverse, &first);
         let body = json!({"@odata.nextLink": format!("{first}?$skiptoken=x")});
         assert!(matches!(pager.after(&body, &[]), Next::Page(_)));
+        let mut pager = Pager::new(Paging::Dataverse, &first);
+        let body = json!({"nextLink": format!("{first}?$skiptoken=x")});
+        assert!(matches!(pager.after(&body, &[]), Next::End));
     }
 }
