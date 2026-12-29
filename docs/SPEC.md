@@ -1520,7 +1520,7 @@ could not answer stays a gate on that work: it is not built on a guess.
   R-18 for the types, R-19, R-20.
 - **1.2 Transport.** Built. Routes as data, retries, `paging.rs`, the classifier, the exit rule of
   the result envelope, what `--verbose` and a trace may hold. R-04, R-05, R-08, R-11 to R-14,
-  R-16, R-17, R-24 for the wording, R-27, R-29, R-30, R-35. No command sends a request yet, so the
+  R-16, R-17, R-24 for the wording, R-27, R-29, R-30, R-35 for the exit code. No command sends a request yet, so the
   table of routes, the manifest test and the flags `--verbose`, `--trace`, `--select`, `--timeout`
   and `--ca-bundle` come with the first command that does, in step 1.4.
 - **1.3 Sign-in.** The sequence of section 5.2, the credential store, every `auth` command. R-01

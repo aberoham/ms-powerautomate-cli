@@ -32,6 +32,7 @@ pub struct Pager {
     origin: Option<Origin>,
     path: String,
     seen: HashSet<String>,
+    last_rows: Vec<Value>,
     pages: u64,
     maximum: u64,
 }
@@ -47,6 +48,7 @@ impl Pager {
             origin: Origin::of(first),
             path: first.path().to_owned(),
             seen: HashSet::from([first.as_str().to_owned()]),
+            last_rows: Vec::new(),
             pages: 0,
             maximum,
         }
@@ -75,9 +77,11 @@ impl Pager {
             .find(|link| !link.is_null() && link.as_str() != Some(""))
     }
 
-    /// What follows the page `body`.
-    pub fn after(&mut self, body: &Value) -> Next {
+    /// What follows the page `body`, whose rows were `rows`.
+    pub fn after(&mut self, body: &Value, rows: &[Value]) -> Next {
         self.pages += 1;
+        let same = !rows.is_empty() && self.last_rows == rows;
+        self.last_rows = rows.to_vec();
         let stop = |why: &str| Next::Stop(why.to_owned());
         let Some(link) = self.link(body) else {
             if continuation_token(body) {
@@ -101,6 +105,9 @@ impl Pager {
         }
         if !self.seen.insert(next.as_str().to_owned()) {
             return stop("the service repeated a link to a page");
+        }
+        if same {
+            return stop("the service sent the same page again");
         }
         if self.pages >= self.maximum {
             return Next::Stop(format!(
@@ -140,7 +147,7 @@ mod tests {
             json!({"nextLink": null}),
             json!({"nextLink": ""}),
         ] {
-            assert_eq!(pager().after(&body), Next::End, "{body}");
+            assert_eq!(pager().after(&body, &[]), Next::End, "{body}");
         }
     }
 
@@ -149,17 +156,26 @@ mod tests {
         let mut pager = pager();
         for page in 1..3 {
             let body = json!({"nextLink": format!("{FIRST}&page={page}")});
-            assert!(matches!(pager.after(&body), Next::Page(_)));
+            assert!(matches!(pager.after(&body, &[]), Next::Page(_)));
         }
         let body = json!({"nextLink": format!("{FIRST}&page=3")});
-        assert!(matches!(pager.after(&body), Next::Stop(why) if why.contains("3 pages")));
+        assert!(matches!(pager.after(&body, &[]), Next::Stop(why) if why.contains("3 pages")));
+    }
+
+    #[test]
+    fn the_same_page_under_another_address_is_no_progress() {
+        let mut pager = pager();
+        let body = |page: u32| json!({"nextLink": format!("{FIRST}&page={page}")});
+        let rows = [json!({"id": "a"})];
+        assert!(matches!(pager.after(&body(1), &rows), Next::Page(_)));
+        assert!(matches!(pager.after(&body(2), &rows), Next::Stop(why) if why.contains("same")));
     }
 
     #[test]
     fn a_token_without_a_link_is_not_the_end() {
         let body = json!({"value": [], "continuationToken": "x"});
         assert!(pager().has_more(&body));
-        assert!(matches!(pager().after(&body), Next::Stop(_)));
+        assert!(matches!(pager().after(&body, &[]), Next::Stop(_)));
     }
 
     #[test]
@@ -167,6 +183,6 @@ mod tests {
         let first = Url::parse("https://contoso.crm.dynamics.com/api/data/v9.2/workflows").unwrap();
         let mut pager = Pager::new(Paging::Dataverse, &first);
         let body = json!({"@odata.nextLink": format!("{first}?$skiptoken=x")});
-        assert!(matches!(pager.after(&body), Next::Page(_)));
+        assert!(matches!(pager.after(&body, &[]), Next::Page(_)));
     }
 }

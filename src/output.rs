@@ -197,10 +197,11 @@ pub fn error_value(error: &PaflowError, message: &str) -> Value {
         "message": message,
     });
     if let Some(refusal) = error.api() {
-        fields["route"] = json!(refusal.route.name);
         fields["service_code"] = json!(refusal.code);
-        fields["request_ids"] = refusal
-            .request_ids
+    }
+    if let Some((route, ids)) = error.answered() {
+        fields["route"] = json!(route);
+        fields["request_ids"] = ids
             .iter()
             .map(|(name, id)| (name.clone(), json!(id)))
             .collect::<serde_json::Map<_, _>>()

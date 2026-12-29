@@ -235,6 +235,18 @@ async fn r05_the_route_decides_host_version_and_token() {
     assert!(shown("user-agent").starts_with("ms-powerautomate-cli/"));
     assert_eq!(shown("x-ms-client-request-id").len(), 36);
 
+    // Each service has its own host, and no other is asked.
+    for (request, host) in [
+        (list(), FLOW_HOST),
+        (rows(&[]), "contoso.crm.dynamics.com"),
+        (
+            Request::new(&PUBLIC, &PLATFORM, Resource::PowerPlatformApi, &["a"], &[]).unwrap(),
+            "api.powerplatform.com",
+        ),
+    ] {
+        assert_eq!(request.url().host_str(), Some(host));
+    }
+
     // A route cannot be pointed at another service, and a token for another
     // service is not sent.
     assert!(Request::new(&PUBLIC, &ONE, Resource::PowerPlatformApi, &["a", "b"], &[]).is_err());
@@ -323,7 +335,13 @@ async fn r08_a_link_is_followed_unchanged_on_the_same_list_only() {
 #[tokio::test]
 async fn r11_a_refusal_is_classified_by_status_and_code_in_any_language() {
     let german = "Sie verfügen nicht über die erforderlichen Berechtigungen.";
-    let body = |code: &str| json!({"error": {"code": code, "message": german}});
+    let body = |code: &str| {
+        let code = match code {
+            "number" => json!(-2_147_220_960),
+            text => json!(text),
+        };
+        json!({"error": {"code": code, "message": german}})
+    };
     for (status, code, expected) in [
         (403, "Verboten", ErrorKind::AccessDenied),
         (403, "ConnectionAuthorizationFailed", ErrorKind::NotAnOwner),
@@ -352,6 +370,7 @@ async fn r11_a_refusal_is_classified_by_status_and_code_in_any_language() {
     for (status, code, expected) in [
         (403, "0x80040220", ErrorKind::PrivilegeDenied),
         (403, "-2147220960", ErrorKind::PrivilegeDenied),
+        (403, "number", ErrorKind::PrivilegeDenied),
         (403, "PrincipalPrivilegeDenied", ErrorKind::PrivilegeDenied),
         (403, "0x80041d1f", ErrorKind::AccessDenied),
         (429, "0x80072322", ErrorKind::Throttled),
@@ -409,7 +428,9 @@ async fn r12_an_error_body_of_any_form_is_an_error_with_its_request_id() {
 async fn r13_a_success_that_is_not_json_is_an_error_and_is_not_quoted() {
     let page = "<html>canary-page</html>";
     for response in [
-        ResponseTemplate::new(200).set_body_raw(page, "text/html"),
+        ResponseTemplate::new(200)
+            .set_body_raw(page, "text/html")
+            .insert_header("x-ms-request-id", "id-0001"),
         // It says JSON and is not.
         ResponseTemplate::new(200).set_body_raw(page, "application/json"),
         ResponseTemplate::new(200).set_body_raw("{\"canary\": 1}", "text/plain"),
@@ -555,6 +576,14 @@ async fn r17_a_read_is_tried_three_times_and_no_more() {
 
 #[tokio::test]
 async fn r17_both_forms_of_retry_after_are_waited_for_within_a_limit() {
+    // The largest number there is must not end the program.
+    let world = World::new().await;
+    world.clock.advance(Duration::from_secs(1));
+    let most = u64::MAX.to_string();
+    world
+        .answer(ResponseTemplate::new(429).insert_header("retry-after", most.as_str()))
+        .await;
+    assert!(world.transport.get(&one()).await.is_err());
     for (value, seconds) in [("7", 7), ("Mon, 05 Jan 2026 09:00:12 GMT", 12)] {
         let world = World::new().await;
         world
@@ -671,7 +700,7 @@ async fn r24_a_404_says_what_it_can_mean() {
 #[tokio::test]
 async fn r27_what_is_kept_of_a_request_names_nobody() {
     let world = World::new().await;
-    let next = link(FLOW_HOST, "sig=canary-link");
+    let next = link(FLOW_HOST, "sig=canary-link").replace("env-a", "canary-env");
     world
         .once(
             json(json!({"value": [{"canary-key": "canary-value"}], "nextLink": next}))
@@ -679,14 +708,18 @@ async fn r27_what_is_kept_of_a_request_names_nobody() {
         )
         .await;
     world
-        .answer(ResponseTemplate::new(403).set_body_string("canary-body"))
+        .answer(
+            ResponseTemplate::new(403)
+                .set_body_string("canary-body")
+                .insert_header("x-ms-request-id", "https://contoso.example/canary"),
+        )
         .await;
     let ids = ["canary-env"];
     let query = [("$filter", "canary-filter")];
     let request = Request::new(&PUBLIC, &LIST, Resource::FlowService, &ids, &query).unwrap();
     let _ = world.transport.list(&request, None, None).await;
     let exchanges = world.transport.take_exchanges();
-    assert!(!exchanges.is_empty());
+    assert_eq!(exchanges.len(), 2);
     for exchange in &exchanges {
         for shown in [
             exchange.to_string(),
@@ -715,6 +748,9 @@ async fn r30_a_page_size_is_asked_for_in_one_way() {
         .expect(1)
         .mount(&world.server)
         .await;
+    let host = OrgHost::parse(&PUBLIC, "https://contoso.crm.dynamics.com").unwrap();
+    let both = [("$top", "1")];
+    assert!(Request::new(&PUBLIC, &ROWS, Resource::Dataverse(host), &[], &both).is_err());
     let request = rows(&[]);
     world.transport.list(&request, Some(1), None).await.unwrap();
     assert!(world

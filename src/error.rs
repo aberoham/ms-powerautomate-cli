@@ -56,14 +56,16 @@ pub enum PaflowError {
     /// A success whose body is not the JSON it should be, such as the page of
     /// a proxy or a sign-in. The body is never quoted.
     #[error(
-        "{host} answered HTTP {status} with {what} instead of JSON (route {route}). A proxy or a \
-         sign-in page can do that"
+        "{host} answered HTTP {status} with {what} instead of JSON (route {route}{}). A proxy or a \
+         sign-in page can do that",
+        ids_shown(request_ids)
     )]
     NotJson {
         host: String,
         status: u16,
         what: String,
         route: &'static str,
+        request_ids: Vec<(String, String)>,
     },
 
     /// An address that is not on the host its route belongs to.
@@ -150,6 +152,18 @@ impl PaflowError {
         match self {
             Self::Api(error) => Some(error),
             Self::Context { source, .. } => source.api(),
+            _ => None,
+        }
+    }
+
+    /// The route and the request ids of an answer that is an error.
+    pub fn answered(&self) -> Option<(&'static str, &[(String, String)])> {
+        match self {
+            Self::Api(error) => Some((error.route.name, &error.request_ids)),
+            Self::NotJson {
+                route, request_ids, ..
+            } => Some((route, request_ids)),
+            Self::Context { source, .. } => source.answered(),
             _ => None,
         }
     }
@@ -334,11 +348,19 @@ impl std::fmt::Display for ApiError {
         if !self.message.is_empty() {
             details.push(format!("the service said: {}", self.message));
         }
-        for (name, id) in &self.request_ids {
-            details.push(format!("{name}: {id}"));
-        }
-        write!(formatter, " ({})", details.join("; "))
+        write!(
+            formatter,
+            " ({}{})",
+            details.join("; "),
+            ids_shown(&self.request_ids)
+        )
     }
+}
+
+fn ids_shown(ids: &[(String, String)]) -> String {
+    ids.iter()
+        .map(|(name, id)| format!("; {name}: {id}"))
+        .collect()
 }
 
 /// Whether an error code is safe to show: an identifier such as

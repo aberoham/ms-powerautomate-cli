@@ -121,6 +121,12 @@ impl Request {
         if !belongs {
             return Err(wrong(route, "was given another service's host"));
         }
+        let prefers = route
+            .page_size
+            .is_some_and(|size| size.parameter == SizeParameter::Prefer);
+        if prefers && query.iter().any(|(name, _)| *name == "$top") {
+            return Err(wrong(route, "takes its page size in a header, not as $top"));
+        }
         let mut path = String::new();
         let mut rest = route.path;
         let mut ids = ids.iter();

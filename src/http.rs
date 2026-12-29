@@ -308,10 +308,10 @@ impl Transport {
                 }
             };
             let Page { rows, body } = page;
-            listing.rows.extend(rows);
             let more = pager.has_more(&body);
-            let next = pager.after(&body);
+            let next = pager.after(&body, &rows);
             listing.pages = pager.pages();
+            listing.rows.extend(rows);
             if let Some(limit) = limit {
                 if listing.rows.len() > limit || (listing.rows.len() == limit && more) {
                     listing.rows.truncate(limit);
@@ -381,8 +381,9 @@ impl Transport {
         let mut attempt = 1;
         let mut waited = Duration::ZERO;
         loop {
-            waited += self.wait_for_host(&host).await?;
+            // The token first: the wait must be the last thing before sending.
             let token = self.token(resource).await?;
+            waited += self.wait_for_host(&host).await?;
             let at = self.clock.now();
             let started = self.clock.elapsed();
             let outcome = self.attempt(route, url, &token, size).await;
@@ -436,7 +437,10 @@ impl Transport {
             let again = matches!(reply.status, 429 | 502 | 503 | 504);
             if again {
                 if let Some(asked) = asked {
-                    lock(&self.held).insert(host.clone(), self.clock.elapsed() + asked);
+                    let until = self.clock.elapsed().saturating_add(asked);
+                    let mut held = lock(&self.held);
+                    let longest = held.entry(host.clone()).or_default();
+                    *longest = until.max(*longest);
                 }
             }
             if !again || attempt >= MAX_ATTEMPTS {
@@ -590,6 +594,7 @@ impl Transport {
             status: reply.status,
             what: what.to_owned(),
             route: route.name,
+            request_ids: self.request_ids(&reply.headers),
         };
         let kind = header(&reply.headers, CONTENT_TYPE.as_str()).unwrap_or_default();
         let kind = kind
@@ -636,9 +641,15 @@ impl Transport {
                 .find_map(|name| error.get(name)?.as_str())
                 .unwrap_or_default()
         };
-        let code = Some(text(&["code", "Code", "errorCode"]))
+        let code = ["code", "Code", "errorCode"]
+            .iter()
+            .find_map(|name| match error.get(name)? {
+                Value::String(code) => Some(code.clone()),
+                Value::Number(code) => Some(code.to_string()),
+                _ => None,
+            })
             .filter(|code| is_plain_code(code))
-            .map(|code| self.shown(code))
+            .map(|code| self.shown(&code))
             .unwrap_or_default();
         // `{"error": "<sentence>"}` has been seen too (m365#5715).
         let message = match error {
@@ -650,7 +661,7 @@ impl Transport {
             .get_all(WWW_AUTHENTICATE)
             .iter()
             .filter_map(|value| value.to_str().ok())
-            .any(|value| value.contains("insufficient_claims") || value.contains("claims="));
+            .any(wants_claims);
         ApiError {
             kind: ErrorKind::classify(route.service, reply.status, &code, challenge),
             host: host.to_owned(),
@@ -667,9 +678,13 @@ impl Transport {
         REQUEST_ID_HEADERS
             .iter()
             .filter_map(|name| {
+                // Anything that does not look like an id could be tenant data.
                 let id = header(headers, name)?;
-                let id: String = self.shown(&id).chars().take(128).collect();
-                (!id.is_empty()).then(|| ((*name).to_owned(), id))
+                let plain = (1..=128).contains(&id.len())
+                    && id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:|".contains(&byte));
+                plain.then(|| ((*name).to_owned(), self.shown(&id)))
             })
             .collect()
     }
@@ -707,9 +722,30 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// `url` on the mock server that stands for its host.
+/// Whether a challenge asks for a new sign-in with claims. Only the names of
+/// its parameters and the error code count, not text inside quotes.
+fn wants_claims(challenge: &str) -> bool {
+    let mut quoted = false;
+    let parts = challenge.split(|character| {
+        quoted ^= character == '"';
+        !quoted && matches!(character, ',' | ' ')
+    });
+    parts
+        .filter_map(|part| part.split_once('='))
+        .any(|(name, value)| {
+            name.eq_ignore_ascii_case("claims")
+                || (name.eq_ignore_ascii_case("error")
+                    && value.trim_matches('"') == "insufficient_claims")
+        })
+}
+
+/// `url` on the mock server that stands for its host. Only this computer can
+/// stand for another.
 fn moved(url: &Url, map: &BTreeMap<String, Url>) -> Option<Url> {
     let target = map.get(url.host_str()?)?;
+    if target.host_str() != Some("127.0.0.1") {
+        return None;
+    }
     let mut moved = target.clone();
     moved.set_path(url.path());
     moved.set_query(url.query());
@@ -809,6 +845,36 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn only_a_parameter_named_claims_asks_for_claims() {
+        for (challenge, expected) in [
+            ("Bearer realm=\"\", claims=\"eyJ9\"", true),
+            ("Bearer Claims=\"eyJ9\"", true),
+            ("Bearer error=\"insufficient_claims\"", true),
+            ("Bearer error=\"invalid_token\"", false),
+            (
+                "Bearer error_description=\"no claims= given, claims=x\"",
+                false,
+            ),
+        ] {
+            assert_eq!(wants_claims(challenge), expected, "{challenge}");
+        }
+    }
+
+    #[test]
+    fn only_this_computer_can_stand_for_a_host() {
+        let url = Url::parse("https://contoso.example/a?b").unwrap();
+        let to = |target: &str| {
+            let map = BTreeMap::from([("contoso.example".to_owned(), Url::parse(target).unwrap())]);
+            moved(&url, &map).map(String::from)
+        };
+        assert_eq!(
+            to("http://127.0.0.1:8080").unwrap(),
+            "http://127.0.0.1:8080/a?b"
+        );
+        assert_eq!(to("http://fabrikam.example"), None);
     }
 
     #[test]
