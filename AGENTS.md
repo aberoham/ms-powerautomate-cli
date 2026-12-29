@@ -2,7 +2,7 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phase 0, steps 1.1 to 1.7 are built:** the skeleton, the script for an app
+how to read it. **Phases 0 and 1 are built:** the skeleton, the script for an app
 registration, the transport, signing in, environments, `doctor`, and the `flow`
 commands that read.
 
@@ -90,6 +90,7 @@ cargo build --release
 python3 -m unittest discover -s tests/live       # after changing a script there
 shellcheck contrib/*.sh tests/scripts/*.sh       # after changing a script
 tests/scripts/create-paflow-app-test.sh          # the same
+python3 .github/scripts/test_macos_signing.py     # after changing how a release is signed
 actionlint && zizmor --offline .github/workflows # after changing a workflow
 ```
 

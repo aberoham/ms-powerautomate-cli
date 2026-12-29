@@ -4,15 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release runs the same checks on the tagged tree.
+  workflow_call:
 
 permissions:
   contents: read
 
 # A newer push to the same branch or pull request supersedes a run in
-# progress.
+# progress, but never a run on a tag, which only the release starts.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -55,6 +57,8 @@ jobs:
       - run: shellcheck contrib/*.sh tests/scripts/*.sh tests/scripts/fake-bin/sleep
       # The app registration script, run against a fake az.
       - run: tests/scripts/create-paflow-app-test.sh
+      # The signing script of the release, with every system tool replaced.
+      - run: python3 .github/scripts/test_macos_signing.py
       # The cleaner of live recordings, on planted values.
       - run: python3 -m unittest discover -s tests/live
 
@@ -62,7 +66,9 @@ jobs:
     name: Test (${{ matrix.os }})
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # GitHub's Intel image: it often assigns no Apple silicon one for
+        # hours. The release runs the finished Apple silicon program.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

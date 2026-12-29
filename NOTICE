@@ -16,7 +16,8 @@ suit Power Automate and maintained separately:
 - `contrib/create-paflow-app.sh`, its tests in `tests/scripts/`, and
   `docs/admin-request.md` and `docs/auth.md`;
 - `build.rs`, `rust-toolchain.toml`, `deny.toml` and the workflows in
-  `.github/workflows/`.
+  `.github/workflows/`;
+- `.github/scripts/`, `.github/certificates/` and `docs/releasing.md`.
 
 `ms-spo-cli` took part of that code from `ms-purview-cli`
 (https://github.com/aberoham/ms-purview-cli), which took its conventions and

@@ -1,8 +1,7 @@
 # Signing in
 
-> **Under construction.** Signing in works, and was tried on a live tenant with a device code and with the
-> browser. So far there is little to do once you are signed in. Labels such as (Docs) say where a claim came
-> from; [the specification](SPEC.md) explains them.
+> Signing in was tried on a live tenant with a device code and with the browser. Labels such as (Docs) say
+> where a claim came from; [the specification](SPEC.md) explains them.
 
 `paflow` signs in as a person, through an app registration that belongs to your organisation. It ships
 no client id. Do not reuse the registration of another tool: it would widen what that tool may do.
