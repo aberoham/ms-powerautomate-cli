@@ -79,6 +79,7 @@ async fn planted_world() -> World {
     let copied = json!({
         "@odata.etag": "planted", "_workflow_value": ONE, "workflowid": ONE, "name": "planted-run",
         "status": "Failed", "triggertype": "Instant", "errormessage": "planted", "duration": 48151,
+        "planted_column": 1, "_planted_lookup_value": ONE, "plant_x@odata.type": "planted",
     });
     let at = "/api/data/v9.2/flowruns";
     answer(&world.dataverse, at, &[], 200, json!({ "value": [copied] })).await;

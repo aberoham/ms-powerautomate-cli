@@ -358,19 +358,17 @@ pub fn need_on_service(words: &[String], target: Target) -> Result<Need> {
 /// What it takes to read the runs of a flow that `source` has a copy of.
 pub fn need_on_copy(words: &[String], target: Target, source: Surface) -> Result<Need> {
     let (place, flow) = read_flow(words, target, Target::place)?;
-    if source == Surface::Ppapi {
-        return match flow {
-            FlowRef::Workflow(_) | FlowRef::Bare(_) | FlowRef::Name(_) => {
-                need(&place, Some(source))
-            }
-            _ => Err(PaflowError::message(
-                "with --source ppapi, give the flow by its name or as workflow:<id>",
-            )),
-        };
-    }
-    match need_of_one(&place, &flow, Some(source))? {
-        Some(need) => Ok(need),
-        None => need(&place, Some(source)),
+    let known = match flow {
+        FlowRef::Workflow(_) | FlowRef::Bare(_) | FlowRef::Name(_) => true,
+        FlowRef::Unique(_) | FlowRef::Resource(_) => source == Surface::Dataverse,
+        // Only the flow service knows these, and a copy is for whoever lacks it.
+        FlowRef::Service(_) | FlowRef::Portal { .. } => false,
+    };
+    match known {
+        true => need(&place, Some(source)),
+        false => Err(PaflowError::message(
+            "a copy knows a flow by its row in Dataverse: give its name, or workflow:<id>",
+        )),
     }
 }
 
@@ -385,6 +383,7 @@ pub async fn open_on_copy(
     let default = default_environment(env, &session.credential)?;
     let target = || options.target(default.as_deref());
     need_on_copy(words, target(), source)?;
+    source.is_had(&session.credential)?;
     let (place, reference) = read_flow(words, target(), Target::place)?;
     let place = Place::find(session, &place).await?;
     let flow = match source {

@@ -430,7 +430,11 @@ The copy lags: a run was in it some 10 to 25 minutes after its end (Observed 202
 asked, so that a sign-in with that alone can use it. That API ignores filters without a word, and
 answers a flow id in capital letters with an empty list (both Observed 2026-12-29). So the id is sent
 in small letters, the flow is looked up first, and `--status`, `--since` and `--until` are applied
-here. It says nothing of the retention or of gaps, so the outcome has `assumed-default` and no `gaps`.
+here. It does not give the setting for retention, nor the gaps, so the outcome has `assumed-default` and no `gaps`.
+
+A gap counts when it was noted after `--since`, even after `--until`: what is noted later can be of an
+earlier run. When the notes could not be read to their end and hold no gap, `gaps` is missing, which is
+not the same as empty.
 
 **`run actions --repetitions`** takes an action in a loop or a loop. The service has two lists, `repetitions` for the one and
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
@@ -1781,7 +1785,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
-| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner. Always lossy |
+| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner and the largest page. Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |

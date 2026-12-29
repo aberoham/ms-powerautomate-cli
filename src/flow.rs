@@ -64,6 +64,17 @@ impl Surface {
         )
     }
 
+    /// An error, unless this sign-in has it.
+    pub fn is_had(self, credential: &Credential) -> Result<()> {
+        match self.reachable(credential) {
+            true => Ok(()),
+            false => Err(PaflowError::SignInNeeded {
+                name: self.name(),
+                state: credential.state(self.name()),
+            }),
+        }
+    }
+
     /// The first that the sign-in has. `org:` has Dataverse alone.
     pub fn choose(credential: &Credential, place: &Place) -> Result<Self> {
         if place.environment.is_none() {

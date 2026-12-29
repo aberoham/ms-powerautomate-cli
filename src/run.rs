@@ -117,7 +117,7 @@ impl Course {
         let raw_status = text(properties, "/status");
         let message = text(properties, "/error/message");
         let error = (
-            text(properties, "/error/code"),
+            text(properties, "/error/code").map(|code| urls_in_text(&code, &Redactor::new())),
             // An action can have called an address with a secret of its own.
             message.map(|message| urls_in_text(&message, &Redactor::new())),
         );

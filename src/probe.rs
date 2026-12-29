@@ -663,9 +663,10 @@ impl Reader<'_> {
         };
         let lookup = format!("_workflow_value eq {}", id.as_str());
         let query = [("$filter", &*lookup)];
-        let runs = self
+        let mut runs = self
             .list(&FLOW_RUNS, resource().await?, &[], &query)
             .await?;
+        runs.rows.iter_mut().for_each(without_own_columns);
         let mut lines = Shape::of(&runs.rows).lines();
         lines.push(format!("pages: {}", quantity(runs.pages as usize)));
         let text = format!("workflowid eq '{}'", id.as_str());
@@ -793,6 +794,19 @@ fn host_shape(address: &str) -> String {
         _ => "<another scheme>",
     };
     format!("{scheme}://{}{port}", shown.join("."))
+}
+
+/// A column that a tenant added has the prefix of its publisher, `contoso_name`,
+/// and Microsoft's own of this table have none.
+fn without_own_columns(row: &mut Value) {
+    if let Some(row) = row.as_object_mut() {
+        row.retain(|name, _| {
+            let plain = name
+                .strip_prefix('_')
+                .and_then(|name| name.strip_suffix("_value"));
+            name.starts_with('@') || !plain.unwrap_or(name).contains(['_', '@'])
+        });
+    }
 }
 
 fn same(left: Option<&Value>, right: Option<&Value>) -> bool {

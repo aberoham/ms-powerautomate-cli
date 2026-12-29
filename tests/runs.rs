@@ -18,14 +18,18 @@ fn at(rest: &str) -> String {
     format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows/{FLOW}{rest}")
 }
 
-async fn world() -> World {
-    let world = World::new().await;
+async fn knows_environment(world: &World) {
     let record = json!({
         "id": ENVIRONMENT, "displayName": "Contoso Dev", "type": "Developer",
         "url": format!("https://{HOST}"), "dataverseId": ORGANISATION,
     });
     let environment = format!("/environmentmanagement/environments/{ENVIRONMENT}");
     answer(&world.platform, &environment, &[], 200, record).await;
+}
+
+async fn world() -> World {
+    let world = World::new().await;
+    knows_environment(&world).await;
     let flow = json!({"name": FLOW, "properties": {
         "displayName": "Contoso Flow", "state": "Started", "workflowEntityId": FLOW,
         "owningUser": {"id": PERSON},
@@ -780,7 +784,8 @@ async fn copied(kept: Value, gaps: Value) -> World {
     world
 }
 
-const COPY: &[&str] = &["run", "list", ENVIRONMENT, SERVICE, "--source", "dataverse"];
+const ROW: &str = concat!("workflow", ":00000000-0000-4000-8000-00000000004a");
+const COPY: &[&str] = &["run", "list", ENVIRONMENT, ROW, "--source", "dataverse"];
 
 #[tokio::test]
 async fn r26_a_list_from_the_copy_never_passes_for_the_whole() {
@@ -814,6 +819,10 @@ async fn r26_a_list_from_the_copy_never_passes_for_the_whole() {
 
     let args = [COPY, &["--limit", "1", "--status", "cancelled"]].concat();
     assert_eq!(column(&run(&world, &args, 4).await, "id"), [OLDER]);
+    // What is there twice takes nobody's place.
+    let listed = run(&world, &[COPY, &["--limit", "2"]].concat(), 4).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+    assert!(sent(&world.flow).await.is_empty());
     // It is for a copy alone.
     let args = ["run", "list", ENVIRONMENT, SERVICE, "--accept-lossy"];
     run(&world, &args, 1).await;
@@ -872,7 +881,8 @@ async fn r32_the_copy_is_asked_by_its_lookup_and_nothing_is_expanded() {
 async fn the_power_platform_api_needs_no_other_service_and_gets_the_id_in_small_letters() {
     const CAPITALS: &str = "00000000-0000-4000-8000-0000000000AB";
     let small = CAPITALS.to_ascii_lowercase();
-    let world = world().await;
+    let world = World::with(&["power-platform-api"]).await;
+    knows_environment(&world).await;
     let below = format!("/powerautomate/environments/{ENVIRONMENT}");
     let flow = json!({"value": [{"workflowId": small, "name": "Contoso Flow"}]});
     answer(
@@ -914,9 +924,11 @@ async fn the_power_platform_api_needs_no_other_service_and_gets_the_id_in_small_
     .concat();
     assert_eq!(run(&world, &since, 0).await["count"], 1);
     assert!(sent(&world.flow).await.is_empty() && sent(&world.dataverse).await.is_empty());
-    // It knows no other id of a flow.
-    let args = ["run", "list", ENVIRONMENT, SERVICE, "--source", "ppapi"];
-    run(&world, &args, 1).await;
+    // Neither copy knows the flow service's own name of a flow.
+    for source in ["ppapi", "dataverse"] {
+        let args = ["run", "list", ENVIRONMENT, SERVICE, "--source", source];
+        run(&world, &args, 1).await;
+    }
 }
 
 #[tokio::test]
@@ -951,4 +963,41 @@ async fn a_run_of_another_flow_is_not_taken_from_a_copy() {
     ];
     let told = run(&world, &args, 1).await.to_string();
     assert!(told.contains("another flow"), "{told}");
+}
+
+#[tokio::test]
+async fn a_copy_that_the_sign_in_lacks_is_refused_before_anything_is_sent() {
+    for (has, source) in [
+        ("flow-service", "ppapi"),
+        ("power-platform-api", "dataverse"),
+    ] {
+        let world = World::with(&[has]).await;
+        let args = ["run", "list", ENVIRONMENT, ROW, "--source", source];
+        let told = run(&world, &args, 1).await;
+        assert_eq!(told["error"]["code"], "SignInNeeded", "{told}");
+        assert!(sent(&world.flow).await.is_empty() && sent(&world.platform).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn half_a_list_of_gaps_does_not_say_that_there_is_none() {
+    let world = copied(json!(129_600), json!([])).await;
+    let next = format!("https://{HOST}/api/data/v9.2/flowevents?page=2");
+    let old = json!({"eventcode": "TtlSettingEqual0", "createdon": "2020-01-01T00:00:00Z"});
+    let first = json!({ "value": [old], "@odata.nextLink": next });
+    let events = || Mock::given(path("/api/data/v9.2/flowevents"));
+    events()
+        .respond_with(ResponseTemplate::new(200).set_body_json(first))
+        .with_priority(2)
+        .mount(&world.dataverse)
+        .await;
+    events()
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let outcome = run(&world, COPY, 4).await["outcome"].clone();
+    assert_eq!(outcome["gaps"], Value::Null);
+    assert_eq!(outcome["retention"], "129600-seconds");
 }

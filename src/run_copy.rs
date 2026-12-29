@@ -6,7 +6,7 @@
 //! never whole, and says so (R-26). It lags too: a run was in it some 10 to 25
 //! minutes after its end (Observed 2026-12-29).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
@@ -49,7 +49,10 @@ impl Kept {
 
     fn told(self) -> String {
         match self {
-            Self::For(length) => format!("{}-days", length.as_hours() / 24),
+            Self::For(length) if length.as_secs() % 86_400 == 0 => {
+                format!("{}-days", length.as_hours() / 24)
+            }
+            Self::For(length) => format!("{}-seconds", length.as_secs()),
             Self::Assumed => "assumed-default".to_owned(),
             Self::Off => "off".to_owned(),
         }
@@ -76,13 +79,13 @@ pub async fn list(
             let listing = rows(session, &host, id, wanted).await?;
             let kept = kept(session, &host).await;
             let window = now.checked_sub(kept.length()).ok();
-            let gaps = gaps(session, &host, wanted.since.max(window)).await;
+            let gaps = gaps(session, &host, wanted.since.or(window)).await;
             (listing, kept, gaps)
         }
         _ => (through_api(session, place, id).await?, Kept::Assumed, None),
     };
     let mut found = listing.read(|record| Run::from_copy(record, id))?;
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     found.retain(|run| {
         wanted.admits(&run.course) && seen.insert(run.id.as_str().to_ascii_lowercase())
     });
@@ -161,7 +164,14 @@ async fn rows(
     ];
     // Of a list that is looked through here, nobody knows how much is needed.
     let limit = wanted.limit.filter(|_| wanted.status.is_none());
-    table(session, &FLOW_RUNS, host, &query, limit).await
+    let found = table(session, &FLOW_RUNS, host, &query, limit).await?;
+    let mut seen = HashSet::new();
+    let mut names = found.rows.iter().map(|row| row["name"].as_str());
+    match found.limited && !names.all(|name| seen.insert(name)) {
+        // A run that is there twice took the place of another.
+        true => table(session, &FLOW_RUNS, host, &query, None).await,
+        false => Ok(found),
+    }
 }
 
 async fn table(
@@ -214,9 +224,6 @@ async fn gaps(session: &Session, host: &OrgHost, since: Option<Timestamp>) -> Op
     let found = table(session, &FLOW_EVENTS, host, &query, None)
         .await
         .ok()?;
-    if found.stopped.is_some() && found.rows.is_empty() {
-        return None;
-    }
     // One without a time could be of any.
     let within = |row: &&Value| {
         let noted = row["createdon"].as_str().and_then(|text| text.parse().ok());
@@ -228,5 +235,6 @@ async fn gaps(session: &Session, host: &OrgHost, since: Option<Timestamp>) -> Op
     };
     let codes: std::collections::BTreeSet<String> =
         found.rows.iter().filter(within).map(code).collect();
-    Some(codes.into_iter().collect())
+    // Half a list proves a gap that it has, and not that there is none.
+    (found.stopped.is_none() || !codes.is_empty()).then(|| codes.into_iter().collect())
 }
