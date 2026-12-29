@@ -509,7 +509,7 @@ pub fn urls_in_text(text: &str, redactor: &Redactor) -> String {
                 // that no single segment holds.
                 let clean = scheme_host_and_path(&parsed, redactor);
                 if redactor.redact_encoded(&clean) != clean
-                    || redactor.recognises(&fully_decoded(&clean))
+                    || recognised_when_decoded(&clean, redactor)
                 {
                     output.push_str(UNREADABLE_URL);
                 } else {
@@ -546,7 +546,7 @@ fn scheme_host_and_path(value: &::url::Url, redactor: &Redactor) -> String {
         .into_iter()
         .flatten()
         .map(|segment| {
-            if redactor.recognises(&fully_decoded(segment)) || redactor.recognises(segment) {
+            if recognised_when_decoded(segment, redactor) {
                 REDACTED_PART.to_owned()
             } else {
                 percent_decode(segment)
@@ -570,8 +570,8 @@ fn is_harmless(text: &str, parsed: &::url::Url, redactor: &Redactor) -> bool {
         && redactor.redact_encoded(parsed.as_str()) == parsed.as_str()
         // An encoded JWT is registered nowhere, and an escape can have its
         // own digits encoded. Neither is found without decoding.
-        && !redactor.recognises(&fully_decoded(text))
-        && !redactor.recognises(&fully_decoded(parsed.as_str()))
+        && !recognised_when_decoded(text, redactor)
+        && !recognised_when_decoded(parsed.as_str(), redactor)
 }
 
 /// An object from redacted entries. Two keys can redact to one: the later
@@ -592,17 +592,23 @@ pub fn with_distinct_keys(
     out
 }
 
-/// `text` percent-decoded until nothing is left to decode. Each round takes
-/// at least one `%` away and adds none, so this ends.
-fn fully_decoded(text: &str) -> String {
+/// Whether `text` holds a secret as it is, or after any number of rounds of
+/// percent-decoding. Text that is still encoded after `ROUNDS` of them counts
+/// as holding one: no honest address is.
+fn recognised_when_decoded(text: &str, redactor: &Redactor) -> bool {
+    const ROUNDS: usize = 8;
     let mut text = text.to_owned();
-    loop {
+    for _ in 0..ROUNDS {
+        if redactor.recognises(&text) {
+            return true;
+        }
         let decoded = percent_decode(&text);
         if decoded == text {
-            return text;
+            return false;
         }
         text = decoded;
     }
+    true
 }
 
 /// Percent-decodes `text`, keeping any byte sequence that is not valid
@@ -1047,5 +1053,19 @@ mod tests {
             urls_in_text(&address, &redactor),
             "https://contoso.example/a/REDACTED"
         );
+        // A secret that itself looks encoded shows only half way through.
+        redactor.register("key%2Dtail");
+        let address = ["https://contoso.example/a/key", "%25", "%32%44", "tail"].concat();
+        assert_eq!(
+            urls_in_text(&address, &redactor),
+            "https://contoso.example/a/REDACTED"
+        );
+    }
+
+    #[test]
+    fn a_url_encoded_beyond_reason_is_not_shown() {
+        let address = ["https://contoso.example/a", "%", &"25".repeat(50_000), "20"].concat();
+        let shown = urls_in_text(&address, &Redactor::new());
+        assert!(shown.len() < 100, "{}", shown.len());
     }
 }
