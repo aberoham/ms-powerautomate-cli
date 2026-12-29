@@ -289,7 +289,7 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
@@ -590,7 +590,7 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
@@ -1137,7 +1137,7 @@
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "whether a flow deleted through Dataverse can be restored has not been tried"
       ]
      },
@@ -1490,7 +1490,7 @@
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -1751,7 +1751,7 @@
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"
@@ -2213,7 +2213,7 @@
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
-       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the definition holds",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did",
        "its run history, its id and its owner cannot be brought back by making the flow again",
        "this request carries no precondition; a change made after the last read is not detected"

@@ -46,6 +46,15 @@ impl At {
     }
 }
 
+/// What the answer says of the flow's steps, and so what a saved copy does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told {
+    Definition,
+    /// Which kinds of steps there are, and not what they do.
+    Summary,
+    Nothing,
+}
+
 #[derive(Debug, Clone)]
 pub struct Subject {
     pub at: At,
@@ -55,8 +64,7 @@ pub struct Subject {
     pub fingerprint: String,
     /// A service that was asked on the way here says that the flow is on.
     pub on_somewhere: bool,
-    /// The answer says what kinds of steps the flow has, and not what they do.
-    pub summary_only: bool,
+    pub told: Told,
     /// The service's answer, unchanged.
     raw: Vec<u8>,
 }
@@ -121,6 +129,11 @@ impl Subject {
                 administrator,
             }
         } else {
+            // One read says that the flow has a row, and the environment has no
+            // database for it. A later read that is silent does not settle it.
+            if found.workflow.is_some() {
+                return Err(row_without_database());
+            }
             At {
                 surface: Surface::Service,
                 caller: session.credential.oid.clone(),
@@ -197,11 +210,24 @@ impl Subject {
                 (found, Some(tag))
             }
         };
-        let there = record.pointer("/properties/definition");
-        let at_all = at.has_definition() || there.is_some_and(serde_json::Value::is_object);
-        let mut content = match at.has_definition() {
-            true => definition::content(at.surface, &raw)?,
-            false => record["properties"].clone(),
+        let (mut content, told) = match at.has_definition() {
+            true => (definition::content(at.surface, &raw)?, Told::Definition),
+            false => {
+                // Read as strictly as a definition: of two fields of one name
+                // the ordinary reader would keep the last.
+                let whole = definition::strict(&raw)?;
+                let content = whole["properties"].clone();
+                let steps = |kind: &str| {
+                    let steps = content["definitionSummary"][kind].as_array();
+                    steps.is_some_and(|steps| !steps.is_empty())
+                };
+                let told = match content["definition"].is_object() {
+                    true => Told::Definition,
+                    false if steps("triggers") || steps("actions") => Told::Summary,
+                    false => Told::Nothing,
+                };
+                (content, told)
+            }
         };
         // What is in it is not printed, wherever else it stands.
         definition::secrets(&content, transport.redactor());
@@ -231,7 +257,7 @@ impl Subject {
             e_tag: version,
             fingerprint,
             on_somewhere: false,
-            summary_only: !at_all,
+            told,
             raw,
         })
     }
