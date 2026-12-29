@@ -66,10 +66,11 @@ jobs:
     name: Test (${{ matrix.os }})
     strategy:
       matrix:
-        # GitHub's Intel image: it often assigns no Apple silicon one for
-        # hours. The release runs the finished Apple silicon program.
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
-    runs-on: ${{ matrix.os }}
+        os: [ubuntu-latest, macos, windows-latest]
+    # macOS is the maintainer's own Apple silicon runner when the MAC_RUNNER
+    # variable names it. Forks and bots always get GitHub's Intel image, since
+    # it often assigns no Apple silicon one for hours.
+    runs-on: ${{ matrix.os != 'macos' && matrix.os || github.actor == 'aberoham' && github.triggering_actor == 'aberoham' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'aberoham') && vars.MAC_RUNNER || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
