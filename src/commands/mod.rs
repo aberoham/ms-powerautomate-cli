@@ -74,12 +74,19 @@ pub fn stored(env: &mut Env, options: &Options) -> Result<Credential> {
         &account.store_key(),
         &env.redactor,
     )?;
-    credential.ok_or_else(|| {
+    let credential = credential.ok_or_else(|| {
         PaflowError::message(format!(
             "no sign-in is saved for {name} in {}; run 'paflow auth login' again",
             env.credentials.kind()
         ))
-    })
+    })?;
+    // Before its refresh token could be sent to another cloud's authority.
+    if credential.cloud != crate::cloud::PUBLIC.name {
+        return Err(PaflowError::message(
+            "this sign-in is for a cloud that this version does not know",
+        ));
+    }
+    Ok(credential)
 }
 
 pub async fn locked(env: &Env) -> Result<Option<crate::secrets::CredentialLock>> {
@@ -93,11 +100,6 @@ pub async fn locked(env: &Env) -> Result<Option<crate::secrets::CredentialLock>>
 pub fn tokens(env: &Env, options: &Options, credential: Credential) -> Result<StoredTokens> {
     let settings = options.settings(env);
     let cloud = settings.cloud;
-    if credential.cloud != cloud.name {
-        return Err(PaflowError::message(
-            "this sign-in is for a cloud that this version does not know",
-        ));
-    }
     let identity = crate::auth::IdentityClient::new(
         options.client()?,
         settings,

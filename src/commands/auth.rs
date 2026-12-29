@@ -255,9 +255,17 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
         }
     }
     let Some(mut credential) = credential else {
-        return Err(PaflowError::message(
-            "no service could be signed in to; the reasons are above. Nothing was saved",
-        ));
+        let codes: Vec<String> = refused
+            .iter()
+            .map(|(name, record)| {
+                let code = record.code.as_deref().unwrap_or("no code");
+                format!("{}: {}, {code}", name.as_str(), record.state.explanation())
+            })
+            .collect();
+        return Err(PaflowError::message(format!(
+            "no service could be signed in to. {}. Nothing was saved",
+            codes.join("; ")
+        )));
     };
     for resource in rest {
         let name = ResourceName::of(resource);

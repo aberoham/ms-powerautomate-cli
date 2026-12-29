@@ -374,7 +374,11 @@ impl Credential {
             Ok(()) => Ok(()),
             Err(error) => match secrets::find_value(store, &key) {
                 Ok(Some(found)) if found == text => Ok(()),
-                _ => Err(error.context("the sign-in could not be saved in the credential store")),
+                _ => Err(error.context(format!(
+                    "the sign-in could not be saved in {}. On a computer without a credential \
+                     store, PAFLOW_TOKEN_STORE=file keeps it in a file that is not encrypted",
+                    store.kind()
+                ))),
             },
         }
     }
@@ -548,6 +552,18 @@ impl TokenProvider for StoredTokens {
         };
         if let Some(token) = usable(&current) {
             return Ok(token);
+        }
+        // Another process may have got one meanwhile.
+        let stored = Credential::load(
+            self.store.as_ref(),
+            &current.credential.key(),
+            &self.redactor,
+        )?;
+        if let Some(stored) = stored.filter(|new| new.is_same_sign_in(&current.credential)) {
+            current.credential = stored;
+            if let Some(token) = usable(&current) {
+                return Ok(token);
+            }
         }
         self.redeem(&mut current, resource).await?;
         usable(&current).ok_or_else(|| {

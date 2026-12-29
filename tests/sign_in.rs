@@ -458,7 +458,9 @@ async fn r01_a_failed_sign_in_never_looks_like_success() {
         state.refuse_asking.insert("api.powerplatform", 650_057);
     });
     let run = world.login(&[]).await;
-    assert!(failure(&run).contains("Nothing was saved"));
+    let message = failure(&run);
+    assert!(message.contains("Nothing was saved"), "{message}");
+    assert!(message.contains("AADSTS65001"), "{message}");
     let told = run.captured.stderr.text();
     assert!(
         told.contains("AADSTS65001") && told.contains("AADSTS650057"),
@@ -565,6 +567,20 @@ async fn r39_only_login_and_add_resource_ask_and_not_under_no_input() {
         results(&world.run(args).await);
     }
     assert_eq!(world.fake.log()[asked..], ["redeem service.flow"]);
+
+    // A silent renewal that is refused does not turn into a prompt.
+    for code in [65001, 50076] {
+        let asked = world.fake.log().len();
+        world.fake.with(|state| {
+            state.refuse_silently.insert("service.flow", code);
+        });
+        let message = failure(&world.run(&["auth", "refresh", "--json"]).await);
+        assert!(
+            message.contains("auth add-resource flow-service"),
+            "{message}"
+        );
+        assert_eq!(world.fake.log()[asked..], ["redeem service.flow"]);
+    }
 
     let before = world.identity.received_requests().await.unwrap().len();
     assert!(failure(&world.login(&["--no-input"]).await).contains("--no-input"));
@@ -857,4 +873,21 @@ fn the_file_store_refuses_a_hard_link_and_an_open_folder() {
     std::fs::remove_file(second).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(store.get_password("key").is_err());
+}
+
+#[test]
+fn r03_a_credential_belongs_to_one_cloud_tenant_person_and_registration() {
+    use ms_powerautomate_cli::credential::store_key;
+    use ms_powerautomate_cli::ids::Guid;
+    let id = |text: &str| Guid::parse(text).unwrap();
+    let keys = std::collections::BTreeSet::from([
+        store_key("public", &id(TENANT), &id(PERSON), &id(CLIENT)),
+        store_key("other", &id(TENANT), &id(PERSON), &id(CLIENT)),
+        store_key("public", &id(OTHER), &id(PERSON), &id(CLIENT)),
+        store_key("public", &id(TENANT), &id(OTHER), &id(CLIENT)),
+        store_key("public", &id(TENANT), &id(PERSON), &id(OTHER)),
+        store_key("public", &id(PERSON), &id(TENANT), &id(CLIENT)),
+    ]);
+    assert_eq!(keys.len(), 6);
+    assert!(keys.iter().all(|key| key.len() == 70 && !key.contains(':')));
 }
