@@ -374,7 +374,8 @@ impl IdentityClient {
         let claims: Value = id_token
             .and_then(|token| {
                 let parts: Vec<&str> = token.expose().split('.').collect();
-                (parts.len() == 3).then(|| parts[1])
+                let whole = parts.len() == 3 && parts.iter().all(|part| !part.is_empty());
+                whole.then(|| parts[1])
             })
             .and_then(|payload| {
                 base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -412,6 +413,15 @@ impl IdentityClient {
             .is_none_or(|end| end.saturating_add(300) < now)
         {
             return Err(refused("has expired, or this computer's clock is wrong"));
+        }
+        if !claims["nbf"].is_null()
+            && claims["nbf"]
+                .as_i64()
+                .is_none_or(|start| start.saturating_sub(300) > now)
+        {
+            return Err(refused(
+                "is not valid yet, or this computer's clock is wrong",
+            ));
         }
         if nonce.is_some() && text("nonce") != nonce {
             return Err(refused("belongs to another sign-in"));

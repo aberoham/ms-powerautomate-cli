@@ -65,15 +65,11 @@ pub struct Account {
     pub oid: Guid,
     pub client_id: Guid,
     pub signed_in_at: String,
-    /// Which credential store holds the sign-in: `system` or `file`.
-    #[serde(default = "system_store")]
+    /// Which credential store holds the sign-in: `system` or `file`. It has no
+    /// default: a guess would let a logout miss a credential in a file.
     pub store: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
-}
-
-fn system_store() -> String {
-    "system".to_owned()
 }
 
 impl Account {
