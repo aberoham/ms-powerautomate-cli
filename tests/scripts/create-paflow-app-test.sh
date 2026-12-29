@@ -655,11 +655,24 @@ test_an_open_app_is_restricted_before_any_other_change() {
 }
 
 test_a_read_without_an_answer_is_not_taken_as_empty() {
-  local what
-  for what in owners appRoleAssignedTo appRoleAssignments oauth2PermissionGrants; do
-    new_case "no_answer_for_$what"
+  local what kind
+  for kind in empty hollow cut; do
+    for what in owners appRoleAssignedTo oauth2PermissionGrants; do
+      new_case "${kind}_answer_for_$what"
+      done_state
+      fault "^rest --method GET --url [^ ]*/$what" "$kind" false
+      write_state
+      run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
+      expect_status nonzero
+      expect_err "is not a page of the collection"
+      expect_no_mutation
+      end_case
+    done
+  done
+  for kind in empty hollow; do
+    new_case "${kind}_answer_for_appRoleAssignments"
     done_state
-    fault "^rest --method GET --url [^ ]*/$what" empty false
+    fault "^rest --method GET --url [^ ]*/appRoleAssignments" "$kind" false
     write_state
     run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
     expect_status nonzero
@@ -667,6 +680,41 @@ test_a_read_without_an_answer_is_not_taken_as_empty() {
     expect_no_mutation
     end_case
   done
+}
+
+# The same for the lists that come from az itself. Both reads of a list give
+# no answer, so comparing them would not show it.
+test_a_list_without_its_end_is_not_taken_as_empty() {
+  local match nth=0
+  for match in "^ad sp list --filter appId eq '$APP_ID'" \
+    "^ad app list --filter appId eq" \
+    '^ad app show .*redirectUris' \
+    '^ad app show .*requiredResourceAccess' \
+    '^ad app show .*appRoles'; do
+    nth=$((nth + 1))
+    new_case "no_end_of_list_$nth"
+    done_state
+    APPS=$(app_json isFallbackPublicClient=false)
+    fault "$match" empty false 1
+    fault "$match" empty false 2
+    write_state
+    run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
+    expect_status nonzero
+    expect_err "is not a whole list"
+    expect_no_mutation
+    end_case
+  done
+}
+
+test_a_read_back_without_an_answer_is_unclear() {
+  new_case a_read_back_without_an_answer_is_unclear
+  fault '^rest --method POST --url https://graph.microsoft.com/v1.0/applications --body' timeout true
+  fault '^ad app list --filter displayName' empty false 2
+  write_state
+  run "${restricted_vars[@]}" --apply
+  expect_status nonzero
+  expect_err "the read-back could not check whether an application named"
+  end_case
 }
 
 test_an_app_with_application_permissions_is_refused() {
@@ -1115,7 +1163,7 @@ test_permissions_changed_after_planning_stop_the_update() {
   new_case permissions_changed_after_planning_stop_the_update
   done_state
   APPS=$(app_json 'requiredResourceAccess=[]')
-  edit '^ad app show --id [^ ]* --query requiredResourceAccess' 2 app "$APP_ID" \
+  edit '^ad app show --id [^ ]* --query .requiredResourceAccess' 2 app "$APP_ID" \
     "{\"requiredResourceAccess\":[{\"resourceAppId\":\"$GRAPH_APP\",\"resourceAccess\":[{\"id\":\"$OPENID\",\"type\":\"Scope\"}]}]}"
   write_state
   run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --apply
@@ -1129,7 +1177,7 @@ test_redirects_changed_after_planning_stop_the_update() {
   new_case redirects_changed_after_planning_stop_the_update
   done_state
   APPS=$(app_json 'redirectUris=[]')
-  edit '^ad app show --id [^ ]* --query publicClient.redirectUris' 2 app "$APP_ID" \
+  edit '^ad app show --id [^ ]* --query .publicClient.redirectUris' 2 app "$APP_ID" \
     "{\"publicClient\":{\"redirectUris\":[\"http://localhost:8400\"]}}"
   write_state
   run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --apply

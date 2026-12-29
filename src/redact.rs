@@ -508,7 +508,9 @@ pub fn urls_in_text(text: &str, redactor: &Redactor) -> String {
                 // Putting the path in order can bring a secret together
                 // that no single segment holds.
                 let clean = scheme_host_and_path(&parsed, redactor);
-                if redactor.redact_encoded(&clean) != clean {
+                if redactor.redact_encoded(&clean) != clean
+                    || redactor.recognises(&fully_decoded(&clean))
+                {
                     output.push_str(UNREADABLE_URL);
                 } else {
                     output.push_str(&clean);
@@ -544,11 +546,10 @@ fn scheme_host_and_path(value: &::url::Url, redactor: &Redactor) -> String {
         .into_iter()
         .flatten()
         .map(|segment| {
-            let decoded = percent_decode(segment);
-            if redactor.recognises(&decoded) || redactor.recognises(segment) {
+            if redactor.recognises(&fully_decoded(segment)) || redactor.recognises(segment) {
                 REDACTED_PART.to_owned()
             } else {
-                decoded
+                percent_decode(segment)
             }
         })
         .collect();
@@ -567,6 +568,10 @@ fn is_harmless(text: &str, parsed: &::url::Url, redactor: &Redactor) -> bool {
         && parsed.password().is_none()
         && redactor.redact_encoded(text) == text
         && redactor.redact_encoded(parsed.as_str()) == parsed.as_str()
+        // An encoded JWT is registered nowhere, and an escape can have its
+        // own digits encoded. Neither is found without decoding.
+        && !redactor.recognises(&fully_decoded(text))
+        && !redactor.recognises(&fully_decoded(parsed.as_str()))
 }
 
 /// An object from redacted entries. Two keys can redact to one: the later
@@ -585,6 +590,19 @@ pub fn with_distinct_keys(
         out.insert(unique, item);
     }
     out
+}
+
+/// `text` percent-decoded until nothing is left to decode. Each round takes
+/// at least one `%` away and adds none, so this ends.
+fn fully_decoded(text: &str) -> String {
+    let mut text = text.to_owned();
+    loop {
+        let decoded = percent_decode(&text);
+        if decoded == text {
+            return text;
+        }
+        text = decoded;
+    }
 }
 
 /// Percent-decodes `text`, keeping any byte sequence that is not valid
@@ -1006,5 +1024,28 @@ mod tests {
         // Encoded twice, which the public-data lint refuses in one piece.
         let address = address.replace("%2D", &format!("%{}", "252D"));
         assert_eq!(urls_in_text(&address, &redactor), UNREADABLE_URL);
+    }
+
+    #[test]
+    fn an_encoded_jwt_that_nobody_registered_leaves_a_url() {
+        for dot in ["%2E", "%252E"] {
+            let address = format!("https://contoso.example/a/{}/b", jwt().replace('.', dot));
+            assert_eq!(
+                urls_in_text(&address, &Redactor::new()),
+                "https://contoso.example/a/REDACTED/b"
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_whose_escapes_are_themselves_encoded_leaves_a_url() {
+        let redactor = Redactor::new();
+        redactor.register("secret-0001");
+        // In parts, because the public-data lint refuses it in one piece.
+        let address = ["https://contoso.example/a/secret", "%25", "%32%44", "0001"].concat();
+        assert_eq!(
+            urls_in_text(&address, &redactor),
+            "https://contoso.example/a/REDACTED"
+        );
     }
 }

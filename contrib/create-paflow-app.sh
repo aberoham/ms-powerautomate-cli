@@ -101,7 +101,9 @@ readonly POLL_INTERVAL=5
 readonly POLL_LIMIT=60
 
 # These queries are fixed strings; tests/scripts/fake-bin/az answers them.
+readonly LIST_END='paflow:end-of-list'
 readonly SP_ROW_QUERY='[].[id, appRoleAssignmentRequired]'
+readonly REDIRECTS_QUERY='publicClient.redirectUris'
 readonly SCOPES_QUERY='oauth2PermissionScopes[].[value, id]'
 readonly APP_ROW_QUERY='[].[id, signInAudience, isFallbackPublicClient, displayName]'
 readonly RRA_QUERY="requiredResourceAccess[].[resourceAppId, join(',', resourceAccess[].join(':', [id, type]))]"
@@ -345,6 +347,38 @@ read_az() {
   fi
 }
 
+# list_az FIELDS QUERY ARGS... runs one read of a list and prints a line for
+# each entry. The query adds a line of its own at the end, so an answer that
+# is empty or cut short is told apart from an empty list. It returns 1, with
+# the reason in err_file, if the read failed, the end is missing, or a line
+# has fewer than FIELDS fields. The last field may itself hold a tab.
+list_az() {
+  local fields=$1 query=$2 out
+  shift 2
+  out=$(az "$@" --query "[$query, [['$LIST_END']]][]" -o tsv 2>"$err_file") || return 1
+  if ! awk -F '\t' -v end="$LIST_END" -v fields="$fields" '
+    ended { bad = 1 }
+    $0 == end { ended = 1; next }
+    NF < fields { bad = 1 }
+    { print }
+    END { exit (bad || !ended) }' <<<"$out"; then
+    echo "az answered with something that is not a whole list" >"$err_file"
+    return 1
+  fi
+}
+
+# read_list WHAT FIELDS QUERY ARGS... is list_az for planning: a failure
+# stops the script.
+read_list() {
+  local what=$1
+  shift
+  if ! list_az "$@"; then
+    echo "error: could not read $what." >&2
+    show_az_error
+    exit 1
+  fi
+}
+
 # --- Tenant -----------------------------------------------------------------
 
 # check_tenant runs at the start and again before the first change, because
@@ -378,15 +412,17 @@ scope_id() {
 # one tab-separated line of FIELDS per item. Each page's continuation link
 # must stay on the Graph v1.0 endpoint. It returns 1, with the reason in
 # err_file, if a page cannot be read or is not whole: a page has one "next" line,
-# even when it is the last, and nothing else but "row" lines.
+# even when it is the last, which says that the collection was there, and
+# nothing else but "row" lines with every field.
 get_pages() {
-  local url=$1 query out next pages=0
-  query="[[['next', \"@odata.nextLink\"]], value[].['row', $2]][]"
+  local url=$1 query out next commas pages=0
+  query="[[['next', \"@odata.nextLink\", type(value)]], value[].['row', $2]][]"
+  commas=${2//[!,]/}
   while :; do
     out=$(az rest --method GET --url "$url" --query "$query" -o tsv 2>"$err_file") || return 1
-    if ! awk -F '\t' '
-      $1 == "row" { sub(/^row\t/, ""); print; next }
-      $1 == "next" { pages++; next }
+    if ! awk -F '\t' -v fields="$((${#commas} + 2))" '
+      $1 == "row" && NF >= fields { sub(/^row\t/, ""); print; next }
+      $1 == "next" && NF == 3 && $3 == "array" { pages++; next }
       { bad = 1 }
       END { exit (bad || pages != 1) }' <<<"$out"; then
       echo "az answered with something that is not a page of the collection" >"$err_file"
@@ -433,8 +469,8 @@ read_pages() {
 absent=0
 r=0
 while [ "$r" -lt "$resource_count" ]; do
-  sp=$(read_az "the ${r_label[$r]} service principal" \
-    ad sp list --filter "appId eq '${r_app[$r]}'" --query "[].id" -o tsv)
+  sp=$(read_list "the ${r_label[$r]} service principal" 1 '[].[id]' \
+    ad sp list --filter "appId eq '${r_app[$r]}'")
   sp=$(first_line "$sp")
   if [ -z "$sp" ]; then
     echo "error: this tenant has no service principal for ${r_label[$r]} (${r_app[$r]})." >&2
@@ -454,8 +490,8 @@ fi
 # each scope_id call is checked here rather than left to set -e.
 r=0
 while [ "$r" -lt "$resource_count" ]; do
-  offered=$(read_az "the delegated permissions of ${r_label[$r]}" \
-    ad sp show --id "${r_app[$r]}" --query "$SCOPES_QUERY" -o tsv)
+  offered=$(read_list "the delegated permissions of ${r_label[$r]}" 2 "$SCOPES_QUERY" \
+    ad sp show --id "${r_app[$r]}")
   ids=""
   for name in ${r_scopes[$r]}; do
     id=$(scope_id "$offered" "$name") || fail "could not search the permissions of ${r_label[$r]} for $name."
@@ -486,8 +522,8 @@ current_redirects=""
 current_rra=""
 current_rra_lines=""
 if [ -n "$CLIENT_ID" ]; then
-  app_row=$(read_az "application $CLIENT_ID" \
-    ad app list --filter "appId eq '$CLIENT_ID'" --query "$APP_ROW_QUERY" -o tsv)
+  app_row=$(read_list "application $CLIENT_ID" 4 "$APP_ROW_QUERY" \
+    ad app list --filter "appId eq '$CLIENT_ID'")
   app_row=$(first_line "$app_row")
   [ -n "$app_row" ] || fail "no application with appId $CLIENT_ID in tenant $TENANT_ID. Check CLIENT_ID, or unset it to create a new registration."
   app_obj_id=$(field 1 "$app_row")
@@ -504,14 +540,14 @@ if [ -n "$CLIENT_ID" ]; then
   # The default access role that assignments use is valid only on an app
   # that declares no app roles (Docs, appRoleAssignment resource).
   if [ "$restricted" = true ]; then
-    roles=$(read_az "the app roles of application $CLIENT_ID" \
-      ad app show --id "$CLIENT_ID" --query "appRoles[].id" -o tsv)
+    roles=$(read_list "the app roles of application $CLIENT_ID" 1 'appRoles[].[id]' \
+      ad app show --id "$CLIENT_ID")
     if [ -n "$roles" ]; then
       fail "application $CLIENT_ID declares app roles, so the default access role this script assigns is not valid for it. Use a registration without app roles, or unset CLIENT_ID to create one."
     fi
   fi
-  current_redirects=$(read_az "the redirect URIs of application $CLIENT_ID" \
-    ad app show --id "$CLIENT_ID" --query publicClient.redirectUris -o tsv)
+  current_redirects=$(read_list "the redirect URIs of application $CLIENT_ID" 1 "$REDIRECTS_QUERY" \
+    ad app show --id "$CLIENT_ID")
   if ! grep -qxF "$REDIRECT_URI" <<<"$current_redirects"; then
     need_redirect=true
     while IFS= read -r uri; do
@@ -520,11 +556,11 @@ if [ -n "$CLIENT_ID" ]; then
         fail "application $CLIENT_ID has a public-client redirect URI with unexpected characters. Add $REDIRECT_URI by hand, then run this script again."
     done <<<"$current_redirects"
   fi
-  current_rra=$(read_az "the API permissions of application $CLIENT_ID" \
-    ad app show --id "$CLIENT_ID" --query "$RRA_QUERY" -o tsv)
+  current_rra=$(read_list "the API permissions of application $CLIENT_ID" 2 "$RRA_QUERY" \
+    ad app show --id "$CLIENT_ID")
 else
-  same_name=$(read_az "applications named '$APP_NAME'" \
-    ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv)
+  same_name=$(read_list "applications named '$APP_NAME'" 1 '[].[appId]' \
+    ad app list --filter "displayName eq '$APP_NAME'")
   if [ -n "$same_name" ]; then
     echo "error: an application named '$APP_NAME' already exists in this tenant:" >&2
     while IFS= read -r existing; do
@@ -598,11 +634,11 @@ fi
 app_sp_id=""
 current_required=""
 if [ "$create_app" = false ]; then
-  app_sp_row=$(read_az "the service principal of application $app_id" \
-    ad sp list --filter "appId eq '$app_id'" --query "$SP_ROW_QUERY" -o tsv)
+  app_sp_row=$(read_list "the service principal of application $app_id" 2 "$SP_ROW_QUERY" \
+    ad sp list --filter "appId eq '$app_id'")
   app_sp_row=$(first_line "$app_sp_row")
-  app_sp_id=$(none_to_empty "$(field 1 "$app_sp_row")")
-  if [ -n "$app_sp_id" ]; then
+  app_sp_id=$(field 1 "$app_sp_row")
+  if [ -n "$app_sp_row" ]; then
     is_guid "$app_sp_id" || fail "the service principal of application $app_id has no readable object id."
     app_sp_id=$(lower "$app_sp_id")
     current_required=$(lower "$(field 2 "$app_sp_row")")
@@ -1275,10 +1311,10 @@ stop_unverified() {
 # after an unclear create.
 read_back_sp() {
   local out
-  if ! out=$(az ad sp list --filter "appId eq '$1'" --query "[].id" -o tsv 2>"$err_file"); then
+  if ! out=$(list_az 1 '[].[id]' ad sp list --filter "appId eq '$1'"); then
     stop_unverified "whether the $2 service principal exists"
   fi
-  if is_guid "$(first_line "$out")"; then
+  if [ -n "$out" ]; then
     stop_found "the $2 service principal exists"
   fi
   stop_absent "the $2 service principal"
@@ -1310,7 +1346,7 @@ check_tenant
 set_required() {
   if ! send "set appRoleAssignmentRequired to $intended_required" PATCH \
     "$GRAPH/servicePrincipals/$app_sp_id" "{\"appRoleAssignmentRequired\":$intended_required}"; then
-    if ! now=$(az ad sp list --filter "appId eq '$app_id'" --query "$SP_ROW_QUERY" -o tsv 2>"$err_file"); then
+    if ! now=$(list_az 2 "$SP_ROW_QUERY" ad sp list --filter "appId eq '$app_id'"); then
       stop_unverified "appRoleAssignmentRequired"
     fi
     if [ "$(lower "$(field 2 "$(first_line "$now")")")" = "$intended_required" ]; then
@@ -1332,14 +1368,17 @@ sent_redirects=""
 if [ "$create_app" = true ]; then
   body="{\"displayName\":\"$APP_NAME\",\"signInAudience\":\"AzureADMyOrg\",\"isFallbackPublicClient\":true,\"publicClient\":{\"redirectUris\":[\"$REDIRECT_URI\"]},\"requiredResourceAccess\":$(rra_json)}"
   if ! send "create application '$APP_NAME'" POST "$GRAPH/applications" "$body" "[id, appId]"; then
-    if ! found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv 2>"$err_file"); then
+    if ! found=$(list_az 1 '[].[appId]' ad app list --filter "displayName eq '$APP_NAME'"); then
       stop_unverified "whether an application named '$APP_NAME' exists"
     fi
     # Names are not unique: somebody else may have made one just now.
     candidates=""
     while IFS= read -r line; do
+      [ -n "$line" ] || continue
       if is_guid "$line"; then
         candidates="$candidates${candidates:+, }$(lower "$line")"
+      else
+        candidates="$candidates${candidates:+, }(one that cannot be read)"
       fi
     done <<<"$found"
     if [ -n "$candidates" ]; then
@@ -1358,10 +1397,10 @@ if [ "$create_app" = true ]; then
 elif [ "$need_rra" = true ] || [ "$need_redirect" = true ] || [ "$need_fallback" = true ]; then
   # The update replaces whole lists, so read them again just before it and
   # stop if another change landed since planning.
-  now_rra=$(read_az "the API permissions of application $app_id" \
-    ad app show --id "$app_id" --query "$RRA_QUERY" -o tsv)
-  now_redirects=$(read_az "the redirect URIs of application $app_id" \
-    ad app show --id "$app_id" --query publicClient.redirectUris -o tsv)
+  now_rra=$(read_list "the API permissions of application $app_id" 2 "$RRA_QUERY" \
+    ad app show --id "$app_id")
+  now_redirects=$(read_list "the redirect URIs of application $app_id" 1 "$REDIRECTS_QUERY" \
+    ad app show --id "$app_id")
   if [ "$(normalize_rra "$now_rra")" != "$current_rra_lines" ] || [ "$now_redirects" != "$current_redirects" ]; then
     fail "application $app_id changed after this run read it: its API permissions or redirect URIs differ. Nothing was sent to it; run the script again to plan from the new state."
   fi
@@ -1383,9 +1422,9 @@ elif [ "$need_rra" = true ] || [ "$need_redirect" = true ] || [ "$need_fallback"
     parts="$parts${parts:+,}\"publicClient\":{\"redirectUris\":[$uris\"$REDIRECT_URI\"]}"
   fi
   if ! send "update application $app_id" PATCH "$GRAPH/applications/$app_obj_id" "{$parts}"; then
-    if ! row=$(az ad app list --filter "appId eq '$app_id'" --query "$APP_ROW_QUERY" -o tsv 2>"$err_file") ||
-      ! now_rra=$(az ad app show --id "$app_id" --query "$RRA_QUERY" -o tsv 2>"$err_file") ||
-      ! now_redirects=$(az ad app show --id "$app_id" --query publicClient.redirectUris -o tsv 2>"$err_file"); then
+    if ! row=$(list_az 4 "$APP_ROW_QUERY" ad app list --filter "appId eq '$app_id'") ||
+      ! now_rra=$(list_az 2 "$RRA_QUERY" ad app show --id "$app_id") ||
+      ! now_redirects=$(list_az 1 "$REDIRECTS_QUERY" ad app show --id "$app_id"); then
       stop_unverified "whether application $app_id matches the plan"
     fi
     matches=true
@@ -1461,8 +1500,8 @@ done
 check_assignment_required() {
   local now
   [ "$intended_required" = true ] || return 0
-  now=$(read_az "the service principal of application $app_id" \
-    ad sp list --filter "appId eq '$app_id'" --query "$SP_ROW_QUERY" -o tsv)
+  now=$(read_list "the service principal of application $app_id" 2 "$SP_ROW_QUERY" \
+    ad sp list --filter "appId eq '$app_id'")
   now=$(lower "$(first_line "$now")")
   if [ "$(field 1 "$now")" != "$app_sp_id" ] || [ "$(field 2 "$now")" != true ]; then
     fail "the application does not require assignment now, so this consent was not given. Run the script again to plan from the new state."
