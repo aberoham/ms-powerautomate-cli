@@ -98,6 +98,9 @@ const WRITTEN_BY_MAKERS: &[&str] = &[
     "expression",
     "runAfter",
     "defaultValue",
+    "allowedValues",
+    "value",
+    "error",
     "trackedProperties",
     "tags",
 ];
@@ -308,8 +311,13 @@ impl Shape {
     fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         for (path, seen) in &self.fields {
-            let parent = path.rsplit_once('.').map_or("", |(parent, _)| parent);
-            let objects = self.fields.get(parent).map_or(0, |parent| parent.objects);
+            // A key such as `@odata.etag` has a dot of its own.
+            let objects = path
+                .rmatch_indices('.')
+                .map(|(at, _)| &path[..at])
+                .chain([""])
+                .find_map(|parent| self.fields.get(parent))
+                .map_or(0, |parent| parent.objects);
             let mut line = format!(
                 "{}: {}",
                 if path.is_empty() { "<record>" } else { path },
@@ -489,6 +497,7 @@ impl Reader<'_> {
                 ),
             ] {
                 for column in ["workflowid", "workflowidunique", "resourceid"] {
+                    let value = value.filter(|value| !value.is_null());
                     let other = row.get(column).filter(|value| !value.is_null());
                     let result = match (value, other) {
                         (None, _) | (_, None) => "one is missing",
@@ -667,7 +676,12 @@ mod tests {
                     },
                     "state": "planted",
                 },
-                "parameters": {"$connections": {"defaultValue": {"planted_default": 1}}},
+                "parameters": {"$connections": {
+                    "defaultValue": {"planted_default": 1},
+                    "allowedValues": [{"state": "plantedState", "planted_field": 1}],
+                    "value": {"planted_api": {"type": "plantedType"}},
+                }},
+                "staticResults": {"planted_result": {"error": {"type": "plantedError"}}},
                 "triggers": {"planted_trigger": {"kind": "Button"}},
             },
             "connectionReferences": {"planted_reference": {"id": "planted"}},
@@ -694,13 +708,14 @@ mod tests {
     #[test]
     fn a_shape_of_records_says_what_is_not_always_there() {
         let records = [
-            json!({"state": "Started", "name": "planted", "a@contoso.example": 1}),
+            json!({"state": "Started", "name": "planted", "a@contoso.example": 1, "@odata.etag": "planted"}),
             json!({"state": "Stopped"}),
         ];
         let lines = Shape::of(&records).lines();
         for expected in [
             "state: string (Started, Stopped)",
             "name: string, not always there",
+            "@odata.etag: string, not always there",
             "<key>: number",
         ] {
             assert!(lines.iter().any(|line| line == expected), "{lines:?}");
