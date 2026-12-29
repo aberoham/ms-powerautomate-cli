@@ -1,0 +1,364 @@
+//! What Dataverse keeps around flows: solutions, connection references and
+//! environment variables. Columns and answers Observed 2026-12-29.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde_json::{json, Value};
+
+use crate::cloud::OrgHost;
+use crate::commands::Session;
+use crate::error::{PaflowError, Result};
+use crate::flow::{self, Flow, Place, Surface};
+use crate::http::Listing;
+use crate::ids::Guid;
+use crate::output::Completeness;
+use crate::routes::{
+    Request, Route, CONNECTION_REFERENCES, SOLUTIONS, SOLUTION_COMPONENTS, VARIABLES,
+    VARIABLE_VALUES,
+};
+use crate::run::Rows;
+use crate::token::Resource;
+
+/// A flow, a classic workflow or a business rule, as a part of a solution (Docs).
+const WORKFLOW: u32 = 29;
+/// So many ids are asked for in one address.
+const CHUNK: usize = 25;
+
+fn text(record: &Value, column: &str) -> Option<String> {
+    let text = record[column].as_str()?;
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn id(record: &Value, column: &str) -> Result<Guid> {
+    let id = record[column].as_str().and_then(Guid::parse);
+    id.ok_or_else(|| PaflowError::message(format!("Dataverse sent a record without its {column}")))
+}
+
+#[derive(Debug, Clone)]
+pub struct Solution {
+    pub id: Guid,
+    /// The unique name.
+    pub name: String,
+    /// What the portal shows.
+    pub title: Option<String>,
+    pub version: Option<String>,
+    pub managed: Option<bool>,
+    pub installed: Option<String>,
+}
+
+impl Solution {
+    fn read(record: &Value) -> Result<Self> {
+        Ok(Self {
+            id: id(record, "solutionid")?,
+            name: text(record, "uniquename").ok_or_else(|| {
+                PaflowError::message("Dataverse sent a solution without its unique name")
+            })?,
+            title: text(record, "friendlyname"),
+            version: text(record, "version"),
+            managed: record["ismanaged"].as_bool(),
+            installed: text(record, "installedon"),
+        })
+    }
+
+    pub fn document(&self) -> Value {
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "title": self.title,
+            "version": self.version,
+            "managed": self.managed,
+            "installed_at": self.installed,
+        })
+    }
+}
+
+/// How a flow, or an app, names a connection without holding it.
+#[derive(Debug, Clone)]
+pub struct ConnectionReference {
+    pub id: Guid,
+    pub name: String,
+    pub title: Option<String>,
+    pub connector: Option<String>,
+    /// `None` when nobody bound it. A flow that uses it then cannot run.
+    pub connection: Option<String>,
+    pub active: Option<bool>,
+    pub managed: Option<bool>,
+    pub owner: Option<String>,
+}
+
+impl ConnectionReference {
+    fn read(record: &Value) -> Result<Self> {
+        Ok(Self {
+            id: id(record, "connectionreferenceid")?,
+            name: text(record, "connectionreferencelogicalname").ok_or_else(|| {
+                PaflowError::message("Dataverse sent a connection reference without its name")
+            })?,
+            title: text(record, "connectionreferencedisplayname"),
+            connector: text(record, "connectorid"),
+            connection: text(record, "connectionid"),
+            active: record["statecode"].as_i64().map(|state| state == 0),
+            managed: record["ismanaged"].as_bool(),
+            owner: text(record, "_ownerid_value"),
+        })
+    }
+
+    /// `shared_office365` of `/providers/Microsoft.PowerApps/apis/shared_office365`.
+    pub fn connector_name(&self) -> &str {
+        let connector = self.connector.as_deref().unwrap_or_default();
+        connector.rsplit('/').next().unwrap_or_default()
+    }
+
+    pub fn document(&self) -> Value {
+        json!({
+            "id": self.id,
+            "name": self.name,
+            "title": self.title,
+            "connector": self.connector,
+            "connection": self.connection,
+            "bound": self.connection.is_some(),
+            "active": self.active,
+            "managed": self.managed,
+            "owner": self.owner,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Variable {
+    pub id: Guid,
+    pub name: String,
+    pub title: Option<String>,
+    pub kind: &'static str,
+    pub managed: Option<bool>,
+    /// What this environment has set, which counts before the default.
+    pub value: Option<String>,
+    pub default: Option<String>,
+}
+
+impl Variable {
+    fn read(record: &Value) -> Result<Self> {
+        Ok(Self {
+            id: id(record, "environmentvariabledefinitionid")?,
+            name: text(record, "schemaname").ok_or_else(|| {
+                PaflowError::message("Dataverse sent an environment variable without its name")
+            })?,
+            title: text(record, "displayname"),
+            // Docs, and the first three Observed.
+            kind: match record["type"].as_i64() {
+                Some(100_000_000) => "string",
+                Some(100_000_001) => "number",
+                Some(100_000_002) => "boolean",
+                Some(100_000_003) => "json",
+                Some(100_000_004) => "data-source",
+                Some(100_000_005) => "secret",
+                _ => "unknown",
+            },
+            managed: record["ismanaged"].as_bool(),
+            value: None,
+            default: text(record, "defaultvalue"),
+        })
+    }
+
+    /// Where the value that counts comes from.
+    pub fn from(&self) -> &'static str {
+        match (&self.value, &self.default) {
+            (Some(_), _) => "environment",
+            (None, Some(_)) => "default",
+            (None, None) => "none",
+        }
+    }
+
+    /// The values are left out unless they were asked for (R-34). Of a secret
+    /// it is the address in a vault.
+    pub fn document(&self, shown: bool) -> Value {
+        let mut document = json!({
+            "id": self.id,
+            "name": self.name,
+            "title": self.title,
+            "type": self.kind,
+            "managed": self.managed,
+            "set_by": self.from(),
+        });
+        if shown {
+            document["value"] = json!(self.value);
+            document["default"] = json!(self.default);
+        }
+        document
+    }
+}
+
+/// Reads of the organisation of one place.
+pub struct Organisation<'a> {
+    session: &'a Session,
+    host: OrgHost,
+}
+
+impl<'a> Organisation<'a> {
+    pub async fn of(session: &'a Session, place: &Place) -> Result<Self> {
+        let host = place.organisation(&session.transport).await?.host;
+        Ok(Self { session, host })
+    }
+
+    async fn all(&self, route: &'static Route, query: &[(&str, &str)]) -> Result<Listing> {
+        let transport = &self.session.transport;
+        let resource = Resource::Dataverse(self.host.clone());
+        let request = Request::new(transport.cloud(), route, resource, &[], query)?;
+        transport.list(&request, None, None).await
+    }
+
+    fn outcome(listing: &Listing, covers: &str) -> Completeness {
+        let name = Surface::Dataverse.name().as_str();
+        let sources = BTreeMap::from([(name.to_owned(), listing.source(covers))]);
+        Completeness::of(sources, &[name], listing.limited)
+    }
+
+    pub async fn solutions(&self) -> Result<Rows<Solution>> {
+        let query = [
+            (
+                "$select",
+                "solutionid,uniquename,friendlyname,version,ismanaged,installedon",
+            ),
+            // The others are parts of the platform's own workings.
+            ("$filter", "isvisible eq true"),
+            ("$orderby", "uniquename"),
+        ];
+        let mut listing = self.all(&SOLUTIONS, &query).await?;
+        let rows = listing.read(Solution::read)?;
+        let covers = "the solutions that a person can see in the portal and that your security \
+                      roles let you read";
+        let outcome = Self::outcome(&listing, covers);
+        Ok(Rows { rows, outcome })
+    }
+
+    /// By its id, its unique name, or the title that the portal shows, exactly.
+    pub async fn solution(&self, wanted: &str) -> Result<Solution> {
+        let Rows { rows, outcome } = self.solutions().await?;
+        let id = Guid::parse(wanted);
+        // No two have one unique name, in whatever letters.
+        let own =
+            |one: &&Solution| Some(&one.id) == id.as_ref() || one.name.eq_ignore_ascii_case(wanted);
+        if let Some(found) = rows.iter().find(own) {
+            return Ok(found.clone());
+        }
+        let titled: Vec<&Solution> = rows
+            .iter()
+            .filter(|one| one.title.as_deref() == Some(wanted))
+            .collect();
+        if titled.len() > 1 {
+            let names: Vec<&str> = titled.iter().map(|one| &*one.name).collect();
+            return Err(PaflowError::message(format!(
+                "several solutions have that title; give one of these: {}",
+                names.join(", ")
+            )));
+        }
+        if !outcome.complete {
+            return Err(PaflowError::message(
+                "the list of solutions could not be read to its end, so nothing in it proves \
+                 which one is meant",
+            ));
+        }
+        titled.first().copied().cloned().ok_or_else(|| {
+            PaflowError::message(
+                "there is no such solution here, or it is hidden from this account; 'paflow \
+                 solution list' shows those that are not",
+            )
+        })
+    }
+
+    /// The flows that `solution` has as its parts (R-33). The column
+    /// `solutionid` of a flow says something else. A part whose row cannot be
+    /// read may be a flow, so it is counted as unresolved.
+    pub async fn flows(&self, solution: &Solution) -> Result<Rows<Flow>> {
+        let filter = format!(
+            "componenttype eq {WORKFLOW} and _solutionid_value eq {}",
+            solution.id.as_str()
+        );
+        let query = [("$select", "objectid"), ("$filter", &*filter)];
+        let mut parts = self.all(&SOLUTION_COMPONENTS, &query).await?;
+        let mut seen = HashSet::new();
+        let mut ids = parts.read(|record| id(record, "objectid"))?;
+        ids.retain(|id| seen.insert(id.clone()));
+        let transport = &self.session.transport;
+        let mut found = HashSet::new();
+        let mut rows = Vec::new();
+        for chunk in ids.chunks(CHUNK) {
+            let each: Vec<String> = chunk
+                .iter()
+                .map(|id| format!("workflowid eq {}", id.as_str()))
+                .collect();
+            let filter = each.join(" or ");
+            let listing = flow::workflows(transport, self.host.clone(), &filter, None).await?;
+            for record in &listing.rows {
+                found.insert(id(record, "workflowid")?);
+                // A solution can hold classic workflows and business rules too.
+                if flow::is_cloud_flow(record) {
+                    rows.push(flow::cloud_flow(record)?);
+                }
+            }
+            if parts.stopped.is_none() {
+                parts.stopped = listing.stopped;
+            }
+            parts.pages += listing.pages;
+        }
+        rows.sort_by(|one, other| one.name.cmp(&other.name));
+        let missing = ids.iter().filter(|id| !found.contains(id)).count();
+        let covers = "the flows that this solution has as its parts and that your security roles \
+                      let you read";
+        let mut outcome = Self::outcome(&parts, covers);
+        if missing > 0 {
+            // Which of them are flows, nobody can tell from here.
+            outcome = outcome.unresolved(missing as u64);
+            outcome.complete = false;
+        }
+        Ok(Rows { rows, outcome })
+    }
+
+    pub async fn references(&self) -> Result<Rows<ConnectionReference>> {
+        let query = [
+            (
+                "$select",
+                "connectionreferenceid,connectionreferencelogicalname,\
+                 connectionreferencedisplayname,connectorid,connectionid,statecode,ismanaged,\
+                 _ownerid_value",
+            ),
+            ("$orderby", "connectionreferencelogicalname"),
+        ];
+        let mut listing = self.all(&CONNECTION_REFERENCES, &query).await?;
+        let rows = listing.read(ConnectionReference::read)?;
+        let covers = "the connection references that your security roles let you read";
+        let outcome = Self::outcome(&listing, covers);
+        Ok(Rows { rows, outcome })
+    }
+
+    /// The definitions, each with what this environment set for it.
+    pub async fn variables(&self) -> Result<Rows<Variable>> {
+        let query = [
+            (
+                "$select",
+                "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,\
+                 ismanaged",
+            ),
+            ("$orderby", "schemaname"),
+        ];
+        let mut listing = self.all(&VARIABLES, &query).await?;
+        let mut rows = listing.read(Variable::read)?;
+        let query = [("$select", "value,_environmentvariabledefinitionid_value")];
+        let mut values = self.all(&VARIABLE_VALUES, &query).await?;
+        let set = values.read(|record| {
+            let of = id(record, "_environmentvariabledefinitionid_value")?;
+            Ok((of, text(record, "value")))
+        })?;
+        let mut set: HashMap<Guid, Option<String>> = set.into_iter().collect();
+        for row in &mut rows {
+            row.value = set.remove(&row.id).flatten();
+        }
+        // Without all the values, one that is missing may be there.
+        if listing.stopped.is_none() {
+            listing.stopped = values.stopped;
+        }
+        listing.pages += values.pages;
+        let covers = "the environment variables that your security roles let you read";
+        let outcome = Self::outcome(&listing, covers);
+        Ok(Rows { rows, outcome })
+    }
+}

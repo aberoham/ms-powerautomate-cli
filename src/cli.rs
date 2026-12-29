@@ -18,6 +18,7 @@ use crate::commands::doctor::DoctorArgs;
 use crate::commands::env::EnvCommand;
 use crate::commands::flow::FlowCommand;
 use crate::commands::run::RunCommand;
+use crate::commands::solution::{ConnrefCommand, EnvvarCommand, SolutionCommand};
 use crate::commands::trigger::TriggerCommand;
 use crate::commands::{Options, Target};
 use crate::env::{Env, TOKEN_STORE};
@@ -153,6 +154,12 @@ enum Command {
     Run(RunCommand),
     #[command(subcommand, about = "What starts a flow, and whether it did")]
     Trigger(TriggerCommand),
+    #[command(subcommand, about = "Solutions, and the flows in them")]
+    Solution(SolutionCommand),
+    #[command(subcommand, about = "Connection references of solutions")]
+    Connref(ConnrefCommand),
+    #[command(subcommand, about = "Environment variables of solutions")]
+    Envvar(EnvvarCommand),
     #[command(
         about = "Show what this sign-in can do, and how that is known; --env looks at \
 one environment"
@@ -306,6 +313,9 @@ impl Command {
             Self::Flow(command) => command.need(target),
             Self::Run(command) => command.need(target),
             Self::Trigger(command) => command.need(target),
+            Self::Solution(command) => command.need(target),
+            Self::Connref(command) => command.need(target),
+            Self::Envvar(command) => command.need(target),
             Self::Auth(command) => command.need(target),
             Self::Doctor(args) => Ok(args.probe.map_or(Need::Nothing, Probe::need)),
             Self::Version => Ok(Need::Nothing),
@@ -337,6 +347,10 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("trigger list", "contoso-dev contoso-flow"),
     ("trigger history", "contoso-dev contoso-flow manual"),
+    ("solution list", "contoso-dev"),
+    ("solution flows", "contoso-dev contoso_core"),
+    ("connref list", "contoso-dev"),
+    ("envvar list", "contoso-dev"),
 ];
 
 fn needs() -> Vec<(String, Need)> {
@@ -447,6 +461,13 @@ async fn dispatch(
         Command::Flow(command) => crate::commands::flow::run(env, &options, command).await,
         Command::Run(command) => crate::commands::run::run(env, &options, command).await,
         Command::Trigger(command) => crate::commands::trigger::run(env, &options, command).await,
+        Command::Solution(command) => {
+            crate::commands::solution::solution(env, &options, command).await
+        }
+        Command::Connref(command) => {
+            crate::commands::solution::connref(env, &options, command).await
+        }
+        Command::Envvar(command) => crate::commands::solution::envvar(env, &options, command).await,
         Command::Doctor(args) => {
             let credential = crate::commands::stored(env, &options)?;
             let asked = match &args.command {

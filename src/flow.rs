@@ -864,10 +864,14 @@ async fn one_row(
     only(rows)?.ok_or(PaflowError::FlowNotFound)
 }
 
+pub fn is_cloud_flow(record: &Value) -> bool {
+    let is = |column: &str, value| record[column].as_i64() == Some(value);
+    is("category", CLOUD_FLOW) && is("type", DEFINITION)
+}
+
 /// A row that is one, and not a classic workflow or a business rule.
 pub fn cloud_flow(record: &Value) -> Result<Flow> {
-    let is = |column: &str, value| record[column].as_i64() == Some(value);
-    if !is("category", CLOUD_FLOW) || !is("type", DEFINITION) {
+    if !is_cloud_flow(record) {
         return Err(PaflowError::message(
             "that row in Dataverse is not a cloud flow",
         ));

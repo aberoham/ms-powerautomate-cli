@@ -219,6 +219,11 @@ fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
     }))
 }
 
+/// What it takes to read what Dataverse alone has.
+pub fn need_dataverse(environment: Option<&str>, target: Target) -> Result<Need> {
+    need(&target.place(environment)?, Some(Surface::Dataverse))
+}
+
 /// What it takes to ask both the flow service and Dataverse.
 fn need_both(place: &EnvironmentRef) -> Result<Need> {
     need(place, Some(Surface::Service))?;

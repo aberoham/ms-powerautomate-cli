@@ -29,5 +29,6 @@ pub mod run;
 pub mod run_copy;
 pub mod safety;
 pub mod secrets;
+pub mod solution;
 pub mod subject;
 pub mod token;
