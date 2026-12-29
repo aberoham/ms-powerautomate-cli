@@ -5,6 +5,8 @@
 > **Early days.** `paflow` has run against one small tenant made for tests, with an
 > administrator's account. Two commands change something: `flow disable` turns off a flow of your own,
 > and `flow delete` deletes one that is off. Both [show a plan and ask](docs/safety.md).
+> These pages describe `main`. **`0.1.0-rc.2`, which Homebrew installs, only reads:** the
+> [changelog](CHANGELOG.md) says under "Unreleased" what it does not have.
 > [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on
 > something nobody has confirmed, [the specification](docs/SPEC.md) labels it an Assumption.
 

@@ -504,6 +504,10 @@ class Recording(Folder):
                 paflow(*change, *more)
             paflow("flow", "disable", "{env}", "workflow:{unknown}", "--yes")
             self.assertEqual([False, False, False, True, False, False], seen)
+            # A step that should be refused gets no permit. The plan here ends as nothing was refused.
+            with self.assertRaises(run.Stopped):
+                paflow(*change, "--yes", expect=3)
+            self.assertFalse(seen[-1])
             self.name = "Payroll"
             with self.assertRaises(run.Stopped):
                 paflow(*change, "--dry-run")

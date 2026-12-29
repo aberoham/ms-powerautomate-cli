@@ -22,8 +22,12 @@ codesign --verify --strict --check-notarization paflow      # macOS
    see that it passed before you tell anyone.
 5. In [aberoham/homebrew-tap](https://github.com/aberoham/homebrew-tap), run the workflow **Update Paflow
    Formula**. It finds a stable release by itself on weekdays; a pre-release needs its tag.
+6. Set the version on `main` to the next one with `-dev` behind it, such as `0.1.0-rc.3-dev`, so that a build from
+   `main` does not call itself the release.
 
-**If a step fails,** run the failed jobs again; the unsigned archives are kept for that. If only the last step
+**If a step fails,** run the failed jobs again; the unsigned archives are kept for that. `codesign` can fail with
+`errSecInternalComponent` on a Mac that has just started, and its own retries there do not help: the jobs passed on
+another one (2026-12-29). If only the last step
 failed, look at the release page first, and delete a release that is not whole. The tag stays.
 
 ## Signing on macOS

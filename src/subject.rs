@@ -43,6 +43,8 @@ pub struct Subject {
     /// The version of the row. The flow service gives none.
     pub e_tag: Option<String>,
     pub fingerprint: String,
+    /// A service that was asked on the way here says that the flow is on.
+    pub on_somewhere: bool,
     /// The service's answer, unchanged.
     raw: Vec<u8>,
 }
@@ -116,7 +118,10 @@ impl Subject {
                 organisation: None,
             }
         };
-        Self::read(transport, at).await
+        let on = found.states.iter().any(|(_, state, _)| *state == State::On);
+        let mut subject = Self::read(transport, at).await?;
+        subject.on_somewhere = on || subject.flow.state == State::On;
+        Ok(subject)
     }
 
     /// What is stored now.
@@ -198,6 +203,7 @@ impl Subject {
             flow,
             e_tag: version,
             fingerprint,
+            on_somewhere: false,
             raw,
         })
     }

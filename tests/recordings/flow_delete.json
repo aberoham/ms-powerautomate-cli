@@ -391,7 +391,7 @@
     "count": 1,
     "error": {
      "code": "ConfirmationRequired",
-     "message": "nothing was changed, because nobody approved the plan. Add --yes to approve it, or run the command in a terminal without --no-input to be asked",
+     "message": "nothing was changed, because nobody approved the plan. Run the command in a terminal without --no-input to be asked, or give --yes and --expect-digest with the digest of this plan",
      "status": 0
     },
     "outcome": {
@@ -1752,7 +1752,7 @@
     "count": 1,
     "error": {
      "code": "ConfirmationRequired",
-     "message": "nothing was changed, because nobody approved the plan. Add --yes to approve it, or run the command in a terminal without --no-input to be asked",
+     "message": "nothing was changed, because nobody approved the plan. Run the command in a terminal without --no-input to be asked, or give --yes and --expect-digest with the digest of this plan",
      "status": 0
     },
     "outcome": {

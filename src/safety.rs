@@ -636,17 +636,25 @@ fn not_sent(
     was_shown: bool,
     kept: Option<&Path>,
 ) -> Result<Outcome> {
+    let message = match (&why, &plan.consequence) {
+        (NotSent::ConfirmationRequired, Consequence::Permanent { .. }) => {
+            "nothing was changed, because nobody approved the plan. Run the command in a terminal \
+             without --no-input to be asked, or give --yes and --expect-digest with the digest of \
+             this plan"
+        }
+        _ => why.message(),
+    };
     if options.output.format == OutputFormat::Json {
         let results = json!({"write": Verdict::NotSent, "plan": plan.document()});
         let results = with_copy(results, kept);
-        let error = json!({"code": why.code(), "status": 0, "message": why.message()});
+        let error = json!({"code": why.code(), "status": 0, "message": message});
         return document(options.output, why.exit_code(), results, Some(error));
     }
     if !was_shown {
         let redactor = env.redactor.clone();
         plan.write_text(&mut env.stderr, &redactor)?;
     }
-    writeln!(env.stderr, "{}: {}", why.code(), why.message())?;
+    writeln!(env.stderr, "{}: {}", why.code(), message)?;
     Ok(Outcome::finished(why.exit_code(), None))
 }
 

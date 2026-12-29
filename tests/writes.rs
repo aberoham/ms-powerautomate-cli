@@ -1031,6 +1031,7 @@ async fn w21_without_a_copy_nothing_is_deleted() {
     .await;
     let missing = world.config_dir().join("not-there");
     delete(&world, &["--backup-dir", missing.to_str().unwrap()], 1).await;
+    delete(&world, &["--backup-dir", ""], 1).await;
     assert!(changes(&world.dataverse).await.is_empty());
 
     let world = deletes(
@@ -1046,6 +1047,30 @@ async fn w21_without_a_copy_nothing_is_deleted() {
     delete(&world, &["--backup-dir", folder.to_str().unwrap()], 0).await;
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
     assert!(copies(&world).is_empty());
+}
+
+/// The two services do not agree, and neither is believed over the other.
+#[tokio::test]
+async fn w32_a_flow_that_one_service_calls_on_is_not_deleted() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut other = record("Started");
+    other["properties"]["workflowEntityId"] = json!(FLOW);
+    reads(&world.flow, &flow_path(), vec![Some(other)]).await;
+    reads(&world.dataverse, &row_path(), vec![Some(row(0, 7))]).await;
+    let bare = ["flow", "delete", ENVIRONMENT, FLOW, "--dry-run", "--json"];
+    let told = document(&world.run(&bare).await, 1);
+    let why = told["error"]["message"].as_str().unwrap();
+    assert!(why.contains("not plainly off"), "{told}");
+
+    // On the flow service alone it has to be off as plainly.
+    for state in ["Started", "Suspended", "Resting"] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, false).await;
+        reads(&world.flow, &flow_path(), vec![Some(record(state))]).await;
+        let told = document(&world.run(&bare).await, 1);
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+    }
 }
 
 /// The copy is there already when the last look shows another flow, so the result says where.

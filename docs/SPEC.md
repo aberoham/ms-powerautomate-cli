@@ -1254,8 +1254,8 @@ reads.
   section 4.9 beside the raw answer, with the secret warning of section 7.5. Nothing is written
   to disk between the last read and the send. The file is read back and its hash compared with
   the plan's before the last read; a mismatch ends the command. The report gives its path.
-- **A delete needs the flow to be positively off** on the route's own surface. On, suspended or
-  unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
+- **A delete needs the flow to be positively off** on the route's own surface, and no other surface
+  that was read may say that it is on. On, suspended or unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
   anything depended on it.
 - **A delete cancels runs that are in progress or waiting** (Docs). The plan says that this was not checked. Phase 2
   reads runs; from then on the plan says whether any is running, where the flow service can be read.
@@ -1498,6 +1498,7 @@ not be dropped without editing this table.
 | `w29` | A success whose answer is too long to read is reconciled, and not called a failure |
 | `w30` | A flow that changed after its copy was saved is left alone, and the result names the copy |
 | `w31` | Only the service's own 404 proves a deletion, and not that of a failed token renewal |
+| `w32` | A flow that one of two services calls on is not deleted |
 
 ### 9.3 Defects that look present in those projects today
 
