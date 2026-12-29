@@ -13,8 +13,10 @@ use std::fmt;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
+use jiff::Timestamp;
 
 use crate::redact::{RedactingWriter, Redactor};
 use crate::secrets::{CredentialStore, KeyringStore, MemoryStore};
@@ -92,6 +94,123 @@ impl Interrupt for ManualInterrupt {
     }
 }
 
+/// Wall-clock time and waiting, injected so that tests control expiry and
+/// polling without sleeping.
+#[async_trait]
+pub trait Clock: Send + Sync {
+    /// Wall-clock time, for token expiry stamps.
+    fn now(&self) -> Timestamp;
+    /// Monotonic time since the clock was made, for deadlines that a change
+    /// to the wall clock must not move.
+    fn elapsed(&self) -> Duration;
+    async fn sleep(&self, duration: Duration);
+}
+
+/// The system clock and tokio's timer.
+#[derive(Debug)]
+pub struct SystemClock {
+    started: tokio::time::Instant,
+}
+
+impl Default for SystemClock {
+    fn default() -> Self {
+        Self {
+            started: tokio::time::Instant::now(),
+        }
+    }
+}
+
+#[async_trait]
+impl Clock for SystemClock {
+    fn now(&self) -> Timestamp {
+        Timestamp::now()
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    async fn sleep(&self, duration: Duration) {
+        tokio::time::sleep(duration).await;
+    }
+}
+
+/// A clock for tests: time moves only when a test advances it or a
+/// command sleeps, and sleeping returns at once.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct ManualClock {
+    now: Mutex<Timestamp>,
+    elapsed: Mutex<Duration>,
+    slept: Mutex<Vec<Duration>>,
+}
+
+#[doc(hidden)]
+impl ManualClock {
+    pub fn new(now: Timestamp) -> Self {
+        Self {
+            now: Mutex::new(now),
+            elapsed: Mutex::default(),
+            slept: Mutex::default(),
+        }
+    }
+
+    /// Moves the wall clock and the monotonic clock forward together.
+    pub fn advance(&self, duration: Duration) {
+        let mut now = self
+            .now
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *now = now.saturating_add(duration).unwrap_or(Timestamp::MAX);
+        *self
+            .elapsed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) += duration;
+    }
+
+    /// Every sleep a command asked for, in order.
+    pub fn sleeps(&self) -> Vec<Duration> {
+        self.slept
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
+#[async_trait]
+impl Clock for ManualClock {
+    fn now(&self) -> Timestamp {
+        *self
+            .now
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn elapsed(&self) -> Duration {
+        *self
+            .elapsed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    async fn sleep(&self, duration: Duration) {
+        self.slept
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(duration);
+        self.advance(duration);
+        tokio::task::yield_now().await;
+    }
+}
+
+/// The instant an in-memory `Env`'s clock starts at.
+#[doc(hidden)]
+pub fn test_epoch() -> Timestamp {
+    "2026-01-05T09:00:00Z"
+        .parse()
+        .unwrap_or(Timestamp::UNIX_EPOCH)
+}
+
 #[doc(hidden)]
 pub struct Env {
     /// Holds every secret seen, for the life of the process.
@@ -110,6 +229,7 @@ pub struct Env {
     /// Where tokens persist: the operating-system store in production, a
     /// `MemoryStore` in tests.
     pub credentials: Arc<dyn CredentialStore>,
+    pub clock: Arc<dyn Clock>,
     /// What stops a command: the process's signals in production, a
     /// `ManualInterrupt` that never fires in `in_memory()`.
     pub interrupt: Arc<dyn Interrupt>,
@@ -146,6 +266,7 @@ impl Env {
                 .filter_map(|name| std::env::var_os(name).map(|value| ((*name).to_owned(), value)))
                 .collect(),
             credentials: Arc::new(KeyringStore),
+            clock: Arc::new(SystemClock::default()),
             interrupt: Arc::new(Signals),
         }
     }
@@ -174,6 +295,7 @@ impl Env {
             config_dir: None,
             vars: BTreeMap::new(),
             credentials: Arc::new(MemoryStore::default()),
+            clock: Arc::new(ManualClock::new(test_epoch())),
             interrupt: Arc::new(ManualInterrupt::default()),
         }
     }
