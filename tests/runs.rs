@@ -172,7 +172,17 @@ async fn what_cannot_match_is_refused_before_anything_is_sent() {
             "--repetitions",
             " ",
         ],
+        &[
+            "run",
+            "actions",
+            ENVIRONMENT,
+            SERVICE,
+            RUN,
+            "--repetitions",
+            "..",
+        ],
         &["trigger", "history", ENVIRONMENT, SERVICE, " "],
+        &["trigger", "history", ENVIRONMENT, SERVICE, ".."],
     ] {
         run(&world, args, 1).await;
     }
@@ -360,4 +370,44 @@ async fn runs_need_the_flow_service() {
     let args = ["doctor", "--for", "run actions x service:y z", "--json"];
     let told = document(&world.run(&args).await, 0);
     assert_eq!(told["results"][0]["status"], "missing");
+}
+
+#[tokio::test]
+async fn pages_that_overlap_show_a_run_once() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", at("/runs"));
+    let newer = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
+    let older = a_run(OLDER, "2026-01-01T00:00:00Z", "Failed");
+    let first = json!({"value": [newer.clone()], "nextLink": next});
+    answer(&world.flow, &at("/runs"), &[("$top", "250")], 200, first).await;
+    let second = json!({"value": [newer, older]});
+    answer(&world.flow, &at("/runs"), &[("page", "2")], 200, second).await;
+    let listed = run(&world, &["run", "list", ENVIRONMENT, SERVICE], 0).await;
+    assert_eq!(column(&listed, "id"), [RUN, OLDER]);
+}
+
+#[tokio::test]
+async fn an_action_of_another_run_is_not_taken_for_one_of_this() {
+    let world = world().await;
+    let mut other = action("Alpha", json!("2026-01-01T00:00:05Z"), json!({}));
+    other["runName"] = json!(OLDER);
+    let route = at(&format!("/runs/{RUN}/actions"));
+    answer(&world.flow, &route, &[], 200, json!({ "value": [other] })).await;
+    let told = run(&world, &["run", "actions", ENVIRONMENT, SERVICE, RUN], 1).await;
+    assert!(told.to_string().contains("another run"), "{told}");
+}
+
+#[tokio::test]
+async fn a_probe_of_one_run_asks_for_the_run_first() {
+    let world = World::new().await;
+    for (probe, more) in [
+        ("run-shape", &[][..]),
+        ("action-shape", &["--flow", SERVICE]),
+        ("content-link-hosts", &["--flow", SERVICE]),
+    ] {
+        let args = ["doctor", "--probe", probe, "--env", ENVIRONMENT];
+        let told = run(&world, &[&args[..], more].concat(), 1).await;
+        assert!(told.to_string().contains("this probe looks at"), "{told}");
+    }
+    assert!(sent(&world.flow).await.is_empty());
 }

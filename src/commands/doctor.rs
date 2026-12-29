@@ -197,6 +197,13 @@ async fn probe(
         .map(|text| FlowRef::parse(&crate::cloud::PUBLIC, text))
         .transpose()?;
     let run = run.map(RunId::parse).transpose()?;
+    let (one_flow, one_run) = which.wants();
+    if (one_flow && reference.is_none()) || (one_run && run.is_none()) {
+        return Err(PaflowError::message(match one_run {
+            true => "this probe looks at one run of a flow; add --flow and --run",
+            false => "this probe looks at one flow; add --flow",
+        }));
+    }
     let session = Session::of(env, options, credential)?;
     let findings = match Place::find(&session, &target).await {
         Ok(place) => {

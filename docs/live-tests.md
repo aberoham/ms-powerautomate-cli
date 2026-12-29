@@ -27,7 +27,7 @@ A file whose name starts with `synthetic` was written by hand. It tests the play
 | `PAFLOW_LIVE_FLOW_ID` | a flow there that somebody made for tests: its `workflowid` | id with dashes |
 | `PAFLOW_LIVE_FLOW_NAME` | its exact display name, which no other flow has | starts with `paflow-` |
 | `PAFLOW_LIVE_BARE_FLOW_ID` | a flow that somebody made for tests in the default environment, which has no database | id with dashes |
-| `PAFLOW_LIVE_RUN_FLOW_ID` | a flow in that environment with the definition in `tests/live/run-flow.json`: its `workflowid` | id with dashes |
+| `PAFLOW_LIVE_RUN_FLOW_ID` | a flow in the environment of `PAFLOW_LIVE_ENV_ID` with the definition in `tests/live/run-flow.json`: its `workflowid` | id with dashes |
 | `PAFLOW_LIVE_RUN_ID` | a run of it that ended. It fails, on purpose, and is no older than 30 days | as `run list` shows it |
 | `PAFLOW_LIVE_ORG_ID` | its Dataverse organisation | id with dashes |
 | `PAFLOW_LIVE_ORG_HOST` | the host of that organisation | `contoso.crm4.dynamics.com`, in small letters |
@@ -93,6 +93,6 @@ def env_get(paflow):
 A new command also needs its output in `OUTPUT`, and a new route its row in `ROUTES`, both in `tests/live/tables.py`.
 The player finds the new file by itself. A scenario that writes says `writes=True`, and runs only when it is named. What it may send is in `CHANGES`, in
 `tests/live/tables.py`. It needs a sign-in at the level `write`, and its flows as its own text says.
-The names of the actions of `run-flow.json` are public and are kept; an action of another flow stops `clean.py`. The times
+The names of the actions of `run-flow.json` are public and are kept; an action with another name stops `clean.py`. The times
 in a recording keep their order, because `run actions` sorts by them, and lose how far apart they were.
 A new placeholder is filled in `run.py` and in `tests/recordings.rs`.

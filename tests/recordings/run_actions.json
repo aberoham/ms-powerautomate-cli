@@ -643,7 +643,7 @@
      "reasons": [],
      "sources": {
       "flow-service": {
-       "covers": "the actions that this run reached; for one in a loop, its last state alone",
+       "covers": "the actions that this run reached; one in a loop is there once, and its repetitions say how each time went",
        "items": 15,
        "pages": 1,
        "status": "read"

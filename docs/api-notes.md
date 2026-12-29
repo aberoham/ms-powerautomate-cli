@@ -125,7 +125,7 @@ one without it can read runs was not tried (Q1).
 - **The code of a refusal is `AzureResourceManagerRequestFailed`** whatever is wrong. The real one, such as
   `WorkflowRunNotFound`, stands in JSON inside the message.
 - **Actions come in no useful order,** by name in one run and otherwise in another. `run actions` sorts them.
-- **An action in a loop is listed once,** with its last state, and it has no links to content. `repetitions` has each time that it ran.
+- **An action in a loop is listed once.** It said `Failed` where the second of three rounds had failed and the third had not. It has no links to content. `repetitions` has each time that it ran.
   In a loop in a loop its names are `000001-000000`: the outer round, then the inner one.
 - **A loop has `scopeRepetitions`,** one for each round. For anything else that is 400 with `WorkflowRunActionTypeUnsupported`.
 - **`repetitions` of an action outside every loop is 404,** the same answer as for an action that is not there.

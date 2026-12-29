@@ -11,7 +11,8 @@ use crate::commands::flow::{need_on_service, open_on_service};
 use crate::commands::{finish, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::ids::RunId;
+use crate::ids::{ActionName, RunId};
+use crate::output::OutputFormat;
 use crate::run::{moment, Action, Rows, Run, Runs, Status, Wanted};
 
 #[derive(Debug, Clone, Subcommand)]
@@ -88,11 +89,24 @@ impl OneRun {
     }
 }
 
+impl ActionsArgs {
+    fn action(&self) -> Result<Option<ActionName>> {
+        self.repetitions
+            .as_deref()
+            .map(ActionName::parse)
+            .transpose()
+    }
+}
+
 impl RunCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         let flow = match self {
             Self::List(args) => &args.target[..],
-            Self::Get(run) | Self::Actions(ActionsArgs { run, .. }) => run.read()?.0,
+            Self::Get(run) => run.read()?.0,
+            Self::Actions(args) => {
+                args.action()?;
+                args.run.read()?.0
+            }
         };
         need_on_service(flow, target)
     }
@@ -142,7 +156,9 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
             row.course.why(),
         ]);
     }
-    if rows.is_empty() {
+    // The other forms can have an outcome on stderr, alone on its line (R-36).
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.is_empty() {
         writeln!(
             env.stderr,
             "note: no run was found. The flow service keeps runs for 30 days, and 'paflow trigger \
@@ -155,7 +171,10 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         false => "Runs".to_owned(),
     };
     let name = flow.name.clone().unwrap_or_else(|| flow.reference());
-    let title = format!("{first} of {name} in {}, newest first", place.title());
+    let title = format!(
+        "{first} of {name} in {}, newest first. The flow service keeps runs for 30 days",
+        place.title()
+    );
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 
@@ -199,14 +218,11 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
     };
     let mut table = Table::new(options, headers)?;
     let (words, id) = args.run.read()?;
-    let action = args.repetitions.as_deref();
-    if action.is_some_and(|name| name.trim().is_empty()) {
-        return Err(PaflowError::message("the action's name is empty"));
-    }
+    let action = args.action()?;
     let session = Session::open(env, options)?;
     let (place, flow) = open_on_service(env, options, &session, words).await?;
     let runs = Runs::of(&session, &place, &flow)?;
-    let Rows { rows, outcome } = match action {
+    let Rows { rows, outcome } = match &action {
         Some(name) => runs.repetitions(&id, name).await?,
         None => runs.actions(&id).await?,
     };

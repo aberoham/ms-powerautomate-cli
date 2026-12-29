@@ -46,6 +46,15 @@ pub enum Probe {
 }
 
 impl Probe {
+    /// Whether it looks at one flow, and at one run of it.
+    pub fn wants(self) -> (bool, bool) {
+        match self {
+            Self::ClientdataShape | Self::RunShape => (true, false),
+            Self::ActionShape | Self::ContentLinkHosts => (true, true),
+            _ => (false, false),
+        }
+    }
+
     pub fn need(self) -> Need {
         use ResourceName::{Dataverse, FlowService, PowerPlatformApi};
         const ENVIRONMENTS: &[ResourceName] = &[PowerPlatformApi, FlowService];
@@ -728,7 +737,11 @@ fn host_shape(address: &str) -> String {
     } else {
         ""
     };
-    format!("{}://{}{port}", url.scheme(), shown.join("."))
+    let scheme = match url.scheme() {
+        scheme @ ("https" | "http") => scheme,
+        _ => "<another scheme>",
+    };
+    format!("{scheme}://{}{port}", shown.join("."))
 }
 
 fn same(left: Option<&Value>, right: Option<&Value>) -> bool {

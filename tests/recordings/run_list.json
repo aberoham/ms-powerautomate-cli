@@ -936,7 +936,7 @@
     }
    ],
    "exit": 0,
-   "stderr": "note: no run was found. The flow service keeps runs for 30 days, and 'paflow trigger history' shows whether a trigger looked and did not fire",
+   "stderr": "",
    "stdout": {
     "count": 0,
     "outcome": {

@@ -80,6 +80,16 @@ opaque_id!(
     "the run id"
 );
 opaque_id!(
+    /// An action, by its name in the definition.
+    ActionName,
+    "the action's name"
+);
+opaque_id!(
+    /// A trigger, by its name in the definition.
+    TriggerName,
+    "the trigger's name"
+);
+opaque_id!(
     /// The name of a flow on the flow service, which the portal's address
     /// shows.
     FlowName,

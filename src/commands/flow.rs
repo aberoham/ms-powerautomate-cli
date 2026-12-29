@@ -575,6 +575,9 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
     let typed = args.change.read(options.target(None))?;
     need_to_change(&typed)?;
     let (target, reference) = typed;
+    // Asked once, for the first plan. In the second, the read of the flow has to
+    // be the last thing before the change.
+    let runs = tokio::sync::OnceCell::new();
     let plan = async || {
         let subject = Subject::find(&session, &target, &reference).await?;
         subject.ordinary()?;
@@ -616,7 +619,9 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
         let mut warnings = vec![
-            going(&session, at).await.to_owned(),
+            runs.get_or_init(async || going(&session, at).await)
+                .await
+                .to_string(),
             "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
              whatever secrets the definition holds"
                 .to_owned(),

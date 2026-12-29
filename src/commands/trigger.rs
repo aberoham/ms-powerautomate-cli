@@ -11,8 +11,10 @@ use crate::commands::flow::{need_on_service, open_on_service};
 use crate::commands::run::split;
 use crate::commands::{finish_table, Options, Session, Table, Target};
 use crate::env::Env;
-use crate::error::{PaflowError, Result};
+use crate::error::Result;
 use crate::flow::State;
+use crate::ids::TriggerName;
+use crate::output::OutputFormat;
 use crate::run::{Firing, Rows, Runs, Trigger};
 
 #[derive(Debug, Clone, Subcommand)]
@@ -50,12 +52,9 @@ pub struct HistoryArgs {
 }
 
 impl HistoryArgs {
-    fn read(&self) -> Result<(&[String], &str)> {
+    fn read(&self) -> Result<(&[String], TriggerName)> {
         let (flow, trigger) = split(&self.target, "a trigger")?;
-        match trigger.trim().is_empty() {
-            true => Err(PaflowError::message("the trigger's name is empty")),
-            false => Ok((flow, trigger)),
-        }
+        Ok((flow, TriggerName::parse(trigger)?))
     }
 }
 
@@ -88,11 +87,14 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
             row.changed.clone().unwrap_or_default(),
         ]);
     }
-    if rows.is_empty() && flow.state != State::On {
+    // The other forms can have an outcome on stderr, alone on its line (R-36).
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.is_empty() && flow.state != State::On {
         writeln!(
             env.stderr,
-            "note: the flow is not on, and the flow service lists the triggers of a flow only \
-             while it is"
+            "note: the flow service lists the triggers of a flow only while it is on, and the \
+             state of this one is: {}",
+            flow.state.as_str()
         )?;
     }
     let results: Vec<Value> = rows.iter().map(Trigger::document).collect();
@@ -111,7 +113,7 @@ async fn history(env: &mut Env, options: &Options, args: HistoryArgs) -> Result<
     let session = Session::open(env, options)?;
     let (place, flow) = open_on_service(env, options, &session, words).await?;
     let runs = Runs::of(&session, &place, &flow)?;
-    let Rows { rows, outcome } = runs.history(trigger, limit).await?;
+    let Rows { rows, outcome } = runs.history(&trigger, limit).await?;
     for row in &rows {
         let fired = match row.fired {
             Some(true) => "yes",

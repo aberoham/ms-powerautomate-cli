@@ -5,7 +5,7 @@
 //! has one can read other people's data with it, so none leaves this module:
 //! only how large the content is, and whether the maker hid it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use jiff::Timestamp;
 use serde::Serialize;
@@ -15,8 +15,9 @@ use crate::commands::Session;
 use crate::error::{ErrorKind, PaflowError, Result};
 use crate::flow::{Flow, Place, Surface};
 use crate::http::Listing;
-use crate::ids::{FlowName, RunId, WorkflowId};
+use crate::ids::{ActionName, FlowName, RunId, TriggerName, WorkflowId};
 use crate::output::{Completeness, Reason};
+use crate::redact::{urls_in_text, Redactor, REDACTED};
 use crate::routes::{
     Request, Route, REPETITIONS, RUN, RUNS, RUN_ACTION, RUN_ACTIONS, SCOPE_REPETITIONS, TRIGGERS,
     TRIGGER_HISTORY,
@@ -78,6 +79,33 @@ impl Status {
     }
 }
 
+/// A message of the service, or of whatever an action called, without the signed
+/// addresses that it could repeat: no address in it keeps its query, and no
+/// signature of this record is left.
+fn without_links(message: &str, properties: &Value) -> String {
+    let trigger = &properties["trigger"];
+    let mut message = message.to_owned();
+    for link in ["inputsLink", "outputsLink"]
+        .iter()
+        .flat_map(|side| [&properties[side], &trigger[side]])
+    {
+        let Some(address) = link["uri"].as_str() else {
+            continue;
+        };
+        let query = address.split_once('?').map_or("", |(_, query)| query);
+        for pair in query.split('&') {
+            let Some(raw) = pair.strip_prefix("sig=").filter(|raw| !raw.is_empty()) else {
+                continue;
+            };
+            message = message.replace(raw, REDACTED);
+            for (_, plain) in url::form_urlencoded::parse(pair.as_bytes()) {
+                message = message.replace(&*plain, REDACTED);
+            }
+        }
+    }
+    urls_in_text(&message, &Redactor::new())
+}
+
 /// What every record has: how it went, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Course {
@@ -99,9 +127,10 @@ fn text(value: &Value, pointer: &str) -> Option<String> {
 impl Course {
     fn read(properties: &Value) -> Self {
         let raw_status = text(properties, "/status");
+        let message = text(properties, "/error/message");
         let error = (
             text(properties, "/error/code"),
-            text(properties, "/error/message"),
+            message.map(|message| without_links(&message, properties)),
         );
         Self {
             status: Status::read(raw_status.as_deref()),
@@ -240,8 +269,19 @@ pub struct Action {
 }
 
 impl Action {
-    fn read(record: &Value, position: usize, repeated: Option<&str>) -> Result<Self> {
+    /// Of `run`, and one of the repetitions of `repeated` if that is given.
+    fn read(record: &Value, position: usize, run: &RunId, repeated: Option<&str>) -> Result<Self> {
         let properties = &record["properties"];
+        for (field, expected) in [("runName", Some(run.as_str())), ("actionName", repeated)] {
+            let given = record[field].as_str();
+            let other = |(given, expected): (&str, &str)| !given.eq_ignore_ascii_case(expected);
+            if given.zip(expected).is_some_and(other) {
+                return Err(PaflowError::message(
+                    "the service sent an action of another run or another action than the one \
+                     asked for",
+                ));
+            }
+        }
         let name = text(record, "/name");
         let no_name = || PaflowError::message("the service sent an action without a name");
         let (name, repetition) = match repeated {
@@ -449,10 +489,11 @@ pub async fn any_going(session: &Session, environment: &str, flow: &str) -> Opti
             ..Wanted::default()
         };
         let found = runs.list(&wanted, Timestamp::UNIX_EPOCH).await.ok()?;
-        if !found.rows.is_empty() {
+        if found.rows.iter().any(|run| run.course.status == status) {
             return Some(true);
         }
-        if !found.outcome.reasons.is_empty() {
+        // Neither a broken list nor a run that does not say how it stands.
+        if !found.outcome.reasons.is_empty() || !found.rows.is_empty() {
             return None;
         }
     }
@@ -512,7 +553,7 @@ impl<'a> Runs<'a> {
         let filter = wanted.filter();
         let query: Vec<(&str, &str)> = filter.iter().map(|text| ("$filter", &**text)).collect();
         let mut listing = self.all(&RUNS, &[], &query, wanted.limit).await?;
-        let rows = listing.read(|record| {
+        let mut rows = listing.read(|record| {
             let run = Run::read(record)?;
             match wanted.admits(&run.course) {
                 true => Ok(run),
@@ -522,6 +563,7 @@ impl<'a> Runs<'a> {
                 )),
             }
         })?;
+        once(&mut rows, |row| row.id.as_str());
         let mut outcome = Self::outcome(&listing, RUNS_COVER);
         let kept = now.checked_sub(KEPT).ok();
         if wanted
@@ -549,14 +591,16 @@ impl<'a> Runs<'a> {
     /// (R-31).
     pub async fn actions(&self, run: &RunId) -> Result<Rows<Action>> {
         let listing = self.all(&RUN_ACTIONS, &[run.as_str()], &[], None).await?;
-        let covers = "the actions that this run reached; for one in a loop, its last state alone";
-        in_order(listing, None, covers)
+        let covers =
+            "the actions that this run reached; one in a loop is there once, and its repetitions \
+                      say how each time went";
+        in_order(listing, run, None, covers)
     }
 
-    async fn action(&self, run: &RunId, name: &str) -> Result<Action> {
-        let request = self.request(&RUN_ACTION, &[run.as_str(), name], &[])?;
-        let found = Action::read(&self.session.transport.get(&request).await?, 0, None)?;
-        if !found.name.eq_ignore_ascii_case(name) {
+    async fn action(&self, run: &RunId, name: &ActionName) -> Result<Action> {
+        let request = self.request(&RUN_ACTION, &[run.as_str(), name.as_str()], &[])?;
+        let found = Action::read(&self.session.transport.get(&request).await?, 0, run, None)?;
+        if !found.name.eq_ignore_ascii_case(name.as_str()) {
             return Err(PaflowError::message(
                 "the flow service answered with another action than the one asked for",
             ));
@@ -565,7 +609,7 @@ impl<'a> Runs<'a> {
     }
 
     /// Every time that an action in a loop ran, or each round of a loop.
-    pub async fn repetitions(&self, run: &RunId, name: &str) -> Result<Rows<Action>> {
+    pub async fn repetitions(&self, run: &RunId, name: &ActionName) -> Result<Rows<Action>> {
         // A missing action and one outside every loop get the same answer
         // below (Observed 2026-12-29), so the action is read first.
         let action = self.action(run, name).await?;
@@ -587,7 +631,7 @@ impl<'a> Runs<'a> {
             }
             other => other?,
         };
-        let mut found = in_order(listing, Some(&action.name), covers)?;
+        let mut found = in_order(listing, run, Some(&action.name), covers)?;
         for row in &mut found.rows {
             row.kind = row.kind.take().or_else(|| action.kind.clone());
         }
@@ -601,9 +645,16 @@ impl<'a> Runs<'a> {
         Ok(Rows { rows, outcome })
     }
 
-    pub async fn history(&self, trigger: &str, limit: Option<usize>) -> Result<Rows<Firing>> {
-        let mut listing = self.all(&TRIGGER_HISTORY, &[trigger], &[], limit).await?;
-        let rows = listing.read(Firing::read)?;
+    pub async fn history(
+        &self,
+        trigger: &TriggerName,
+        limit: Option<usize>,
+    ) -> Result<Rows<Firing>> {
+        let mut listing = self
+            .all(&TRIGGER_HISTORY, &[trigger.as_str()], &[], limit)
+            .await?;
+        let mut rows = listing.read(Firing::read)?;
+        once(&mut rows, |row| &row.id);
         let covers = "each time that the trigger looked or was called, as far back as the flow \
                       service keeps it";
         let outcome = Self::outcome(&listing, covers);
@@ -611,13 +662,24 @@ impl<'a> Runs<'a> {
     }
 }
 
-fn in_order(mut listing: Listing, repeated: Option<&str>, covers: &str) -> Result<Rows<Action>> {
+/// Two pages can overlap while runs start.
+fn once<T>(rows: &mut Vec<T>, id: impl Fn(&T) -> &str) {
+    let mut seen = HashSet::new();
+    rows.retain(|row| seen.insert(id(row).to_ascii_lowercase()));
+}
+
+fn in_order(
+    mut listing: Listing,
+    run: &RunId,
+    repeated: Option<&str>,
+    covers: &str,
+) -> Result<Rows<Action>> {
     for (position, record) in listing.rows.iter_mut().enumerate() {
         record["position"] = json!(position);
     }
     let mut rows = listing.read(|record| {
         let position = record["position"].as_u64().unwrap_or_default();
-        Action::read(record, position as usize, repeated)
+        Action::read(record, position as usize, run, repeated)
     })?;
     // One that never started comes last.
     rows.sort_by_key(|row| {
@@ -671,6 +733,27 @@ mod tests {
             assert_eq!(course.status, status);
             assert_eq!(json!(course.raw_status), raw);
         }
+    }
+
+    #[test]
+    fn a_message_that_repeats_a_signed_address_loses_the_signature() {
+        let address = format!(
+            "https://content.contoso.example/a?se=1&{}=canary%2Bone",
+            "sig"
+        );
+        let record =
+            |message: &str| json!({"outputsLink": {"uri": address}, "error": {"message": message}});
+        for message in [
+            format!("could not read {address} in time"),
+            "the signature canary%2Bone is wrong".to_owned(),
+            "the signature canary+one is wrong".to_owned(),
+            format!("see https://other.contoso.example/b?{}=canary-two", "sig"),
+        ] {
+            let course = Course::read(&record(&message));
+            assert!(!course.why().contains("canary"), "{}", course.why());
+        }
+        let plain = "An action failed. No dependent actions succeeded.";
+        assert_eq!(Course::read(&record(plain)).why(), plain);
     }
 
     #[test]

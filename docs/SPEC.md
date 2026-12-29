@@ -321,7 +321,7 @@ came from. **No id is ever tried as another kind of id** (R-18).
 2026-12-29 for the equality). So for references it counts as Dataverse: `run list --source dataverse` and
 `--source ppapi` take `workflow:`, a bare id or a name, and refuse `service:`. The flow-service
 run commands (`run list` by default, `run get`, `run actions`, `run content`, `trigger`) take
-`service:`, a portal address, a bare id or a name, and refuse `workflow:`.
+`service:`, a portal address, a bare id or a name, and a Dataverse reference by the rows above.
 
 With `--source`, a bare id is an id of that surface. Without it, it is looked up on every surface **the
 target has** and this sign-in can reach, **and every one of them must answer**. An `org:` target has Dataverse alone: there a bare id is a
@@ -1263,7 +1263,8 @@ reads.
   that was read may say that it is on. On, suspended or unknown is refused: turn it off first. Two steps, two approvals, and the first shows whether
   anything depended on it.
 - **A delete cancels runs that are in progress or waiting** (Docs). The plan says whether one was seen, by two reads of the
-  flow service, one for each status, or that this could not be read. It decides nothing.
+  flow service, one for each status, or that this could not be read. It is asked for the first plan alone, so that the
+  last read before the change is that of the flow, and it decides nothing.
 - **A delete says what cannot come back**: the run history; for a flow outside a solution, the
   flow's id and its owner. Microsoft documents a restore within 21 days by an environment
   administrator, which comes back turned off (Docs). Whether that covers a delete through
@@ -1308,7 +1309,9 @@ someone else.
 ### 7.5 Secrets and files
 
 - **The redactor** knows tokens, content links, trigger addresses and their `sig` values. It runs
-  before an error is built and before a trace is written.
+  before an error is built and before a trace is written. A content link that a command only
+  passes over is dropped as its record is read, and its signature is taken out of the record's
+  error message there.
 - **A trace holds an allow-list of fields**: method, route, status, timings, request ids, counts.
   It never holds a response body, a query value, a definition, a variable's value or an action's
   content, and there is no flag that makes it (R-27).
@@ -1504,7 +1507,7 @@ not be dropped without editing this table.
 | `w30` | A flow that changed after its copy was saved is left alone, and the result names the copy |
 | `w31` | Only the service's own 404 proves a deletion, and not that of a failed token renewal |
 | `w32` | A flow that one of two services calls on is not deleted |
-| `w33` | The plan of a deletion says whether a run is going, and a read of runs that fails stops nothing |
+| `w33` | The plan of a deletion says whether a run is going, asked once, before the approval |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1755,7 +1758,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** for flows in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md` |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of runs |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |

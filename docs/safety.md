@@ -96,7 +96,7 @@ environment can restore a flow for 21 days (Docs). Nobody has tried that with a 
   open:** on Windows the copy takes the access rules of its folder, and anyone who may change a folder can remove what is
   in it.
 - **Runs that are still going are cancelled** (Docs). The plan says whether one was seen going or waiting, or that this could
-  not be read. It is what was true a moment before, and stops nothing.
+  not be read. It is what was true when the plan was first made, and decides nothing.
 - A managed flow is refused. It goes when its solution is uninstalled.
 
 `applied` means that the service accepted the deletion **and** no longer finds the flow. If the answer was lost and the

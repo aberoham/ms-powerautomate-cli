@@ -225,8 +225,8 @@ class Cleaning(Folder):
     def test_a_run_keeps_its_order_and_loses_its_times(self):
         # The later one comes first, and is told with fewer digits.
         document, problems = self.cleaned(self.runs(
-            ("Loop", "2026-11-03T14:15:17.5Z", "2026-11-03T14:16:19.842Z"),
-            ("Inner", "2026-11-03T14:15:17.4999999Z", "2026-11-03T14:16:19.8419999Z")))
+            ("Loop", "2026-11-03T14:15:17.0000001Z", "2026-11-03T14:16:19.842Z"),
+            ("Inner", "2026-11-03T14:15:17Z", "2026-11-03T14:16:19Z")))
         self.assertEqual([], [(str(problem), problem.shown) for problem in problems])
         text = json.dumps(document)
         for value in (SETTINGS.run_id, SETTINGS.run_flow_id, "14:1", "48151", "62342", NAME, "sig="):

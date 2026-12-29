@@ -51,7 +51,7 @@ ACCOUNT = "alex@contoso.example"
 STAND_INS = re.compile("|".join([
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
-    r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"0858\d{25}CU01",
+    r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"08580{22}\d{3}CU01",
     # What stands between the ids in the path of something below a flow.
     r"/(?:runs|actions|triggers|histories|repetitions|scopeRepetitions)(?=/)",
     r"Made-up name \d+", r"A message of the service, number \d+\."]), re.I)
@@ -133,7 +133,7 @@ class Cleaner:
     def times(self, texts):
         """Gives the times their numbers in their own order, because `paflow` sorts by them."""
         known = {text for text in texts if TIME.fullmatch(text) and text[-1] == "Z"}
-        for text in sorted(known, key=lambda text: (text[:19], text[19:-1].ljust(20, "0"))):
+        for text in sorted(known, key=lambda text: (text[:19], text[20:-1].ljust(20, "0"))):
             self.number("time", text)
 
     def value(self, table, value, at):
