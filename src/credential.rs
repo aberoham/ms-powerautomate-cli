@@ -71,12 +71,18 @@ pub enum Access {
     AdminRead,
     /// `read`, and changes to the caller's own flows.
     Write,
+    /// All of these, and changes to other people's flows.
+    AdminWrite,
 }
 
 impl Access {
     /// Whether the administrative reads are used.
     pub fn reads_as_administrator(self) -> bool {
-        self == Self::AdminRead
+        matches!(self, Self::AdminRead | Self::AdminWrite)
+    }
+
+    pub fn writes(self) -> bool {
+        matches!(self, Self::Write | Self::AdminWrite)
     }
 }
 
@@ -86,6 +92,7 @@ impl Access {
             Self::Read => "read",
             Self::AdminRead => "admin-read",
             Self::Write => "write",
+            Self::AdminWrite => "admin-write",
         }
     }
 }

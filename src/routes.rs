@@ -857,6 +857,11 @@ pub static ALL: &[&Route] = &[
     &TEAMS,
     &FLOW_SHARES,
     &FLOW_PERMISSIONS,
+    &ADMIN_FLOWS,
+    &ADMIN_FLOW,
+    &ADMIN_FLOW_PERMISSIONS,
+    &ADMIN_RUNS,
+    &FLOW_ACTIONS,
     &CONNECTIONS,
 ];
 

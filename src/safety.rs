@@ -39,7 +39,7 @@ pub fn allowed(options: &Options, access: Access) -> Result<()> {
             "--no-write, or PAFLOW_NO_WRITE, forbids it".to_owned(),
         ));
     }
-    if access != Access::Write {
+    if !access.writes() {
         return Err(PaflowError::NotSent(format!(
             "this sign-in has the access level {}. 'paflow auth login --access write' raises it, \
              with an app registration that has the write permissions",

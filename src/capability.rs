@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::credential::{Access, Credential, ResourceName, State};
+use crate::credential::{Credential, ResourceName, State};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
@@ -57,7 +57,7 @@ impl Need {
     pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
         let groups = match self {
             Self::Nothing => return (Status::Have, "needs no service".to_owned()),
-            Self::Change(_) if credential.access != Access::Write => {
+            Self::Change(_) if !credential.access.writes() => {
                 let why = format!(
                     "needs the access level write, and this sign-in has {}",
                     credential.access.as_str()

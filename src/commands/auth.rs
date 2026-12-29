@@ -256,6 +256,13 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
              do."
         )?;
     }
+    if chosen.contains(&ResourceName::FlowService) && args.access.reads_as_administrator() {
+        writeln!(
+            env.stderr,
+            "The administrative routes ask for a permission that allows everything you can do on \
+             the flow service, changes too, whatever the access level."
+        )?;
+    }
     let mut refused: BTreeMap<ResourceName, ResourceRecord> = BTreeMap::new();
     let mut credential = None;
     let mut rest = known.iter();

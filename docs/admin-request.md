@@ -75,3 +75,9 @@ the request to say so: its subject, and the paragraph on what it does not ask fo
 permission with `--with-writes`. Its name also comes from other projects, not from Microsoft. The
 permission is delegated, so it should not let you change a flow that you cannot already change. That is an
 assumption until someone has tried it.
+
+## If you administer Power Platform and want to see everybody's flows
+
+Ask for `User` on the Power Automate API ("Access Microsoft Flow as signed in user"), which the script adds with
+`--with-admin`. The routes for administrators refuse the narrower permissions. Say plainly what it is: it allows
+everything that you can do in Power Automate, changes too. Your role stays what it is.

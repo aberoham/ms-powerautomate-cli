@@ -109,6 +109,18 @@ def connections(paflow):
 
 
 @scenario(writes=False)
+def admin(paflow):
+    """Needs a sign-in at admin-read or admin-write."""
+    paflow("admin", "flow", "list", "{env}")
+    paflow("admin", "flow", "list", "{default_env}", "--details")
+    paflow("admin", "flow", "list", "{default_env}", "--deleted")
+    paflow("admin", "flow", "get", "{env}", "workflow:{bound_flow}")
+    paflow("admin", "flow", "owners", "{env}", "workflow:{bound_flow}")
+    paflow("admin", "flow", "uses", "{env}", "--connector", "shared_msnweather")
+    paflow("admin", "run", "list", "{env}", "workflow:{run_flow}")
+
+
+@scenario(writes=False)
 def run_content(paflow):
     flow = ("{env}", "workflow:{run_flow}", "{run}")
     paflow("run", "content", *flow, "Zebra_first", "--output", "--out", "{out}")

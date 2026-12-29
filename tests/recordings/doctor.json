@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 25,
+    "count": 30,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -357,6 +357,36 @@
       "evidence": "would use power-platform-api and flow-service",
       "section": "Commands",
       "status": "have"
+     },
+     {
+      "check": "admin flow list",
+      "evidence": "needs the access level admin-read, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow get",
+      "evidence": "needs the access level admin-read, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow owners",
+      "evidence": "needs the access level admin-read, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow uses",
+      "evidence": "needs the access level admin-read, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin run list",
+      "evidence": "needs the access level admin-read, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
      },
      {
       "check": "connection list",

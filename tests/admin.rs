@@ -1,0 +1,304 @@
+//! What an administrator reads of other people's flows.
+
+mod support;
+#[path = "support/world.rs"]
+mod world;
+
+use serde_json::{json, Value};
+use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON};
+
+const FLOW: &str = "00000000-0000-4000-8000-00000000004a";
+const NAME: &str = "00000000-0000-4000-8000-00000000004b";
+const OTHER: &str = "00000000-0000-4000-8000-00000000005a";
+const THIRD: &str = "00000000-0000-4000-8000-00000000006a";
+const ALL: &[&str] = &["flow-service", "power-platform-api", "dataverse"];
+
+fn at(rest: &str) -> String {
+    format!("/providers/Microsoft.ProcessSimple/scopes/admin/environments/{ENVIRONMENT}{rest}")
+}
+
+fn actions() -> String {
+    format!("/powerautomate/environments/{ENVIRONMENT}/flowActions")
+}
+
+async fn world(access: &str, database: bool) -> World {
+    let world = World::at_level(ALL, access).await;
+    let mut record = json!({"id": ENVIRONMENT, "displayName": "Contoso Dev", "type": "Developer"});
+    if database {
+        record["url"] = json!(format!("https://{HOST}"));
+        record["dataverseId"] = json!(ORGANISATION);
+    }
+    let environment = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    answer(&world.platform, &environment, &[], 200, record).await;
+    world
+}
+
+fn flow(name: &str, row: Option<&str>, title: &str, state: &str) -> Value {
+    json!({"name": name, "properties": {
+        "displayName": title, "state": state, "workflowEntityId": row,
+        "creator": {"objectId": PERSON},
+        "definitionSummary": {"triggers": [], "actions": []},
+    }})
+}
+
+fn whole(name: &str, row: Option<&str>, title: &str) -> Value {
+    let mut record = flow(name, row, title, "Started");
+    record["properties"]["definitionSummary"]["triggers"] = json!([{"type": "Recurrence"}]);
+    record["properties"]["resourceId"] = json!(name);
+    let api = "/providers/Microsoft.PowerApps/apis/shared_office365";
+    record["properties"]["connectionReferences"] = json!({"a": {"id": api}, "b": {"id": api}});
+    record
+}
+
+async fn run(world: &World, args: &[&str], code: i32) -> Value {
+    document(&world.run(&[args, &["--json"]].concat()).await, code)
+}
+
+fn column(listed: &Value, name: &str) -> Vec<Value> {
+    let rows = listed["results"].as_array().unwrap();
+    rows.iter().map(|row| row[name].clone()).collect()
+}
+
+const COMMANDS: [&[&str]; 5] = [
+    &["admin", "flow", "list", ENVIRONMENT],
+    &["admin", "flow", "get", ENVIRONMENT, "x"],
+    &["admin", "flow", "owners", ENVIRONMENT, "x"],
+    &["admin", "flow", "uses", ENVIRONMENT, "--connector", "x"],
+    &["admin", "run", "list", ENVIRONMENT, "x"],
+];
+
+#[tokio::test]
+async fn r06_no_other_level_uses_an_administrative_route() {
+    for access in ["read", "write"] {
+        let world = world(access, true).await;
+        for args in COMMANDS {
+            let refused = run(&world, args, 1).await;
+            let told = refused["error"]["message"].as_str().unwrap();
+            assert!(told.contains("--access admin-read"), "{told}");
+            let judged = run(&world, &["doctor", "--for", &args.join(" ")], 0).await;
+            assert!(judged.to_string().contains("missing"), "{judged}");
+        }
+        assert!(sent(&world.flow).await.is_empty());
+        assert!(sent(&world.platform).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn an_organisation_alone_has_no_administrative_route() {
+    let world = world("admin-read", true).await;
+    let place = format!("org:{HOST}");
+    for args in COMMANDS {
+        let args: Vec<&str> = args
+            .iter()
+            .map(|arg| if *arg == ENVIRONMENT { &place } else { *arg })
+            .collect();
+        run(&world, &args, 1).await;
+    }
+    assert!(sent(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_list_has_each_flow_once_and_does_not_say_that_none_has_a_trigger() {
+    let world = world("admin-read", true).await;
+    let rows = json!({"value": [
+        flow(NAME, Some(FLOW), "Contoso Flow", "Started"),
+        flow(NAME, Some(FLOW), "Contoso Flow", "Started"),
+        flow(OTHER, None, "Contoso Other", "Stopped"),
+        flow(THIRD, None, "Contoso Gone", "Deleted"),
+    ]});
+    answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await;
+    let listed = run(&world, &["admin", "flow", "list", ENVIRONMENT], 0).await;
+    assert_eq!(column(&listed, "name"), ["Contoso Flow", "Contoso Other"]);
+    assert_eq!(column(&listed, "triggers"), [Value::Null, Value::Null]);
+    assert_eq!(column(&listed, "connectors"), [Value::Null, Value::Null]);
+    let first = run(
+        &world,
+        &["admin", "flow", "list", ENVIRONMENT, "--limit", "1"],
+        0,
+    )
+    .await;
+    assert_eq!(first["outcome"]["limited"], true);
+}
+
+#[tokio::test]
+async fn deleted_flows_are_asked_for_and_only_they_are_shown() {
+    let world = world("admin-read", true).await;
+    let rows = json!({"value": [
+        flow(OTHER, None, "Contoso Other", "Stopped"),
+        flow(THIRD, None, "Contoso Gone", "Deleted"),
+    ]});
+    let query = [("include", "softDeletedFlows")];
+    answer(&world.flow, &at("/v2/flows"), &query, 200, rows).await;
+    let listed = run(
+        &world,
+        &["admin", "flow", "list", ENVIRONMENT, "--deleted"],
+        0,
+    )
+    .await;
+    assert_eq!(column(&listed, "name"), ["Contoso Gone"]);
+}
+
+#[tokio::test]
+async fn details_read_each_flow_and_one_that_fails_leaves_the_rest() {
+    let world = world("admin-read", true).await;
+    let rows = json!({"value": [
+        flow(NAME, Some(FLOW), "Contoso Flow", "Started"),
+        flow(OTHER, None, "Contoso Other", "Started"),
+    ]});
+    answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await;
+    let one = whole(NAME, Some(FLOW), "Contoso Flow");
+    answer(&world.flow, &at(&format!("/flows/{FLOW}")), &[], 200, one).await;
+    let gone = json!({"error": {"code": "FlowNotFound"}});
+    answer(&world.flow, &at(&format!("/flows/{OTHER}")), &[], 404, gone).await;
+    let listed = run(
+        &world,
+        &["admin", "flow", "list", ENVIRONMENT, "--details"],
+        4,
+    )
+    .await;
+    let connectors = [json!(["shared_office365"]), Value::Null];
+    assert_eq!(column(&listed, "connectors"), connectors);
+    assert_eq!(
+        column(&listed, "triggers"),
+        [json!(["Recurrence"]), Value::Null]
+    );
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+}
+
+#[tokio::test]
+async fn an_id_is_of_the_kind_that_was_typed() {
+    let world = world("admin-read", true).await;
+    let one = whole(NAME, Some(FLOW), "Contoso Flow");
+    for id in [FLOW, NAME, OTHER] {
+        let path = at(&format!("/flows/{id}"));
+        answer(&world.flow, &path, &[], 200, one.clone()).await;
+    }
+    let get = |kind: &str, id: &str| format!("{kind}:{id}");
+    for (reference, code) in [
+        (get("workflow", FLOW), 0),
+        (get("resource", NAME), 0),
+        (FLOW.to_owned(), 0),
+        (get("workflow", NAME), 1),
+        // The service answers with another flow.
+        (get("service", OTHER), 1),
+    ] {
+        run(
+            &world,
+            &["admin", "flow", "get", ENVIRONMENT, &reference],
+            code,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn the_users_of_a_connector_have_no_value_that_a_maker_typed() {
+    let world = world("admin-read", true).await;
+    let action = |flow: &str, operation: &str, starts: bool| {
+        json!({
+            "workflowId": flow, "connector": "office365", "operationId": operation,
+            "isTrigger": starts, "parameterName": "To", "parameterValue": "canary-value",
+        })
+    };
+    let rows = json!({"value": [
+        action(FLOW, "SendEmailV2", false),
+        action(FLOW, "OnNewEmailV3", true),
+        action(FLOW, "SendEmailV2", false),
+        action(OTHER, "SendEmailV2", false),
+    ]});
+    let query = [("connector", "office365")];
+    answer(&world.platform, &actions(), &query, 200, rows).await;
+    let flows = json!({"value": [
+        {"workflowId": FLOW, "name": "Contoso Flow", "stateCode": "Activated"},
+    ]});
+    let list = format!("/powerautomate/environments/{ENVIRONMENT}/cloudFlows");
+    answer(&world.platform, &list, &[], 200, flows).await;
+    let uses = ["admin", "flow", "uses", ENVIRONMENT, "--connector"];
+    let listed = run(&world, &[&uses[..], &["shared_office365"]].concat(), 0).await;
+    assert!(!listed.to_string().contains("canary"));
+    assert_eq!(
+        column(&listed, "name"),
+        [Value::Null, json!("Contoso Flow")]
+    );
+    assert_eq!(column(&listed, "is_trigger"), [false, true]);
+    let operations = json!(["OnNewEmailV3", "SendEmailV2"]);
+    assert_eq!(listed["results"][1]["operations"], operations);
+}
+
+#[tokio::test]
+async fn an_action_of_another_connector_is_not_believed() {
+    let world = world("admin-read", true).await;
+    let rows = json!({"value": [{"workflowId": FLOW, "connector": "sql", "isTrigger": false}]});
+    answer(&world.platform, &actions(), &[], 200, rows).await;
+    let uses = [
+        "admin",
+        "flow",
+        "uses",
+        ENVIRONMENT,
+        "--connector",
+        "office365",
+    ];
+    run(&world, &uses, 1).await;
+}
+
+#[tokio::test]
+async fn without_a_database_no_search_is_made() {
+    let world = world("admin-read", false).await;
+    let uses = [
+        "admin",
+        "flow",
+        "uses",
+        ENVIRONMENT,
+        "--connector",
+        "office365",
+    ];
+    let refused = run(&world, &uses, 1).await;
+    assert!(
+        refused.to_string().contains("no Dataverse database"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn runs_and_owners_come_from_the_administrative_routes() {
+    let world = world("admin-read", false).await;
+    let one = whole(OTHER, None, "Contoso Other");
+    answer(&world.flow, &at(&format!("/flows/{OTHER}")), &[], 200, one).await;
+    let runs = json!({"value": [{"name": "08584000000000000000000000000CU00", "properties": {
+        "status": "Succeeded", "startTime": "2026-01-01T00:00:00Z", "endTime": "2026-01-01T00:00:01Z",
+    }}]});
+    answer(
+        &world.flow,
+        &at(&format!("/flows/{OTHER}/runs")),
+        &[],
+        200,
+        runs,
+    )
+    .await;
+    let reference = format!("service:{OTHER}");
+    let listed = run(
+        &world,
+        &["admin", "run", "list", ENVIRONMENT, &reference],
+        0,
+    )
+    .await;
+    assert_eq!(column(&listed, "status"), ["succeeded"]);
+    let who = json!({"value": [{"name": PERSON, "properties": {
+        "roleName": "Owner", "principal": {"id": PERSON, "type": "User"},
+    }}]});
+    answer(
+        &world.flow,
+        &at(&format!("/flows/{OTHER}/permissions")),
+        &[],
+        200,
+        who,
+    )
+    .await;
+    let listed = run(
+        &world,
+        &["admin", "flow", "owners", ENVIRONMENT, &reference],
+        0,
+    )
+    .await;
+    assert_eq!(column(&listed, "role"), ["Owner"]);
+}

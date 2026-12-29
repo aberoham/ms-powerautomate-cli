@@ -24,8 +24,8 @@ pub fn allowed(credential: &Credential) -> Result<()> {
     }
     Err(PaflowError::message(format!(
         "this sign-in has the access level {}, which uses no administrative route. 'paflow auth \
-         login --access admin-read' raises it. It adds no permission: your role decides what such \
-         a route answers",
+         login --access admin-read' raises it, with an app registration made with --with-admin. \
+         Your role decides what such a route answers",
         credential.access.as_str()
     )))
 }

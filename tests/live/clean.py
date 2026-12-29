@@ -149,6 +149,10 @@ class Cleaner:
             return None
         if table is tables.DEFINITION and value == tables.RUN_FLOW:
             return {}
+        if table == "left out":
+            return {}
+        if table == "id or nothing":
+            table = "id" if value else {""}
         if table == "inputs":
             table = "name" if isinstance(value, str) else tables.API_INPUTS
         if isinstance(table, dict):
@@ -411,7 +415,7 @@ class Cleaner:
 
     def kind_content(self, text, at):
         """The signed address of one content. The request that follows it gets the same number."""
-        found = re.fullmatch(rf"https://({CONTENT_HOST})/.+", text)
+        found = re.fullmatch(rf"https://({CONTENT_HOST})(?::443)?/.+", text)
         host = self.host(found[1], at) if found else self.stop(at, "an address that is not one of a content")
         return host and self.note(text, f"https://{host}/contents/{self.number('content', text)}")
 
