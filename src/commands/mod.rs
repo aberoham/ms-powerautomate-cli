@@ -19,6 +19,7 @@ use crate::redact::Redactor;
 use crate::token::TokenProvider;
 
 pub mod auth;
+pub mod connection;
 pub mod doctor;
 pub mod env;
 pub mod flow;

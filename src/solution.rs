@@ -10,11 +10,11 @@ use crate::commands::Session;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
 use crate::http::Listing;
-use crate::ids::Guid;
-use crate::output::Completeness;
+use crate::ids::{Guid, WorkflowId};
+use crate::output::{Completeness, Source};
 use crate::routes::{
-    Request, Route, CONNECTION_REFERENCES, SOLUTIONS, SOLUTION_COMPONENTS, VARIABLES,
-    VARIABLE_VALUES,
+    Request, Route, CONNECTION_REFERENCES, FLOW_SHARES, SOLUTIONS, SOLUTION_COMPONENTS, TEAMS,
+    USERS, VARIABLES, VARIABLE_VALUES,
 };
 use crate::run::Rows;
 use crate::token::Resource;
@@ -201,6 +201,19 @@ impl Variable {
     }
 }
 
+/// Who has a flow, or was given it, as Dataverse says.
+#[derive(Debug, Clone)]
+pub struct Principal {
+    pub id: Guid,
+    /// `None` when nothing here told what it is.
+    pub kind: Option<&'static str>,
+    pub name: Option<String>,
+    pub entra: Option<String>,
+    pub disabled: Option<bool>,
+    pub owner: bool,
+    pub access: Vec<String>,
+}
+
 /// Reads of the organisation of one place.
 pub struct Organisation<'a> {
     session: &'a Session,
@@ -343,6 +356,100 @@ impl<'a> Organisation<'a> {
             outcome.complete = false;
         }
         Ok(Rows { rows, outcome })
+    }
+
+    /// The owner of a flow and whomever it is shared with. A name that cannot be
+    /// read is left out, and the source says so.
+    pub async fn principals(
+        &self,
+        flow: &WorkflowId,
+        owner: Option<Guid>,
+    ) -> Result<(Vec<Principal>, Source)> {
+        let transport = &self.session.transport;
+        let target = json!({ "@odata.id": format!("workflows({})", flow.as_str()) }).to_string();
+        let query = [("@flow", &*target)];
+        let resource = Resource::Dataverse(self.host.clone());
+        let request = Request::new(transport.cloud(), &FLOW_SHARES, resource, &[], &query)?;
+        let told = transport.get(&request).await?;
+        let shares = told["PrincipalAccesses"].as_array().ok_or_else(|| {
+            PaflowError::message("Dataverse did not say with whom the flow is shared")
+        })?;
+        let mut parts = Listing {
+            pages: 1,
+            ..Listing::default()
+        };
+        let mut all: Vec<Principal> = Vec::new();
+        let one = |id: Guid, owner: bool, access: Vec<String>| Principal {
+            id,
+            kind: None,
+            name: None,
+            entra: None,
+            disabled: None,
+            owner,
+            access,
+        };
+        all.extend(owner.map(|id| one(id, true, Vec::new())));
+        for share in shares {
+            let principal = &share["Principal"];
+            let id = ["ownerid", "systemuserid", "teamid"]
+                .iter()
+                .find_map(|column| id(principal, column).ok());
+            let Some(id) = id else {
+                parts.stopped = Some("Dataverse sent a share without its principal".to_owned());
+                continue;
+            };
+            let access = share["AccessMask"].as_str().unwrap_or_default();
+            let access = access.split(',').map(str::trim);
+            let access: Vec<String> = access
+                .filter(|one| !one.is_empty())
+                .map(str::to_owned)
+                .collect();
+            match all.iter_mut().find(|known| known.id == id) {
+                Some(known) => known.access = access,
+                None => all.push(one(id, false, access)),
+            }
+        }
+        for (route, column, select) in [
+            (
+                &USERS,
+                "systemuserid",
+                "systemuserid,fullname,isdisabled,applicationid,azureactivedirectoryobjectid",
+            ),
+            (&TEAMS, "teamid", "teamid,name,azureactivedirectoryobjectid"),
+        ] {
+            let open: Vec<Guid> = all
+                .iter()
+                .filter(|one| one.kind.is_none())
+                .map(|one| one.id.clone())
+                .collect();
+            for chunk in open.chunks(CHUNK) {
+                let each: Vec<String> = chunk
+                    .iter()
+                    .map(|id| format!("{column} eq {}", id.as_str()))
+                    .collect();
+                let filter = each.join(" or ");
+                let query = [("$select", select), ("$filter", &*filter)];
+                let listing = self.all(route, &query).await;
+                for record in &Self::or_stopped(&mut parts, listing).rows {
+                    let id = id(record, column)?;
+                    let Some(known) = all.iter_mut().find(|one| one.id == id) else {
+                        continue;
+                    };
+                    known.kind = Some(match (column, record["applicationid"].is_string()) {
+                        ("teamid", _) => "Team",
+                        (_, true) => "Application",
+                        _ => "User",
+                    });
+                    known.name = text(record, "fullname").or_else(|| text(record, "name"));
+                    known.entra = text(record, "azureactivedirectoryobjectid");
+                    known.disabled = record["isdisabled"].as_bool();
+                }
+            }
+        }
+        let mut source =
+            parts.source("the owner in Dataverse, and whom the flow is shared with there");
+        source.items = Some(all.len() as u64);
+        Ok((all, source))
     }
 
     pub async fn references(&self) -> Result<Rows<ConnectionReference>> {
