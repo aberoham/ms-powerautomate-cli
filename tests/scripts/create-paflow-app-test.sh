@@ -724,6 +724,19 @@ test_a_missing_list_is_not_taken_as_empty() {
   done
 }
 
+test_a_grant_without_its_scope_is_not_extended() {
+  new_case a_grant_without_its_scope_is_not_extended
+  done_state
+  # shellcheck disable=SC2001 # a pattern with a class is clearer in sed
+  GRANTS=$(sed 's/"scope":"[^"]*"/"scope":null/g' <<<"$DONE_GRANTS")
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --apply
+  expect_status nonzero
+  expect_err "was read without its scope"
+  expect_no_mutation
+  end_case
+}
+
 test_a_read_back_without_an_answer_is_unclear() {
   new_case a_read_back_without_an_answer_is_unclear
   fault '^rest --method POST --url https://graph.microsoft.com/v1.0/applications --body' timeout true

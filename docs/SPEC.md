@@ -741,8 +741,9 @@ the siblings.
 
 **Registration and consent change a tenant**: they create an application, a service principal and
 permission grants. They are therefore not part of any read-only session, and an agent performs
-them only on the tenant made for tests (D4). `contrib/create-paflow-app.sh` prints what would be created and does nothing more
-unless a person runs it with `--apply`. A one-page request states the permissions and why, for a
+them only on the tenant made for tests (D4). `contrib/create-paflow-app.sh` prints what would be
+created and does nothing more without `--apply`. Everywhere but on that tenant, a person decides to
+add it. A one-page request states the permissions and why, for a
 user to send to an administrator. Both are written in phase 0, because a registration is worth
 asking for before the code is ready. When a person signs in for the first time, Entra may record
 their consent; that is their act, on the consent page.
