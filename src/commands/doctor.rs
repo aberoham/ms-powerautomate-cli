@@ -160,6 +160,10 @@ async fn everything(session: &Session, report: &mut Report) -> Seen {
         let state = session.credential.state(name);
         let found = match state {
             State::Have => match environment::list(&session.transport, source, Some(1)).await {
+                Ok(list) if list.rows.is_empty() && !list.outcome.reasons.is_empty() => (
+                    Status::Unknown,
+                    "it answered, and broke off before the first environment".to_owned(),
+                ),
                 Ok(list) => {
                     // Whether it answers is the question, and one row is
                     // enough for it. A count would need the whole list.

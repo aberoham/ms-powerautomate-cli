@@ -133,13 +133,7 @@ impl FlowCommand {
             Self::List(args) => need(&target.place(args.environment.as_deref())?, args.source),
             Self::Get(args) => {
                 let (place, flow) = args.read(target)?;
-                let native = match flow {
-                    FlowRef::Service(_) | FlowRef::Portal { .. } => Some(Surface::Service),
-                    FlowRef::Workflow(_) | FlowRef::Unique(_) | FlowRef::Resource(_) => {
-                        Some(Surface::Dataverse)
-                    }
-                    FlowRef::Bare(_) | FlowRef::Name(_) => args.source(),
-                };
+                let native = flow::native(&flow, args.source())?;
                 match (native, &place) {
                     // The Power Platform API lists flows and shows none alone.
                     (None, EnvironmentRef::IdOrName(_)) => Ok(Need::All(&[
@@ -161,7 +155,10 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
 }
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
-    let mut table = Table::new(options, &["NAME", "STATE", "TRIGGER", "MODIFIED", "FLOW"])?;
+    let mut table = Table::new(
+        options,
+        &["NAME", "STATE", "KIND", "TRIGGER", "MODIFIED", "FLOW"],
+    )?;
     let session = Session::open(env, options)?;
     let default = default_environment(env, &session.credential)?;
     let target = options
@@ -180,6 +177,7 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         table.push(vec![
             row.name.clone().unwrap_or_default(),
             row.state.as_str().to_owned(),
+            row.other_kind().unwrap_or_default().to_owned(),
             row.triggers.clone().unwrap_or_default().join(", "),
             row.modified.clone().unwrap_or_default(),
             row.reference(),
@@ -196,6 +194,10 @@ async fn get(env: &mut Env, options: &Options, args: GetArgs) -> Result<Outcome>
     let session = Session::open(env, options)?;
     let default = default_environment(env, &session.credential)?;
     let (target, reference) = args.read(options.target(default.as_deref()))?;
+    // What cannot be asked is refused before anything is sent.
+    if let Some(surface) = flow::native(&reference, args.source())? {
+        need(&target, Some(surface))?;
+    }
     let place = Place::find(&session, &target).await?;
     let found = flow::find(&session, &place, &reference, args.source()).await?;
     let shown = |id: Option<&str>| id.map(str::to_owned);

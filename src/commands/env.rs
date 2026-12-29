@@ -39,6 +39,7 @@ pub struct ListArgs {
 impl EnvCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         match self {
+            Self::Default { .. } if target.env_is_flag => return Err(takes_no_flag()),
             Self::Default { environment: None } => return Ok(Need::Nothing),
             Self::Default {
                 environment: Some(named),
@@ -56,6 +57,10 @@ pub async fn run(env: &mut Env, options: &Options, command: EnvCommand) -> Resul
         EnvCommand::Get { environment } => get(env, options, environment).await,
         EnvCommand::Default { environment } => default(env, options, environment).await,
     }
+}
+
+fn takes_no_flag() -> PaflowError {
+    PaflowError::message("'env default' takes the environment as its argument, and not --env")
 }
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
@@ -109,9 +114,7 @@ async fn get(env: &mut Env, options: &Options, named: Option<String>) -> Result<
 
 async fn default(env: &mut Env, options: &Options, wanted: Option<String>) -> Result<Outcome> {
     if options.env_is_flag {
-        return Err(PaflowError::message(
-            "'env default' takes the environment as its argument, and not --env",
-        ));
+        return Err(takes_no_flag());
     }
     let Some(wanted) = wanted else {
         let (_, config) = load_config(env)?;

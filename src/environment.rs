@@ -138,7 +138,9 @@ impl Environment {
             Source::PowerPlatformApi => &["/url", "/dataverseId"],
             Source::FlowService => &["/properties/linkedEnvironmentMetadata"],
         };
-        let database = if traces.iter().all(|pointer| stated(pointer).is_none()) {
+        // A record without its properties is not read, so it does not say so.
+        let whole = source == Source::PowerPlatformApi || record["properties"].is_object();
+        let database = if whole && traces.iter().all(|pointer| stated(pointer).is_none()) {
             Database::None
         } else {
             let host = text(record, address).and_then(|text| OrgHost::parse(cloud, &text).ok());

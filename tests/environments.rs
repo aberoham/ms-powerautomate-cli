@@ -408,6 +408,10 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
         "env get",
         "env get org:contoso.crm.dynamics.com",
         "env get one --env two",
+        "env default --env two",
+        "auth add-resource dataverse --env one --dataverse-org contoso.crm.dynamics.com",
+        "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service",
+        "flow list org:contoso.crm.dynamics.com --source ppapi",
         "auth add-resource dataverse",
         "env list --account sam@contoso.example",
     ] {
@@ -440,10 +444,12 @@ async fn a_record_that_cannot_be_read_proves_nothing() {
     let world = World::with(&["flow-service"]).await;
     let mut records = flow_records();
     records[1]["properties"]["linkedEnvironmentMetadata"] = json!({"instanceApiUrl": "x"});
+    records[0]["properties"] = json!(7);
     answer(&world.flow, FLOW, &[], 200, json!({"value": records})).await;
     let listed = document(&world.run(&["env", "list", "--json"]).await, 0);
-    assert_eq!(listed["results"][0]["dataverse"], "none");
-    assert_eq!(listed["results"][1]["dataverse"], "unknown");
+    for row in listed["results"].as_array().unwrap() {
+        assert_eq!(row["dataverse"], "unknown");
+    }
 
     // A record without an id costs that record, and the claim to be whole.
     let world = World::new().await;
