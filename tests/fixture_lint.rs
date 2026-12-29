@@ -81,6 +81,9 @@ const RULE_REVIEWS: &str = "review history is private and must stay outside the 
 const RULE_UNREADABLE: &str = "file could not be read; the lint fails closed";
 const RULE_NOT_UTF8: &str = "file is not UTF-8 text; the lint cannot check it";
 const RULE_LINK: &str = "a symbolic link cannot be checked";
+const RULE_DELETED: &str =
+    "file is gone here but git would still commit it; stage the deletion (git rm --cached)";
+const RULE_CREDENTIAL: &str = "URL holds a code, a token or a signature";
 const RULE_MISSING: &str = "named file does not exist; the lint fails closed";
 const RULE_PRIVATE_PATH: &str =
     "file path holds data the lint refuses (a deny-list term, GUID, address, URL or home path)";
@@ -183,7 +186,8 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
         }
         match read_for_scan(&path) {
             Ok(Some(text)) => findings.extend(scan_text(file, &text, denylist)),
-            Ok(None) => {} // listed by git but deleted in the working tree
+            // Git lists it, so its last content is still what a commit holds.
+            Ok(None) => findings.push(file_finding(file, RULE_DELETED)),
             Err(rule) => findings.push(file_finding(file, rule)),
         }
     }
@@ -347,26 +351,28 @@ fn parse_denylist(contents: &str) -> Vec<DenyTerm> {
         .collect()
 }
 
-/// The forms of a line the lint scans: as written, with JSON's `\/`
-/// undone, and percent-decoded.
+/// The forms of a line the lint scans: as written, and then with JSON's `\/`
+/// undone and percent-encoding decoded, in turn, until neither changes it.
+/// Each round takes a `\` or a `%` away, so this ends.
 fn variants(line: &str) -> Vec<(&'static str, String)> {
     let mut forms = vec![("", line.to_owned())];
-    if line.contains("\\/") {
-        forms.push((" (in JSON-escaped text)", line.replace("\\/", "/")));
-    }
-    if line.contains('%') {
-        let decoded = percent_decode_lossy(line);
-        if decoded != line {
+    let mut current = line.to_owned();
+    loop {
+        let before = current.clone();
+        let unescaped = current.replace("\\/", "/");
+        if unescaped != current {
+            forms.push((" (in JSON-escaped text)", unescaped.clone()));
+            current = unescaped;
+        }
+        let decoded = percent_decode_lossy(&current);
+        if decoded != current {
             forms.push((" (in percent-decoded text)", decoded.clone()));
-            if decoded.contains('%') {
-                let twice = percent_decode_lossy(&decoded);
-                if twice != decoded {
-                    forms.push((" (in percent-decoded text)", twice));
-                }
-            }
+            current = decoded;
+        }
+        if current == before {
+            return forms;
         }
     }
-    forms
 }
 
 fn hex_value(byte: u8) -> Option<u8> {
@@ -441,6 +447,9 @@ fn scan_text(file: &str, text: &str, denylist: &[DenyTerm]) -> Vec<Finding> {
             }
             for (start, url) in urls(&form) {
                 if let UrlMatch::Url(url) = url {
+                    if holds_credential(&url, &form[start..]) {
+                        found(RULE_CREDENTIAL, start, url.clone(), String::new());
+                    }
                     if !url_allowed(&url) {
                         found(RULE_URL, start, url, String::new());
                     }
@@ -882,6 +891,37 @@ fn is_cited_page(segments: &[String]) -> bool {
         .any(|cited| page.join("/").eq_ignore_ascii_case(cited))
 }
 
+/// Names whose value in a query or a fragment is a credential.
+const CREDENTIAL_NAMES: &[&str] = &[
+    "access_token",
+    "client_secret",
+    "code",
+    "id_token",
+    "refresh_token",
+    "sig",
+];
+
+/// Whether an address carries a credential. A real sign-in code arrives on
+/// localhost, so that is checked too. `rest` is the line from the address on:
+/// a query can go on after a bracket, where `urls` ends the address.
+fn holds_credential(url: &str, rest: &str) -> bool {
+    let synthetic = host_and_segments(url)
+        .is_some_and(|(host, _)| host == "example" || host.ends_with(".example"));
+    let end = rest
+        .find(|character: char| {
+            character.is_whitespace() || matches!(character, '"' | '\'' | '<' | '>' | '`')
+        })
+        .unwrap_or(rest.len());
+    let query = rest[..end]
+        .split_once(['?', '#'])
+        .map_or("", |(_, query)| query);
+    !synthetic
+        && query
+            .split(['&', '#', ';', '?'])
+            .filter_map(|pair| pair.split_once('='))
+            .any(|(name, _)| CREDENTIAL_NAMES.contains(&name.to_ascii_lowercase().as_str()))
+}
+
 fn url_allowed(url: &str) -> bool {
     let Some((host, segments)) = host_and_segments(url) else {
         return false;
@@ -894,16 +934,6 @@ fn url_allowed(url: &str) -> bool {
     if host == "example" || host.ends_with(".example") {
         return true;
     }
-    // A signature or a code in a query or a fragment is a credential. A real
-    // sign-in code arrives on localhost, so that is checked too.
-    let query = url.split_once(['?', '#']).map_or("", |(_, query)| query);
-    if query
-        .to_ascii_lowercase()
-        .split(['&', '#', ';'])
-        .any(|pair| pair.starts_with("sig=") || pair.starts_with("code="))
-    {
-        return false;
-    }
     match host.as_str() {
         "localhost" | "127.0.0.1" => true,
         // The first segment names a tenant, by its id or by its domain.
@@ -912,7 +942,7 @@ fn url_allowed(url: &str) -> bool {
                 || is_synthetic(tenant)
         }),
         // The last line of a pull request that an agent wrote.
-        "claude.com" => segments == ["claude-code"],
+        "claude.com" => segments == ["claude-code"] && !url.contains(['?', '#']),
         "graph.microsoft.com" => {
             segments.is_empty()
                 || segments[0] == "v1.0"
@@ -1133,9 +1163,6 @@ fn urls_pass_only_on_allowed_host_and_path_pairs() {
         "prod-00.westus.logic.azure.com/workflows/x",
         "europe.api.flow.microsoft.com/providers",
         "login.microsoftonline.com/fabrikam.example/oauth2/v2.0/token",
-        "api.flow.microsoft.com/x?a=1&sig=value",
-        "localhost:8400/callback?code=value",
-        "127.0.0.1/callback#state=1&code=value",
         "api.flow.microsoft.com.evil.test/",
         "[::1]/x",
         "contoso.com/",
@@ -1526,4 +1553,44 @@ fn every_committed_file_is_scanned() {
         assert!(files.iter().any(|scanned| scanned == file), "{file}");
     }
     assert!(!files.iter().any(|file| file.starts_with("target/")));
+}
+
+#[test]
+fn a_url_with_a_credential_is_found_however_it_is_written() {
+    let found = |text: &str| !scan_text("f", text, &[]).is_empty();
+    let http = join(&["http", "://"]);
+    for rest in [
+        "api.flow.microsoft.com/x?a=1&sig=value",
+        "localhost:8400/callback?code=value",
+        "127.0.0.1/callback#state=1&code=value",
+        "localhost/callback?state=(ok)&code=value",
+        "localhost/callback?%63ode=value",
+        "localhost/callback?%252563ode=value",
+        "claude.com/claude-code?access_token=value",
+        "claude.com/claude-code?anything=value",
+    ] {
+        assert!(found(&format!("{http}{rest}")), "{rest}");
+    }
+    // Both kinds of escape at once.
+    let slashes = http.replace('/', "\\/");
+    assert!(found(&format!("{slashes}localhost/callback?%63ode=value")));
+    assert!(!found(&format!("{http}localhost/callback?state=1")));
+    assert!(!found(&format!(
+        "{http}contoso.example/callback?code=value"
+    )));
+}
+
+#[test]
+fn an_address_encoded_three_times_is_found() {
+    let text = join(&["alex", "%2525", "40invalid.test"]);
+    assert_eq!(scan_text("f", &text, &[]).len(), 1);
+}
+
+/// Git still commits a file whose copy here was deleted.
+#[test]
+fn a_listed_file_that_is_gone_is_a_finding() {
+    let dir = tempfile::tempdir().unwrap();
+    let findings = lint_files(dir.path(), &["gone.md".to_owned()], &[]);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule, RULE_DELETED);
 }

@@ -617,7 +617,9 @@ mod tests {
             Box::new(captured.stderr.clone()),
         );
         let outcome = driven(env, &[], async |env, _, _| {
-            let _ = env.stdout.write_all(b"x");
+            // A whole line: anything less is held back and fails later.
+            let _ = env.stdout.write_all(b"x\n");
+            assert!(env.stdout.has_failed());
             Err(PaflowError::message(
                 "https://contoso.example/run?sig=canary-sig-0001",
             ))
