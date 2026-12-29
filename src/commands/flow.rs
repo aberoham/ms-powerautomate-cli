@@ -143,9 +143,9 @@ fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
                 ResourceName::PowerPlatformApi,
             ],
         ],
-        Some(Surface::Service) => &[&[ResourceName::FlowService]],
+        Some(Surface::Service) => &[ENVIRONMENTS, &[ResourceName::FlowService]],
         Some(Surface::Dataverse) => &[ENVIRONMENTS, &[ResourceName::Dataverse]],
-        Some(Surface::Ppapi) => &[&[ResourceName::PowerPlatformApi]],
+        Some(Surface::Ppapi) => &[ENVIRONMENTS, &[ResourceName::PowerPlatformApi]],
     }))
 }
 
@@ -196,12 +196,15 @@ impl OneFlow {
         self.source.map(Surface::from)
     }
 
-    fn need(&self, target: Target) -> Result<Need> {
+    /// `list_is_enough` where nothing is wanted that a list does not show.
+    fn need(&self, target: Target, list_is_enough: bool) -> Result<Need> {
         let (place, flow) = self.read(target)?;
         let native = flow::native(&flow, self.source())?;
+        let by_list = list_is_enough && matches!(flow, FlowRef::Name(_));
         match (native, &place) {
-            // The Power Platform API lists flows and shows none alone.
-            (None, EnvironmentRef::IdOrName(_)) => Ok(Need::All(&[
+            // The Power Platform API lists flows, by name too, and shows none
+            // alone.
+            (None, EnvironmentRef::IdOrName(_)) if !by_list => Ok(Need::All(&[
                 ENVIRONMENTS,
                 &[ResourceName::FlowService, ResourceName::Dataverse],
             ])),
@@ -231,8 +234,10 @@ impl FlowCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         match self {
             Self::List(args) => need(&target.place(args.environment.as_deref())?, args.source),
-            Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => flow.need(target),
-            Self::Diff(args) => args.read()?.0.need(target),
+            Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => {
+                flow.need(target, matches!(self, Self::Get(_)))
+            }
+            Self::Diff(args) => args.read()?.0.need(target, false),
         }
     }
 }
@@ -293,7 +298,10 @@ async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome>
         None => found.state.as_str().to_owned(),
     };
     let lines: Vec<(String, String)> = [
-        ("environment", Some(place.title())),
+        match place.environment {
+            Some(_) => ("environment", Some(place.title())),
+            None => ("organisation", Some(place.title())),
+        },
         ("name", found.name.clone()),
         ("state", Some(state)),
         ("why", found.reason.clone()),

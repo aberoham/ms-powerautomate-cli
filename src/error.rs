@@ -174,7 +174,7 @@ impl PaflowError {
             Self::SignInNeeded { .. } => ("SignInNeeded", 0),
             Self::NotSignedIn => ("NotSignedIn", 0),
             Self::NoDataverse => ("NoDataverse", 0),
-            Self::FlowNotFound => ("FlowNotFound", 0),
+            Self::FlowNotFound => (ErrorKind::NotFoundOrHidden.name(), 0),
             Self::OtherOrganisation => ("OtherOrganisation", 0),
             Self::EnvironmentNotFound(refusal) => (
                 "EnvironmentNotFound",

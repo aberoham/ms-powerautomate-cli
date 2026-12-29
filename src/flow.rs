@@ -86,19 +86,27 @@ pub struct Place {
 }
 
 impl Place {
+    pub fn of(environment: Environment) -> Self {
+        Self {
+            environment: Some(environment),
+            host: None,
+        }
+    }
+
+    pub fn organisation_alone(host: OrgHost) -> Self {
+        Self {
+            environment: None,
+            host: Some(host),
+        }
+    }
+
     pub async fn find(session: &Session, target: &EnvironmentRef) -> Result<Self> {
         match target {
-            EnvironmentRef::Organisation(host) => Ok(Self {
-                environment: None,
-                host: Some(host.clone()),
-            }),
+            EnvironmentRef::Organisation(host) => Ok(Self::organisation_alone(host.clone())),
             EnvironmentRef::IdOrName(wanted) => {
                 let source = EnvironmentSource::choose(&session.credential)?;
                 let found = environment::find(&session.transport, source, wanted).await?;
-                Ok(Self {
-                    environment: Some(found),
-                    host: None,
-                })
+                Ok(Self::of(found))
             }
         }
     }
@@ -106,7 +114,7 @@ impl Place {
     pub fn title(&self) -> String {
         match (&self.environment, &self.host) {
             (Some(environment), _) => environment.title().to_owned(),
-            (None, Some(host)) => format!("org:{host}"),
+            (None, Some(host)) => format!("org:{host}, an organisation not tied to an environment"),
             (None, None) => String::new(),
         }
     }
@@ -536,6 +544,20 @@ async fn from_service(transport: &Transport, place: &Place) -> Result<Read> {
     Ok((rows, Source { items, ..source }, false))
 }
 
+/// Whether `surface` lets this caller list flows here. One row is enough.
+pub async fn answers(transport: &Transport, place: &Place, surface: Surface) -> Result<()> {
+    if surface == Surface::Dataverse {
+        let host = place.organisation(transport).await?.host;
+        let filter = format!("category eq {CLOUD_FLOW}");
+        workflows(transport, host, &filter, Some(1)).await?;
+        return Ok(());
+    }
+    let id = place.environment(surface)?.id.as_str();
+    let resource = Resource::FlowService;
+    let request = Request::new(transport.cloud(), &FLOWS, resource, &[id], &[])?;
+    transport.list(&request, None, Some(1)).await.map(drop)
+}
+
 async fn workflows(
     transport: &Transport,
     host: OrgHost,
@@ -762,7 +784,20 @@ async fn by_id(
         (Some(service), Some(row)) if service.workflow == row.workflow => Ok(Flow {
             seen_on: vec![Surface::Service, Surface::Dataverse],
             resource: row.resource,
-            unique: row.unique,
+            unique: row.unique.or(service.unique),
+            // Neither is believed over the other.
+            state: match service.state == row.state {
+                true => service.state,
+                false => State::Unknown,
+            },
+            raw_state: match service.state == row.state {
+                true => service.raw_state,
+                false => Some(format!(
+                    "{} on the flow service, {} in Dataverse",
+                    service.state.as_str(),
+                    row.state.as_str()
+                )),
+            },
             modern_flow_type: row.modern_flow_type,
             ..service
         }),

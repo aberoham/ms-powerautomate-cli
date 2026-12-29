@@ -414,7 +414,7 @@ async fn a_name_has_to_be_the_only_one() {
     let run = world
         .run(&["flow", "get", ENVIRONMENT, "twin", "--json"])
         .await;
-    assert_eq!(failure_code(&run), "FlowNotFound");
+    assert_eq!(failure_code(&run), "NotFoundOrHidden");
 }
 
 #[tokio::test]
@@ -564,4 +564,41 @@ async fn a_signature_in_a_name_is_not_shown() {
         0,
     )
     .await;
+}
+
+#[tokio::test]
+async fn two_services_that_disagree_about_a_state_leave_it_unknown() {
+    let world = world().await;
+    let one = on_service(ONE, "Alpha", "Started");
+    answer(&world.flow, &format!("{}/{ONE}", flows()), &[], 200, one).await;
+    let row = row(ONE, "Alpha", 0);
+    answer(&world.dataverse, &format!("{ROWS}({ONE})"), &[], 200, row).await;
+    let got = run(&world, &["flow", "get", ENVIRONMENT, ONE], 0).await;
+    assert_eq!(got["results"]["state"], "unknown");
+    let told = "on on the flow service, off in Dataverse";
+    assert_eq!(got["results"]["raw_state"], told);
+}
+
+#[tokio::test]
+async fn r37_an_organisation_is_not_called_an_environment() {
+    let world = world().await;
+    let row = row(ONE, "Alpha", 1);
+    answer(
+        &world.dataverse,
+        &format!("{ROWS}({ONE})"),
+        &[],
+        200,
+        row.clone(),
+    )
+    .await;
+    answer(&world.dataverse, ROWS, &[], 200, json!({"value": [row]})).await;
+    let place = format!("org:{HOST}");
+    for args in [
+        vec!["flow", "get", &place, ONE],
+        vec!["flow", "list", &place],
+    ] {
+        let shown = world.run(&args).await.captured.stdout.text();
+        assert!(shown.contains("not tied to an environment"), "{shown}");
+        assert!(!shown.contains("environment  "), "{shown}");
+    }
 }
