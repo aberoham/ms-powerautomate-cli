@@ -1231,7 +1231,17 @@ print_next() {
   echo "Keep these two ids. Neither is a secret, and paflow will ask for them at sign-in:"
   echo "    application (client) id: $app_id"
   echo "    directory (tenant) id:   $TENANT_ID"
-  echo "Sign in with: paflow auth login --client-id $app_id --tenant-id $TENANT_ID"
+  # The words are known by now: only names of resources, none twice.
+  local only="" word
+  for word in $RESOURCES; do
+    only="${only:+$only,}$word"
+  done
+  case "$only" in
+    dataverse) only=" --resources dataverse --dataverse-org <host of the organisation>" ;;
+    *,*,*) only="" ;;
+    *) only=" --resources $only" ;;
+  esac
+  echo "Sign in with: paflow auth login --client-id $app_id --tenant-id $TENANT_ID$only"
   echo "docs/auth.md says what each resource gives."
   echo "Later runs of this script for this application need CLIENT_ID=$app_id."
   # The warnings came from the state before this run, which may have changed

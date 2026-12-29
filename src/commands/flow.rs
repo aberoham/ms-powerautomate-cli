@@ -426,7 +426,7 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         cells.push(row.reference());
         table.push(cells);
     }
-    if rows.is_empty() {
+    if rows.is_empty() && args.state.is_none() {
         writeln!(
             env.stderr,
             "note: no flow was found. This is what your account may see from there, and does not \
