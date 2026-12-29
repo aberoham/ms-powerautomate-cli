@@ -337,12 +337,14 @@ impl FileStore {
         let Some(folder) = crate::files::check_dir_kind(&self.0)? else {
             return Ok(None);
         };
-        private(&self.0, &folder, "chmod 700")?;
         let expected = match std::fs::symlink_metadata(path) {
             Ok(found) => found,
+            // Also in a folder that others can open: a logout has to be able
+            // to see that the credential is gone.
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
+        private(&self.0, &folder, "chmod 700")?;
         if crate::files::is_link_like(&expected) || !expected.is_file() {
             return Err(crate::files::refusal(path, "is not a plain file"));
         }

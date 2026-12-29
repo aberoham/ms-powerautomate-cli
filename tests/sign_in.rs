@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use base64::Engine as _;
 use ms_powerautomate_cli::credential::StateLock;
 use ms_powerautomate_cli::env::BrowserOpener;
-use ms_powerautomate_cli::secrets::{CredentialStore, FileStore, MemoryStore};
+use ms_powerautomate_cli::secrets::{self, CredentialStore, FileStore, MemoryStore};
 use serde_json::{json, Value};
 use support::{Harness, Run};
 use url::Url;
@@ -700,9 +700,14 @@ async fn verbose_and_trace_say_what_was_asked_and_nothing_else() {
     );
 }
 
+fn only_key() -> String {
+    let id = |text: &str| ms_powerautomate_cli::ids::Guid::parse(text).unwrap();
+    ms_powerautomate_cli::credential::store_key("public", &id(TENANT), &id(PERSON), &id(CLIENT))
+}
+
 /// The stored refresh token of the only credential.
 fn refresh_token(store: &MemoryStore) -> String {
-    let value = String::from_utf8(store.all_values().concat()).unwrap();
+    let value = secrets::find_value(store, &only_key()).unwrap().unwrap();
     let document: Value = serde_json::from_str(&value).unwrap();
     document["refresh_token"].as_str().unwrap().to_owned()
 }
@@ -710,12 +715,9 @@ fn refresh_token(store: &MemoryStore) -> String {
 #[tokio::test]
 async fn a_renewal_does_not_undo_that_of_another_process() {
     let store = Arc::new(MemoryStore::default());
-    if store.chunk_bytes().is_some() {
-        return;
-    }
     let world = World::with(store.clone()).await;
     results(&world.login(&["--resources", "flow-service"]).await);
-    let key = store.keys()[0].clone();
+    let key = only_key();
     let first = refresh_token(&store);
 
     // An ordinary renewal takes the new one.
@@ -730,9 +732,9 @@ async fn a_renewal_does_not_undo_that_of_another_process() {
         while world.fake.log().len() < 3 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let text = store.get_password(&key).unwrap().unwrap();
+        let text = secrets::find_value(store.as_ref(), &key).unwrap().unwrap();
         let newer = text.replace(&second, "canary-refresh-newer");
-        store.set_password(&key, &newer).unwrap();
+        secrets::store_value_repairing(store.as_ref(), &key, &newer).unwrap();
         drop(held);
     };
     let args = ["auth", "refresh", "--json"];
@@ -872,13 +874,12 @@ fn a_chunked_write_that_fails_leaves_no_chunk_behind() {
     let store = MemoryStore::windows(16);
     store.fail_headers(true);
     let text = "canary-refresh-0001 canary-refresh-0002";
-    assert!(ms_powerautomate_cli::secrets::store_value_repairing(&store, "key", text).is_err());
+    assert!(secrets::store_value_repairing(&store, "key", text).is_err());
     assert_eq!(store.keys(), Vec::<String>::new());
 
     // What cannot be removed is told, and does not keep the rest.
     store.fail_first_chunk_deletion(true);
-    let error =
-        ms_powerautomate_cli::secrets::store_value_repairing(&store, "key", text).unwrap_err();
+    let error = secrets::store_value_repairing(&store, "key", text).unwrap_err();
     assert!(error.to_string().contains("may be left"), "{error}");
     assert_eq!(store.keys().len(), 1);
 }
@@ -902,6 +903,9 @@ fn the_file_store_refuses_a_hard_link_and_an_open_folder() {
     std::fs::remove_file(second).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(store.get_password("key").is_err());
+    // It can still be removed, and seen to be gone.
+    ms_powerautomate_cli::credential::Credential::delete(&store, "key").unwrap();
+    assert!(!folder.join("key.json").exists());
 }
 
 #[test]
