@@ -397,6 +397,14 @@ async fn login_application(
              PAFLOW_ACCOUNT names another",
         ));
     }
+    // What was given could be the key itself, so it is named only once it is
+    // known to be a file.
+    if let Err(error) = std::fs::metadata(file) {
+        return Err(PaflowError::message(format!(
+            "the path of a file is needed for --certificate, and what was given could not be \
+             opened: {error}"
+        )));
+    }
     // It is read again later, perhaps from another folder.
     let file = std::path::absolute(file)?;
     let file = file

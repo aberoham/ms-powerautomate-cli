@@ -171,7 +171,8 @@ paflow flow list org:contoso.crm.dynamics.com
 ```
 
 - **Name the target as `org:<host>`.** An environment's name or id needs a signed-in person.
-- The account is named by its client id. Without `PAFLOW_ACCOUNT` or `--account <client id>`, a person's sign-in that was there first is used.
+- The account is named by its client id. Without `PAFLOW_ACCOUNT` or `--account <client id>`, the default account is used, which is the first sign-in
+  unless `paflow auth default` chose another. One client id can be signed in for one tenant at a time.
 - A version of `paflow` before this one refuses the configuration while an application is signed in.
 - `auth login` fails, and saves nothing, when the certificate is not on the registration or the environment has no application user for it.
   A user without a role passes, and every read then fails: `doctor --env org:<host>` shows that.

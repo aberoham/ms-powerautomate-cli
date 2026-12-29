@@ -167,7 +167,7 @@ async fn a_sign_in_that_could_not_work_sends_nothing() {
     }
     let missing = world.config_dir().join("none.pem");
     let told = document(&login(&world, missing.to_str().unwrap(), &[]).await, 1);
-    assert!(told.to_string().contains("could not be read"), "{told}");
+    assert!(told.to_string().contains("could not be opened"), "{told}");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -294,29 +294,37 @@ async fn a_new_token_comes_from_the_file_and_an_organisation_can_be_added() {
 #[tokio::test]
 async fn a_key_given_as_the_path_is_not_shown() {
     let world = World::new().await;
-    let key = include_str!("fixtures/auth/made-up-app.pem");
     let organisation = format!("https://{HOST}");
-    let certificate = format!("--certificate={key}");
-    let args = [
-        "auth",
-        "login",
-        &certificate,
-        "--client-id",
-        CLIENT,
-        "--tenant-id",
-        TENANT,
-    ];
-    let more = ["--dataverse-org", &organisation, "--json"];
-    let run = world.run(&[&args[..], &more].concat()).await;
-    let told = format!(
-        "{}{}",
-        run.captured.stdout.text(),
-        run.captured.stderr.text()
-    );
-    assert!(told.contains("the path of a file"), "{told}");
-    for line in key.lines().filter(|line| line.len() > 40) {
-        assert!(!told.contains(line));
+    let lines = APP.lines().filter(|line| !line.starts_with('-'));
+    let one_line: String = lines.collect();
+    for key in [APP, one_line.as_str()] {
+        let certificate = format!("--certificate={key}");
+        let args = [
+            "auth",
+            "login",
+            &certificate,
+            "--client-id",
+            CLIENT,
+            "--tenant-id",
+            TENANT,
+        ];
+        let more = ["--dataverse-org", &organisation, "--json"];
+        let command = [&args[..], &more].concat();
+        let text = format!("'{}'", command[..].join("' '"));
+        for command in [&command[..], &["doctor", "--for", &text, "--json"]] {
+            let run = world.run(command).await;
+            let told = format!(
+                "{}{}",
+                run.captured.stdout.text(),
+                run.captured.stderr.text()
+            );
+            assert!(told.contains("error"), "{told}");
+            for line in APP.lines().filter(|line| line.len() > 40) {
+                assert!(!told.contains(line));
+            }
+        }
     }
+    assert!(sent(&world.identity).await.is_empty());
 }
 
 /// An older version would look under another key and leave the credential.

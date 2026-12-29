@@ -328,8 +328,9 @@ impl Command {
             Self::Envvar(command) => command.need(target),
             Self::Auth(command) => command.need(target),
             Self::Doctor(args) => {
-                let named = target.env.unwrap_or_default().trim();
-                let organisation = named.starts_with("org:");
+                let named = target.env.unwrap_or_default();
+                let named = crate::ids::EnvironmentRef::parse(&crate::cloud::PUBLIC, named);
+                let organisation = matches!(named, Ok(crate::ids::EnvironmentRef::Organisation(_)));
                 Ok(args
                     .probe
                     .map_or(Need::Nothing, |probe| probe.need(organisation)))
@@ -420,6 +421,12 @@ fn need_of(text: &str, options: &Options, default: Option<&str>) -> Result<Need>
     if cli.globals.account.is_some() {
         return Err(PaflowError::message(
             "give --account to doctor itself, not inside --for",
+        ));
+    }
+    // The text is shown again, and this could be the key and not its file.
+    if let Command::Auth(crate::commands::auth::AuthCommand::Login(_)) = &cli.command {
+        return Err(PaflowError::message(
+            "auth login needs nothing that --for could look for",
         ));
     }
     let mut target = options.target(default);
