@@ -656,7 +656,7 @@ test_an_open_app_is_restricted_before_any_other_change() {
 
 test_a_read_without_an_answer_is_not_taken_as_empty() {
   local what kind
-  for kind in empty hollow cut; do
+  for kind in empty hollow cut short; do
     for what in owners appRoleAssignedTo oauth2PermissionGrants; do
       new_case "${kind}_answer_for_$what"
       done_state
@@ -697,6 +697,24 @@ test_a_list_without_its_end_is_not_taken_as_empty() {
     APPS=$(app_json isFallbackPublicClient=false)
     fault "$match" empty false 1
     fault "$match" empty false 2
+    write_state
+    run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
+    expect_status nonzero
+    expect_err "is not a whole list"
+    expect_no_mutation
+    end_case
+  done
+}
+
+# An answer that is an object without the list in it.
+test_a_missing_list_is_not_taken_as_empty() {
+  local match
+  for match in redirectUris requiredResourceAccess appRoles; do
+    new_case "missing_list_$match"
+    done_state
+    APPS=$(app_json isFallbackPublicClient=false)
+    fault "^ad app show .*$match" hollow false 1
+    fault "^ad app show .*$match" hollow false 2
     write_state
     run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=sam@contoso.example --apply
     expect_status nonzero
