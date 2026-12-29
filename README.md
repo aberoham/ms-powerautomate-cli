@@ -1,20 +1,49 @@
 # ms-powerautomate-cli
 
-**Power Automate cloud flows from the terminal. Not useful yet: this repository holds the research, a
-draft specification and the skeleton of the program.**
+**Power Automate cloud flows from the terminal. See which flows there are, whose they are and what they do.**
 
-> **Phase 0.** The `paflow` binary builds and prints its version, and that is all. It cannot sign in or
-> reach a tenant. [The specification](docs/SPEC.md) is a fourth draft, revised after two rounds of
-> independent review. Nothing in this repository has been checked against a live tenant, and every
-> claim about the service is labelled with where it came from.
+> **Early days, and read-only.** `paflow` has run against one small tenant made for tests, with an
+> administrator's account. No command changes anything in a tenant.
+> [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on
+> something nobody has confirmed, [the specification](docs/SPEC.md) labels it an Assumption.
 
-The aim is one Rust binary for people who look after Power Automate cloud flows, and for the coding
+`paflow` is one Rust binary for people who look after Power Automate cloud flows, and for the coding
 agents that work for them: a sibling of [`spo`](https://github.com/aberoham/ms-spo-cli) (SharePoint),
 [`entra`](https://github.com/aberoham/ms-entra-cli) and
-[`purview`](https://github.com/aberoham/ms-purview-cli). Like them it will sign in as you, with
-your own organisation's app registration. Reads come first; the writes that clean up (turn a flow off, delete one) follow directly.
+[`purview`](https://github.com/aberoham/ms-purview-cli). It signs in as you, with your own organisation's
+app registration, and can then do no more than you can.
 
-## Why look at this at all?
+## Install
+
+With Homebrew, on macOS or Linux, once the first release is out:
+
+```bash
+brew install aberoham/tap/paflow
+```
+
+Programs for macOS, Linux and Windows are on the
+[releases page](https://github.com/aberoham/ms-powerautomate-cli/releases). Those for macOS are signed and
+notarized. [docs/releasing.md](docs/releasing.md) says how to check a download.
+
+## First steps
+
+You need an app registration. [docs/admin-request.md](docs/admin-request.md) is a page to send to an
+administrator, and [docs/auth.md](docs/auth.md) explains each permission.
+
+```bash
+paflow auth login --client-id <client id> --tenant-id <tenant id>
+paflow env list
+paflow doctor --env <environment>          # what this sign-in can do there, and how that is known
+paflow flow list <environment>
+paflow flow get <environment> <flow>
+paflow flow definition <environment> <flow> --out flow.json
+```
+
+`--json` prints a result for a program. A list that could not be read to its end says so, and that exits
+with code 4 unless you set the limit yourself. What you see is what your account may see: **an empty list does not prove that a tenant has no
+flows.**
+
+## Why another client?
 
 We went looking for an existing command-line client and did not find one that fills the place.
 
@@ -64,19 +93,11 @@ cargo test --all-targets
 
 [AGENTS.md](AGENTS.md) has the rules of the code and the checks for scripts and workflows.
 
-## Ask for access now
-
-`paflow` will need an app registration in your organisation. Getting one can take longer than writing the
-code, so the request is ready: [docs/admin-request.md](docs/admin-request.md) is a page to send to an
-administrator, and [docs/auth.md](docs/auth.md) explains each permission and the script that plans the
-registration.
-
 ## What comes next
 
-1. Read-only commands, each taken to a live tenant before what depends on it is built.
-2. Straight after the first read-only release, the two writes a clean-up needs: turn a flow off,
-   delete one. Every write is planned, approved, sent once and read back, under
-   [the contract in section 7](docs/SPEC.md#7-writes).
+1. The two writes a clean-up needs: turn a flow off, delete one. Every write is planned, approved, sent
+   once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
+2. Runs, then connections and owners, then the administrator's view of a whole tenant.
 
 ## Licence
 

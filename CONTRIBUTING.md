@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports are welcome. Once `paflow` can sign in, the most useful will be reports of how Power
+Bug reports are welcome. The most useful are reports of how Power
 Automate behaves for an account unlike the maintainer's: a maker, an environment administrator, a
 tenant with strict Conditional Access.
 
