@@ -83,6 +83,7 @@ const RULE_NOT_UTF8: &str = "file is not UTF-8 text; the lint cannot check it";
 const RULE_LINK: &str = "a symbolic link cannot be checked";
 const RULE_DELETED: &str =
     "file is gone here but git would still commit it; stage the deletion (git rm --cached)";
+const RULE_ENCODED: &str = "text encoded too many times to be checked";
 const RULE_CREDENTIAL: &str = "URL holds a code, a token or a signature";
 const RULE_MISSING: &str = "named file does not exist; the lint fails closed";
 const RULE_PRIVATE_PATH: &str =
@@ -170,6 +171,21 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
     if root.join("docs/reviews").exists() {
         findings.push(file_finding("docs/reviews/", RULE_REVIEWS));
     }
+    // A commit takes the staged text, which can differ from the file here.
+    for file in staged_and_changed(root) {
+        let staged = Command::new("git")
+            .args(["cat-file", "blob", &format!(":{file}")])
+            .current_dir(root)
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8(output.stdout));
+        match staged {
+            Some(Ok(text)) => findings.extend(scan_text(&file, &text, denylist)),
+            Some(Err(_)) => findings.push(file_finding(&file, RULE_NOT_UTF8)),
+            None => findings.push(file_finding(&file, RULE_UNREADABLE)),
+        }
+    }
     for file in files {
         if file.starts_with("docs/reviews/") {
             findings.push(file_finding(file, RULE_REVIEWS));
@@ -192,6 +208,24 @@ fn lint_files(root: &Path, files: &[String], denylist: &[DenyTerm]) -> Vec<Findi
         }
     }
     findings
+}
+
+/// The files whose text in git's index is not their text here. Git names them
+/// from the top of the repository, so `root` must be that.
+fn staged_and_changed(root: &Path) -> Vec<String> {
+    let output = Command::new("git")
+        .args(["diff-files", "--name-only", "--diff-filter=AMT", "-z"])
+        .current_dir(root)
+        .output();
+    match output {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        // No git, or no repository: nothing is staged.
+        _ => Vec::new(),
+    }
 }
 
 fn file_finding(file: &str, rule: &'static str) -> Finding {
@@ -352,12 +386,12 @@ fn parse_denylist(contents: &str) -> Vec<DenyTerm> {
 }
 
 /// The forms of a line the lint scans: as written, and then with JSON's `\/`
-/// undone and percent-encoding decoded, in turn, until neither changes it.
-/// Each round takes a `\` or a `%` away, so this ends.
+/// undone and percent-encoding decoded, in turn, until neither changes it, or
+/// `ROUNDS` times.
 fn variants(line: &str) -> Vec<(&'static str, String)> {
     let mut forms = vec![("", line.to_owned())];
     let mut current = line.to_owned();
-    loop {
+    for _ in 0..ROUNDS {
         let before = current.clone();
         let unescaped = current.replace("\\/", "/");
         if unescaped != current {
@@ -373,7 +407,13 @@ fn variants(line: &str) -> Vec<(&'static str, String)> {
             return forms;
         }
     }
+    forms.push((STILL_ENCODED, current));
+    forms
 }
+
+/// How often a line is decoded. Nothing public is encoded this deeply.
+const ROUNDS: usize = 8;
+const STILL_ENCODED: &str = " (still encoded)";
 
 fn hex_value(byte: u8) -> Option<u8> {
     match byte {
@@ -414,6 +454,13 @@ fn scan_text(file: &str, text: &str, denylist: &[DenyTerm]) -> Vec<Finding> {
         let mut seen: BTreeSet<(&'static str, String)> = BTreeSet::new();
         for (variant, form) in variants(line) {
             let raw = variant.is_empty();
+            if variant == STILL_ENCODED {
+                findings.push(Finding {
+                    line: index + 1,
+                    ..file_finding(file, RULE_ENCODED)
+                });
+                continue;
+            }
             let mut found = |rule: &'static str, start: usize, value: String, detail: String| {
                 if !seen.insert((rule, value.clone())) {
                     return;
@@ -921,7 +968,10 @@ fn holds_credential(url: &str, rest: &str) -> bool {
         && query
             .split(['&', '#', ';', '?'])
             .filter_map(|pair| pair.split_once('='))
-            .any(|(name, _)| CREDENTIAL_NAMES.contains(&name.to_ascii_lowercase().as_str()))
+            // The name can be encoded beside something that ends the address
+            // once it is decoded.
+            .flat_map(|(name, _)| variants(name))
+            .any(|(_, name)| CREDENTIAL_NAMES.contains(&name.to_ascii_lowercase().as_str()))
 }
 
 fn url_allowed(url: &str) -> bool {
@@ -1567,6 +1617,7 @@ fn a_url_with_a_credential_is_found_however_it_is_written() {
         "127.0.0.1/callback#state=1&code=value",
         "localhost/callback?state=(ok)&code=value",
         "localhost/callback?%63ode=value",
+        "localhost/callback?state=a%20b&%63ode=value",
         "localhost/callback?%252563ode=value",
         "claude.com/claude-code?access_token=value",
         "claude.com/claude-code?anything=value",
@@ -1586,6 +1637,27 @@ fn a_url_with_a_credential_is_found_however_it_is_written() {
 fn an_address_encoded_three_times_is_found() {
     let text = join(&["alex", "%2525", "40invalid.test"]);
     assert_eq!(scan_text("f", &text, &[]).len(), 1);
+    let endless = format!("%{}41", "25".repeat(1000));
+    assert_eq!(scan_text("f", &endless, &[])[0].rule, RULE_ENCODED);
+}
+
+#[test]
+fn staged_text_is_scanned_when_the_file_was_changed_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}");
+    };
+    let file = dir.path().join("a.md");
+    git(&["init", "-q"]);
+    std::fs::write(&file, join(&["alex", "@invalid.test"])).unwrap();
+    git(&["add", "a.md"]);
+    std::fs::write(&file, "nothing").unwrap();
+    assert_eq!(lint_files(dir.path(), &["a.md".to_owned()], &[]).len(), 1);
 }
 
 /// Git still commits a file whose copy here was deleted.

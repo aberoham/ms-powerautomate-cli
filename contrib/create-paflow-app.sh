@@ -17,8 +17,8 @@ set -f
 # prints the plan. With --apply it prints the same plan and then carries it
 # out. It never prompts, so it runs in sessions without a terminal.
 #
-# --apply changes a tenant: it is for a person who may do that, never for an
-# agent (AGENTS.md).
+# --apply changes a tenant: it is for a person who may do that. An agent runs
+# it only as AGENTS.md allows, on the tenant made for tests.
 #
 # Safety rules under --apply:
 #   - Each change is sent once and never retried.
@@ -348,15 +348,18 @@ read_az() {
 }
 
 # list_az FIELDS QUERY ARGS... runs one read of a list and prints a line for
-# each entry. The query adds a line of its own at the end, so an answer that
-# is empty or cut short is told apart from an empty list. It returns 1, with
-# the reason in err_file, if the read failed, the end is missing, or a line
-# has fewer than FIELDS fields. The last field may itself hold a tab.
+# each entry. The query adds a line of its own at the end, with the type of
+# what was listed (the part of QUERY before its first `[]`), so an answer that
+# is empty, cut short or without the list is told apart from an empty list. It
+# returns 1, with the reason in err_file, if the read failed, the end is not
+# there or not an array's, or a line has fewer than FIELDS fields. The last
+# field may itself hold a tab.
 list_az() {
-  local fields=$1 query=$2 out
+  local fields=$1 query=$2 out listed
   shift 2
-  out=$(az "$@" --query "[$query, [['$LIST_END']]][]" -o tsv 2>"$err_file") || return 1
-  if ! awk -F '\t' -v end="$LIST_END" -v fields="$fields" '
+  listed=${query%%'[]'*}
+  out=$(az "$@" --query "[$query, [['$LIST_END', type(${listed:-@})]]][]" -o tsv 2>"$err_file") || return 1
+  if ! awk -F '\t' -v end="$LIST_END"$'\tarray' -v fields="$fields" '
     ended { bad = 1 }
     $0 == end { ended = 1; next }
     NF < fields { bad = 1 }
@@ -411,16 +414,17 @@ scope_id() {
 # get_pages URL FIELDS reads a Graph collection to its last page and prints
 # one tab-separated line of FIELDS per item. Each page's continuation link
 # must stay on the Graph v1.0 endpoint. It returns 1, with the reason in
-# err_file, if a page cannot be read or is not whole: a page has one "next" line,
-# even when it is the last, which says that the collection was there, and
-# nothing else but "row" lines with every field.
+# err_file, if a page cannot be read or is not whole: a page ends with
+# one "next" line, even when no page follows, which says that the collection
+# was there. Before it are only "row" lines with every field.
 get_pages() {
   local url=$1 query out next commas pages=0
-  query="[[['next', \"@odata.nextLink\", type(value)]], value[].['row', $2]][]"
+  query="[value[].['row', $2], [['next', \"@odata.nextLink\", type(value)]]][]"
   commas=${2//[!,]/}
   while :; do
     out=$(az rest --method GET --url "$url" --query "$query" -o tsv 2>"$err_file") || return 1
     if ! awk -F '\t' -v fields="$((${#commas} + 2))" '
+      pages { bad = 1 }
       $1 == "row" && NF >= fields { sub(/^row\t/, ""); print; next }
       $1 == "next" && NF == 3 && $3 == "array" { pages++; next }
       { bad = 1 }
@@ -991,7 +995,8 @@ print_existing_grants() {
   fi
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    id=$(sanitize "$(field 1 "$line")")
+    # As it is, so that the check before a removal command sees it whole.
+    id=$(field 1 "$line")
     res=$(lower "$(field 2 "$line")")
     type=$(sanitize "$(field 3 "$line")")
     principal=$(lower "$(none_to_empty "$(field 4 "$line")")")
@@ -1011,7 +1016,7 @@ print_existing_grants() {
     else
       who="$(principal_label "$principal") (Principal)"
     fi
-    echo "    - $res_label, $who, grant $id: $scope"
+    echo "    - $res_label, $who, grant $(sanitize "$id"): $scope"
     reasons=""
     wrong_audience=false
     if [ "$CONSENT" = principal ]; then
@@ -1315,6 +1320,10 @@ read_back_sp() {
     stop_unverified "whether the $2 service principal exists"
   fi
   if [ -n "$out" ]; then
+    if ! is_guid "$out"; then
+      echo "az answered with something that is not one object id" >"$err_file"
+      stop_unverified "whether the $2 service principal exists"
+    fi
     stop_found "the $2 service principal exists"
   fi
   stop_absent "the $2 service principal"

@@ -18,12 +18,12 @@ State keys: tenant, signed_in, users, groups, sps, apps, assignments,
 grants, next_id, page_size, next_link_base, new_sp_hidden_polls, faults,
 edits.
   A fault {"match": <regex>, "nth": <1-based>, "kind": "timeout" |
-  "throttle" | "server" | "definite" | "empty" | "hollow" | "cut", "applied": <bool>} fires on the nth
-  call whose arguments, joined by spaces, match. With "applied" the change
-  takes effect before the failure.
+  "throttle" | "server" | "definite" | "empty" | "hollow" | "cut" | "short",
+  "applied": <bool>} fires on the nth call whose arguments, joined by spaces,
+  match. With "applied" the change takes effect before the failure.
   An "empty" fault succeeds and prints nothing. A "hollow" one answers with an
   object that holds nothing, and a "cut" one leaves out the last field of
-  every line.
+  every line, and a "short" one leaves out the last line.
   An edit {"match", "nth", "target": "app" | "grant" | "tenant", "key": <appId or grant
   id>, "set": {...}} changes that object just before the nth matching call,
   as another administrator would.
@@ -43,11 +43,11 @@ RRA_QUERY = (
     "requiredResourceAccess[].[resourceAppId, join(',', resourceAccess[].join(':', [id, type]))]"
 )
 PAGED_QUERY = re.compile(
-    r"\[\[\['next', \"@odata\.nextLink\", type\(value\)\]\], value\[\]\.\['row', ([A-Za-z, ]+)\]\]\[\]"
+    r"\[value\[\]\.\['row', ([A-Za-z, ]+)\], \[\['next', \"@odata\.nextLink\", type\(value\)\]\]\]\[\]"
 )
 
 # What list_az in the script puts around the query for a list.
-LIST_QUERY = re.compile(r"\[(.+), \[\['paflow:end-of-list'\]\]\]\[\]")
+LIST_QUERY = re.compile(r"\[(.+), \[\['paflow:end-of-list', type\((.+)\)\]\]\]\[\]")
 
 FAULT_MESSAGES = {
     "timeout": "ERROR: HTTPSConnectionPool(host='graph.microsoft.com', port=443): "
@@ -181,7 +181,17 @@ QUERIES = {
 
 def apply_query(query, result):
     if listed := LIST_QUERY.fullmatch(query):
-        return QUERIES[listed.group(1)](result) + [["paflow:end-of-list"]]
+        query, collection = listed.groups()
+        if collection != (query.split("[]")[0] or "@"):
+            raise unsupported(f"type of {collection} for {query}")
+        found = result
+        for name in [] if collection == "@" else collection.split("."):
+            # The state calls this one `scopes`.
+            name = {"oauth2PermissionScopes": "scopes"}.get(name, name)
+            found = (found or {}).get(name)
+        rows = QUERIES[query](result) if isinstance(found, list) else []
+        kind = "array" if isinstance(found, list) else "null"
+        return rows + [["paflow:end-of-list", kind]]
     if query in QUERIES:
         return QUERIES[query](result)
     paged = PAGED_QUERY.fullmatch(query)
@@ -189,9 +199,8 @@ def apply_query(query, result):
         fields = paged.group(1).split(", ")
         items = result.get("value")
         kind = "null" if items is None else "array"
-        rows = [["next", result.get("@odata.nextLink"), kind]]
-        rows += [["row"] + [item.get(field) for field in fields] for item in items or []]
-        return rows
+        rows = [["row"] + [item.get(field) for field in fields] for item in items or []]
+        return rows + [["next", result.get("@odata.nextLink"), kind]]
     raise unsupported(f"query: {query}")
 
 
@@ -250,7 +259,10 @@ def command_ad(state, words, options):
         app_id = options["--id"].lower()
         for app in state["apps"]:
             if app["appId"].lower() == app_id:
-                return app
+                # Graph gives every collection, an empty one too.
+                empty = {"appRoles": [], "requiredResourceAccess": []}
+                client = {"redirectUris": [], **app.get("publicClient", {})}
+                return {**empty, **app, "publicClient": client}
         raise AzError(f"ERROR: Resource '{options['--id']}' does not exist.", 3)
     if options["--filter"].startswith("appId"):
         app_id = filter_value(options, "appId").lower()
@@ -584,6 +596,9 @@ def main():
         if fault is not None and fault["kind"] == "cut":
             rows = apply_query(options["--query"], run(state, words, options))
             sys.stdout.write(tsv([row[:-1] if len(row) > 1 else row for row in rows]))
+            return 0
+        if fault is not None and fault["kind"] == "short":
+            sys.stdout.write(tsv(apply_query(options["--query"], run(state, words, options))[:-1]))
             return 0
         if fault is not None and not fault.get("applied", False):
             raise AzError(FAULT_MESSAGES[fault["kind"]])
