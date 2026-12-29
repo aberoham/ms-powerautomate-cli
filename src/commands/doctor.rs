@@ -11,6 +11,7 @@ use crate::credential::{Credential, ResourceName, State};
 use crate::env::Env;
 use crate::environment::{self, Database, OrgBinding, Source};
 use crate::error::{PaflowError, Result};
+use crate::flow::{self, Place, Surface};
 use crate::ids::EnvironmentRef;
 use crate::output::Completeness;
 
@@ -113,6 +114,8 @@ pub async fn run(
                     Err(error) => verdict(&error),
                 },
             );
+            let place = Place::organisation_alone(host);
+            flows_there(&session, &place, &mut report).await;
         }
         (_, _, Some(EnvironmentRef::IdOrName(wanted))) => {
             one_environment(&session, &wanted, &mut report).await;
@@ -236,5 +239,31 @@ async fn one_environment(session: &Session, wanted: &str, report: &mut Report) {
             Err(error) => verdict(&error),
         };
         report.add("Dataverse", "organisation", bound);
+    }
+    flows_there(session, &Place::of(found), report).await;
+}
+
+/// Whether flows can be listed, on each service that the place has.
+async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
+    let environment = place.environment.as_ref();
+    let has_rows = environment.is_none_or(|found| found.database != Database::None);
+    for (surface, section, here) in [
+        (Surface::Dataverse, "Dataverse", has_rows),
+        (Surface::Service, "Flow service", environment.is_some()),
+    ] {
+        if !here {
+            continue;
+        }
+        let state = session.credential.state(surface.name());
+        let found = match state {
+            State::Have | State::Deferred => {
+                match flow::answers(&session.transport, place, surface).await {
+                    Ok(()) => (Status::Have, "a list was answered".to_owned()),
+                    Err(error) => verdict(&error),
+                }
+            }
+            _ => (Status::Missing, state.explanation().to_owned()),
+        };
+        report.add(section, "flows", found);
     }
 }

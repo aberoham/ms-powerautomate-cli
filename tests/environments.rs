@@ -243,32 +243,42 @@ async fn r25_no_environment_is_told_apart_from_no_dataverse() {
         "--json",
     ];
     assert_eq!(failure_code(&world.run(&args).await), "NoDataverse");
+    let flows = format!("{FLOW}/{}/flows", default_id());
+    answer(&world.flow, &flows, &[], 200, json!({"value": []})).await;
     let run = world
         .run(&["doctor", "--env", &default_id(), "--json"])
         .await;
     let checks = document(&run, 0)["results"].clone();
     assert_eq!(checks[1]["check"], "database");
     assert_eq!(checks[1]["status"], "missing");
+    // Flows are asked for where they can be.
+    assert_eq!(checks[2]["section"], "Flow service");
+    assert_eq!(checks.as_array().unwrap().len(), 3);
     assert!(sent(&world.dataverse).await.is_empty());
 }
 
 #[tokio::test]
 async fn r37_the_organisation_is_the_one_in_the_environments_record() {
     let world = both().await;
+    let none = json!({"value": []});
+    let flows = format!("{FLOW}/{ENVIRONMENT}/flows");
+    answer(&world.flow, &flows, &[], 200, none.clone()).await;
+    let rows = "/api/data/v9.2/workflows";
+    answer(&world.dataverse, rows, &[], 200, none.clone()).await;
     let run = world.run(&["doctor", "--env", ENVIRONMENT, "--json"]).await;
     let checks = document(&run, 0)["results"].clone();
+    assert_eq!(checks.as_array().unwrap().len(), 5);
     assert!(checks
         .as_array()
         .unwrap()
         .iter()
         .all(|check| check["status"] == "have"));
     let asked = sent(&world.dataverse).await;
-    assert_eq!(asked.len(), 1);
     // Each host gets its own token (R-03).
-    assert_eq!(
-        asked[0].headers["authorization"],
-        "Bearer canary-access-contoso"
-    );
+    let token = "Bearer canary-access-contoso";
+    assert!(asked
+        .iter()
+        .all(|one| one.headers["authorization"] == token));
     assert!(sent(&world.other).await.is_empty());
 
     // Another organisation answers at the address in the record.
@@ -284,6 +294,7 @@ async fn r37_the_organisation_is_the_one_in_the_environments_record() {
     .await;
     let caller = json!({"OrganizationId": TENANT, "UserId": PERSON});
     answer(&world.dataverse, WHO_AM_I, &[], 200, caller.clone()).await;
+    answer(&world.flow, &flows, &[], 200, none).await;
     let run = world.run(&["doctor", "--env", ENVIRONMENT, "--json"]).await;
     let checks = document(&run, 0)["results"].clone();
     assert_eq!(checks[2]["check"], "organisation");
@@ -294,11 +305,14 @@ async fn r37_the_organisation_is_the_one_in_the_environments_record() {
     // `org:` reaches that organisation alone, and no environment service.
     let world = World::new().await;
     answer(&world.other, WHO_AM_I, &[], 200, caller).await;
+    answer(&world.other, rows, &[], 403, json!({})).await;
     let target = format!("org:{OTHER_HOST}");
     let run = world.run(&["doctor", "--env", &target, "--json"]).await;
     let checks = document(&run, 0)["results"].clone();
-    assert_eq!(checks.as_array().unwrap().len(), 1);
+    assert_eq!(checks.as_array().unwrap().len(), 2);
     assert_eq!(checks[0]["status"], "have");
+    // It knows the caller, and shows them no flow.
+    assert_eq!(checks[1]["status"], "missing");
     assert_eq!(
         sent(&world.other).await[0].headers["authorization"],
         "Bearer canary-access-second"
@@ -398,6 +412,21 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
             expected,
             "{command}"
         );
+    }
+    // The Power Platform API finds a flow by its name, and none by a bare id.
+    let platform = World::with(&["power-platform-api"]).await;
+    for (command, expected) in [
+        ("flow list Dev", "have"),
+        ("flow get Dev 'My flow'", "have"),
+        (
+            "flow get Dev 00000000-0000-4000-8000-000000000001",
+            "missing",
+        ),
+        ("flow list Dev --source service", "missing"),
+    ] {
+        let run = platform.run(&["doctor", "--for", command, "--json"]).await;
+        let status = document(&run, 0)["results"][0]["status"].clone();
+        assert_eq!(status, expected, "{command}");
     }
     // What the command itself would refuse is refused here.
     for command in [

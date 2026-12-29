@@ -96,9 +96,9 @@ fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
                 ResourceName::PowerPlatformApi,
             ],
         ],
-        Some(Surface::Service) => &[&[ResourceName::FlowService]],
+        Some(Surface::Service) => &[ENVIRONMENTS, &[ResourceName::FlowService]],
         Some(Surface::Dataverse) => &[ENVIRONMENTS, &[ResourceName::Dataverse]],
-        Some(Surface::Ppapi) => &[&[ResourceName::PowerPlatformApi]],
+        Some(Surface::Ppapi) => &[ENVIRONMENTS, &[ResourceName::PowerPlatformApi]],
     }))
 }
 
@@ -134,9 +134,10 @@ impl FlowCommand {
             Self::Get(args) => {
                 let (place, flow) = args.read(target)?;
                 let native = flow::native(&flow, args.source())?;
-                match (native, &place) {
-                    // The Power Platform API lists flows and shows none alone.
-                    (None, EnvironmentRef::IdOrName(_)) => Ok(Need::All(&[
+                match (native, &place, &flow) {
+                    // The Power Platform API lists flows, by name too, and
+                    // shows none alone.
+                    (None, EnvironmentRef::IdOrName(_), FlowRef::Bare(_)) => Ok(Need::All(&[
                         ENVIRONMENTS,
                         &[ResourceName::FlowService, ResourceName::Dataverse],
                     ])),
@@ -207,7 +208,10 @@ async fn get(env: &mut Env, options: &Options, args: GetArgs) -> Result<Outcome>
         None => found.state.as_str().to_owned(),
     };
     let lines: Vec<(String, String)> = [
-        ("environment", Some(place.title())),
+        match place.environment {
+            Some(_) => ("environment", Some(place.title())),
+            None => ("organisation", Some(place.title())),
+        },
         ("name", found.name.clone()),
         ("state", Some(state)),
         ("why", found.reason.clone()),

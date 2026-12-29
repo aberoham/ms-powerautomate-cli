@@ -57,23 +57,25 @@ impl Need {
         let mut worst = Status::Have;
         let mut uses: Vec<String> = Vec::new();
         for names in groups {
-            let first = |wanted| {
-                let mut all = names.iter();
-                all.find(|name| credential.state(**name) == wanted)
-            };
-            let (status, told) = if let Some(name) = first(State::Have) {
-                // The command would use this one, whatever the others can do.
-                let status = seen(credential, *name, now);
-                let failed = match status {
-                    Status::Have => "",
-                    _ => ", where a read failed",
-                };
-                (status, format!("{}{failed}", name.as_str()))
-            } else if let Some(name) = first(State::Deferred) {
-                let why = State::Deferred.explanation();
-                (Status::Unknown, format!("{}, {why}", name.as_str()))
-            } else {
-                return (Status::Missing, lacks(credential, names));
+            // The command would use this one, whatever the others can do.
+            let first = names.iter().find_map(|name| {
+                let state = credential.state(*name);
+                matches!(state, State::Have | State::Deferred).then_some((*name, state))
+            });
+            let (status, told) = match first {
+                None => return (Status::Missing, lacks(credential, names)),
+                Some((name, State::Deferred)) => {
+                    let why = State::Deferred.explanation();
+                    (Status::Unknown, format!("{}, {why}", name.as_str()))
+                }
+                Some((name, _)) => {
+                    let status = seen(credential, name, now);
+                    let failed = match status {
+                        Status::Have => "",
+                        _ => ", where a read failed",
+                    };
+                    (status, format!("{}{failed}", name.as_str()))
+                }
             };
             if worst == Status::Have || status == Status::Missing {
                 worst = status;
