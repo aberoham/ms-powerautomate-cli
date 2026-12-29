@@ -1,2 +1,2 @@
-# Shell scripts keep LF endings in every checkout, including one on Windows.
-*.sh text eol=lf
+# The same bytes on every system: tests read the source, and fixtures are exact.
+* text=auto eol=lf

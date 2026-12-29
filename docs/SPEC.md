@@ -289,7 +289,7 @@ of human output, and on standard error under `--results-only`.
   | Form | Native surface | Looked up as |
   |---|---|---|
   | `service:<id>` | flow service | the flow-service name |
-  | a portal address | flow service | as `service:`. Only the portal hosts of the cloud table are read. Its environment must be the one the command names, or the command is refused |
+  | a portal address | flow service | as `service:`. Only the portal hosts of the cloud table are read. Its environment must be the one the command names, or the command is refused. An address inside a solution is refused too: which of the flow's ids it shows is not known (m365#7695) |
   | `workflow:<id>` | Dataverse | `workflowid` |
   | `unique:<id>`, `resource:<id>` | Dataverse | `workflowidunique`, `resourceid` |
   | a bare id | both | each surface's own id, as below |
@@ -489,7 +489,7 @@ src/
   secrets.rs config.rs origin.rs redact.rs trace.rs output.rs
   error.rs                    the error classifier (section 4.6)
   ids.rs                      EnvironmentId, FlowRef, RunId, OrgBinding
-  odata.rs                    ODataLiteral, ODataExpr
+  odata.rs                    ODataLiteral; ODataExpr with the first filter a user writes
   capability.rs               Need, Capability, have/missing/unknown (section 6)
   routes.rs                   ReadRoute, ReadPost, WriteRoute: every request the tool can send
   safety.rs                   from phase W: plans, approval, the one send, reconciliation
@@ -894,8 +894,9 @@ environment a command named, and one `workflowid` can exist in two environments 
   token is not sent to it.
 - **An environment record that cannot be read is not permission to guess.** The Dataverse source
   is then `failed` for that command, and the message suggests `org:<host>`.
-- The host comes from the environment record's `linkedEnvironmentMetadata`, read through the Power
-  Platform API, else the flow service. That record may give two forms, `instanceUrl` and
+- The host comes from the environment record's `linkedEnvironmentMetadata` on the flow service, or
+  from `url` on the Power Platform API. Both also give the organisation id, as `resourceId` and
+  `dataverseId` (Observed 2026-12-29, as an administrator). That record may give two forms, `instanceUrl` and
   `instanceApiUrl` (Docs). One is used for every request of a run; which, and which fields a
   maker is given, is Q4. The Power Platform API's environment list is marked preview (Docs); the
   BAP route is the documented alternative and would need the PowerApps resource.
@@ -905,9 +906,8 @@ environment a command named, and one `workflowid` can exist in two environments 
 
 **The cloud table** has one row per cloud with separate columns for the sign-in authority, each
 service host and each audience (m365#6093: GCC signs in at the public authority and uses its own
-hosts). `auth login --cloud` accepts `public` alone in version 1. The other rows are written from
-the research, each cell labelled, cells the research could not fill left empty, and the row
-refused with a message that says it is unverified. **A GCC tenant cannot be told from a public one
+hosts). `auth login --cloud` accepts `public` alone in version 1, and any other name is refused with a message that says it is unverified. The other
+rows are added when somebody can check them: until then their values stay in the research. **A GCC tenant cannot be told from a public one
 at sign-in**, since both use the same authority; its first service call fails, and the error names
 that possibility.
 
@@ -1404,7 +1404,7 @@ not be dropped without editing this table.
 | R-17 | Retry is bounded, both `Retry-After` forms, interruptible, and holds other requests to that host | m365 `request.ts:202`; tf#1246; sc#511 | 1.2 |
 | R-18 | A `FlowRef` cannot be used as another kind of id. A reference crosses surfaces only through a stated link. A bare id is accepted only when every surface answered | m365#7695; rcb#7 | 1.1 the types; 1.5 the resolver |
 | R-19 | An environment or run id that is not a GUID is accepted, and cannot change a path | m365#7678; rcb#7 | 1.1 |
-| R-20 | A quote in a name survives a filter; nothing from the service becomes a file name | m365#4011, #3404 | 1.1 |
+| R-20 | A quote in a name survives a filter; nothing from the service becomes a file name | m365#4011, #3404 | 1.1 the filter; 1.7 file names |
 | R-21 | A definition of 10 MiB comes back whole, byte for byte with `--raw` | pp#302; ninihen1#4 | 1.7 |
 | R-22 | Unknown keys of a stored definition stay in the envelope's `content`, at the depth they came from | `flowforger`; pp#392 | 1.7 |
 | R-23 | A missing status is `unknown`, never a guessed value; an error is never replaced by cached data | `flowforger`; kaael1 | 1.5; 2.3 for actions |
@@ -1516,7 +1516,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 
 ### Phase 1: identity, environments, flows
 
-- **1.1 Identifiers and origins.** `ids.rs`, `odata.rs`, `cloud.rs`, the suffix match. R-07, R-09,
+- **1.1 Identifiers and origins.** Built. `ids.rs`, `odata.rs`, `cloud.rs`, the suffix match. R-07, R-09,
   R-18 for the types, R-19, R-20.
 - **1.2 Transport.** Routes as data, the manifest test, retries, `paging.rs`, the classifier, the
   exit rule of the result envelope, trace. R-04, R-05, R-08, R-11 to R-14, R-16, R-17, R-24 for

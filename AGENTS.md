@@ -51,7 +51,9 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `output.rs` | the result envelope, `Completeness`, terminal sanitising |
 | `files.rs` | the one way a file is written |
 | `config.rs`, `secrets.rs` | `config.json` and the credential store |
-| `redact.rs`, `origin.rs`, `error.rs` | secrets in text, which host a URL is on, failures |
+| `cloud.rs`, `origin.rs` | the only source of hosts, and which one a URL is on |
+| `ids.rs`, `odata.rs` | what names an environment, a flow or a run, and values in a query |
+| `redact.rs`, `error.rs` | secrets in text, failures |
 
 ## Tests
 

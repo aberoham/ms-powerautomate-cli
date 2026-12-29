@@ -3,10 +3,13 @@
 //! in-process test harness.
 
 pub mod cli;
+pub mod cloud;
 pub mod config;
 pub mod env;
 pub mod error;
 pub mod files;
+pub mod ids;
+pub mod odata;
 pub mod origin;
 pub mod output;
 pub mod redact;

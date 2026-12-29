@@ -5,12 +5,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ms_powerautomate_cli::cloud::{OrgHost, PUBLIC};
 use ms_powerautomate_cli::error::PaflowError;
 use ms_powerautomate_cli::files::{Existing, NewFile};
+use ms_powerautomate_cli::ids::{
+    EnvironmentId, EnvironmentRef, FlowName, FlowRef, Guid, ResourceId, RunId, WorkflowId,
+    WorkflowUniqueId,
+};
+use ms_powerautomate_cli::odata::ODataLiteral;
 use ms_powerautomate_cli::output::{
     Completeness, OutputFormat, OutputOptions, Reason, Source, SourceStatus,
 };
 use serde_json::json;
+use url::Url;
 
 const LIMIT: u64 = 1024;
 
@@ -346,4 +353,156 @@ fn refused_write_child() {
     assert!(file.place().is_err());
     assert_eq!(names(&folder), [""; 0]);
     fs::write(folder.join("refused"), "").unwrap();
+}
+
+const FLOW: &str = "00000000-0000-4000-8000-000000000001";
+
+/// The only place that puts a host together is the cloud table. Everywhere
+/// else, a host next to a value to be filled in is an identifier becoming
+/// part of a host.
+#[test]
+fn r07_no_host_is_built_from_an_identifier() {
+    fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    sources(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    assert!(found.len() > 10);
+    for path in found {
+        let text = fs::read_to_string(&path).unwrap();
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+        for host in ["dynamics.com", "powerplatform.com", "flow.microsoft.com"] {
+            for (at, _) in code.match_indices(host) {
+                // What stands before the host in the same string.
+                let before = code[..at].rsplit(['"', '\n']).next().unwrap();
+                assert!(!before.contains('}'), "{} builds a host", path.display());
+            }
+        }
+    }
+    // An id is not a host either.
+    assert!(OrgHost::parse(&PUBLIC, FLOW).is_err());
+    assert!(EnvironmentRef::parse(&PUBLIC, &format!("org:{FLOW}")).is_err());
+}
+
+#[test]
+fn r09_a_host_is_matched_on_a_dot_boundary_with_https_and_port_443() {
+    assert!(OrgHost::parse(&PUBLIC, "https://contoso.crm4.dynamics.com/").is_ok());
+    // In parts, because the public-data lint refuses these addresses whole.
+    let (https, at) = ("https://", '@');
+    for text in [
+        // The substring match that Microsoft's client makes lets this pass.
+        "https://contoso.crm.dynamics.com.evil.example/",
+        "https://crm.dynamics.com/",
+        "https://.crm.dynamics.com/",
+        "https://contoso.dynamics.com/",
+        "https://contoso.crm.dynamics.com./",
+        "http://contoso.crm.dynamics.com/",
+        "https://contoso.crm.dynamics.com:8443/",
+        "https://contoso.crm.dynamics.com/api",
+        "https://contoso.crm.dynamics.com/?x=1",
+        "https://contoso.crm.dynamics.com/#x",
+        "https://evil.example/contoso.crm.dynamics.com",
+        "https://evil.example\\.crm.dynamics.com/",
+        &format!("{https}user{at}contoso.crm.dynamics.com/"),
+        &format!("{https}contoso.crm.dynamics.com{at}evil.example/"),
+        &format!("{https}evil{}", "crm.dynamics.com/"),
+        "ftp://contoso.crm.dynamics.com/",
+        "",
+    ] {
+        assert!(OrgHost::parse(&PUBLIC, text).is_err(), "{text}");
+    }
+    // Two labels in front would be somebody else's name for the host.
+    let two = ["a.", "contoso.crm.dynamics.com"].concat();
+    assert!(OrgHost::parse(&PUBLIC, &two).is_err());
+}
+
+/// That one kind of id cannot be passed as another is checked by the
+/// compiler. This checks that the kind a person gave is the one recorded.
+#[test]
+fn r18_a_flow_reference_keeps_the_kind_of_id_it_was_given() {
+    let parse = |text: &str| FlowRef::parse(&PUBLIC, text).unwrap();
+    let id = Guid::parse(FLOW).unwrap();
+    assert_eq!(
+        parse(&format!("workflow:{FLOW}")),
+        FlowRef::Workflow(WorkflowId::new(id.clone()))
+    );
+    assert_eq!(
+        parse(&format!("unique:{FLOW}")),
+        FlowRef::Unique(WorkflowUniqueId::new(id.clone()))
+    );
+    assert_eq!(
+        parse(&format!("resource:{FLOW}")),
+        FlowRef::Resource(ResourceId::new(id.clone()))
+    );
+    assert_eq!(
+        parse(&format!("service:{FLOW}")),
+        FlowRef::Service(FlowName::parse(FLOW).unwrap())
+    );
+    assert_eq!(parse(FLOW), FlowRef::Bare(id));
+    let all: Vec<FlowRef> = ["", "service:", "workflow:", "unique:", "resource:"]
+        .iter()
+        .map(|kind| parse(&format!("{kind}{FLOW}")))
+        .collect();
+    for (at, one) in all.iter().enumerate() {
+        assert!(!all[at + 1..].contains(one), "{one:?}");
+    }
+    assert!(FlowRef::parse(&PUBLIC, "workflow:Weekly report").is_err());
+}
+
+#[test]
+fn r19_an_id_that_is_not_a_guid_is_accepted_and_cannot_change_a_path() {
+    let run = "08584000000000000000000000000CU00";
+    assert_eq!(RunId::parse(run).unwrap().segment(), run);
+    let default = format!("Default-{FLOW}");
+    assert_eq!(EnvironmentId::parse(&default).unwrap().segment(), default);
+    for (text, expected) in [
+        ("a/b", "a%2Fb"),
+        ("a?b=1", "a%3Fb%3D1"),
+        ("a#b", "a%23b"),
+        ("a/../../b", "a%2F..%2F..%2Fb"),
+        ("a%2Fb", "a%252Fb"),
+        ("%2e%2e", "%252e%252e"),
+        ("\\..\\b", "%5C..%5Cb"),
+    ] {
+        let segment = EnvironmentId::parse(text).unwrap().segment();
+        assert_eq!(segment, expected);
+        assert_eq!(RunId::parse(text).unwrap().segment(), expected);
+        assert_eq!(FlowName::parse(text).unwrap().segment(), expected);
+        let address = format!("https://api.flow.microsoft.com/environments/{segment}/flows");
+        let url = Url::parse(&address).unwrap();
+        assert_eq!(url.path_segments().unwrap().count(), 3, "{text}");
+        assert_eq!(url.as_str(), address, "{text}");
+        assert!(url.path().ends_with("/flows"), "{text}");
+    }
+    for text in [".", "..", "a\nb", "", " "] {
+        assert!(EnvironmentId::parse(text).is_err(), "{text:?}");
+        assert!(RunId::parse(text).is_err(), "{text:?}");
+    }
+}
+
+/// The half about file names comes with the first command that writes one.
+#[test]
+fn r20_a_quote_in_a_name_survives_a_filter() {
+    let name = "Ann's \"weekly\" & $top=1";
+    let filter = format!("name%20eq%20{}", ODataLiteral::new(name).encoded());
+    let address = format!("https://contoso.crm.dynamics.com/workflows?$filter={filter}");
+    let url = Url::parse(&address).unwrap();
+    let pairs: Vec<_> = url.query_pairs().into_owned().collect();
+    assert_eq!(
+        pairs,
+        [(
+            "$filter".to_owned(),
+            "name eq 'Ann''s \"weekly\" & $top=1'".to_owned()
+        )]
+    );
 }
