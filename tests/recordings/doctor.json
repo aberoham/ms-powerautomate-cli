@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 30,
+    "count": 32,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -379,6 +379,18 @@
      {
       "check": "admin flow uses",
       "evidence": "needs a new sign-in at the access level admin-read, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow disable",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow delete",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
       "section": "Commands",
       "status": "missing"
      },

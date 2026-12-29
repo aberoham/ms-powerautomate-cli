@@ -147,6 +147,8 @@ async fn one(session: &Session, place: &Place, id: &str) -> Result<(Flow, Value)
     let request = Request::new(transport.cloud(), &ADMIN_FLOW, resource, &ids, &[])?;
     let record = transport.get(&request).await?;
     flow::hide(transport, &record);
+    // It can hold a definition, which a later read of another service lacks.
+    crate::definition::secrets(&record["properties"], transport.redactor());
     let mut found = Flow::read(Surface::Service, &record)?;
     let resource = record.pointer("/properties/resourceId");
     found.resource = resource.and_then(Value::as_str).and_then(Guid::parse);

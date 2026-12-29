@@ -134,15 +134,11 @@ impl Definition {
     /// Of an answer that was read and checked already.
     pub fn of(
         flow: Flow,
-        surface: Surface,
+        (surface, route): (Surface, &'static Route),
         tenant: Guid,
         place: Vec<(&'static str, String)>,
         raw: Vec<u8>,
     ) -> Self {
-        let route = match surface {
-            Surface::Service => &FLOW,
-            _ => &WORKFLOW,
-        };
         Self {
             flow,
             surface,

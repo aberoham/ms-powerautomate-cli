@@ -478,6 +478,8 @@ an admin form for some calls and not for others).
 | `admin flow owners <env> <flow>` | read | F and D | 4 |
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
 | `admin run list <env> <flow>` | read | F | 4 |
+| `admin flow disable <env> <flow>` | write | D, or F without a database | 4 |
+| `admin flow delete <env> <flow>` | write | D, or F without a database | 4 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
@@ -899,7 +901,7 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
    | `read` | the read scopes | plans no write and uses no administrative route |
    | `admin-read` | also `User` | also uses the administrative reads. Such a route answers by the caller's role. The token could make changes as well, and the tool plans none |
    | `write` | also `Flows.Manage.All` | plans writes to flows the caller owns |
-   | `admin-write` | those of `write`, and `User` | the administrative reads, and writes to flows the caller owns. The administrative writes are step 4.7 |
+   | `admin-write` | those of `write`, and `User` | uses the administrative reads, and plans writes to any flow that the role allows |
 
    Raising the level needs `auth login` again, and for `write` a registration made with
    `--with-writes` and consented to. On the flow service the level does decide which scopes the
@@ -1193,8 +1195,8 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   `--yes`). A stop could turn off a flow someone had just turned on again; a delete could remove
   an edit newer than the saved copy.
 - **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
-  is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, waits for
-  phase 4.
+  is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, is
+  changed only by `admin flow disable` and `admin flow delete`, at the access level `admin-write`.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
@@ -1304,9 +1306,14 @@ reads.
   starts a sign-in (section 5.2).
 - **One flow at a time.** A clean-up of many is a loop over `flow list --json`, with each plan
   shown or each digest given. A batch form is considered once the single form has been used.
-- **Deleting someone else's flow** needs the administrative routes and arrives with phase 4, as
-  `admin flow disable` and `admin flow delete`, under the same contract. Until then that case is
-  tested against mocks only.
+- **Someone else's flow** is changed by `admin flow disable` and `admin flow delete`, under the same contract. The
+  administrative route finds the flow. **A flow with a row in Dataverse is then changed there,** with `If-Match`, and an
+  administrator without a role in that organisation is refused by it. A flow in an environment without a database is changed by the
+  administrative `stop` and `DELETE`, unconditionally as above. Those answered as the maker's do (Observed 2026-12-29).
+  - The administrative route gives no definition of such a flow, so the copy saved before a deletion is only a summary, and
+    the plan says so. Refusing would leave an administrator with no way to remove it.
+  - The plan names the creator where the record states no owner.
+  - A flow in an environment with a database that states no row is refused, as in the table above.
 
 **Later, each when its question is answered.**
 
@@ -1550,6 +1557,16 @@ not be dropped without editing this table.
 | `w31` | Only the service's own 404 proves a deletion, and not that of a failed token renewal |
 | `w32` | A flow that one of two services calls on is not deleted |
 | `w33` | The plan of a deletion says whether a run is going, asked once, before the approval |
+| `w34` | An administrator's change needs its own access level and an environment |
+| `w35` | Somebody else's row is changed by its version |
+| `w36` | Somebody else's flow without a row is changed by the administrative route, and its creator is not called its owner |
+| `w37` | An administrator's deletion says that the definition was not given |
+| `w38` | An administrator deletes only what is off and not managed, and no place is guessed |
+| `w39` | An administrator's reads that contradict each other about a row change nothing |
+| `w40` | An administrative answer with one field twice changes nothing |
+| `w41` | A secret that only the administrative answer holds is not printed |
+| `w42` | The plan of an administrator's deletion says what the copy tells of the steps, and an unguarded one is accepted apart |
+| `w43` | An administrator's change needs Dataverse only where the environment has a database |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1722,8 +1739,8 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
   pages.
 - **4.3** `admin flow get`, `admin flow owners`, `--details`. **4.4** `admin flow uses`.
   **4.5** `admin run list`. **4.6 Live.** 4.1 to 4.6 done 2026-12-29, on flows of the administrator's own and of the system.
-- **4.7** The access level `admin-write`; `admin flow disable`. **4.8** `admin flow delete`. Each
-  live before it is merged, on flows the maintainer names.
+- **4.7** The access level `admin-write`; `admin flow disable`. **4.8** `admin flow delete`. Done 2026-12-29, live, on a flow
+  that a team in Dataverse owned and on one without a row. Not seen: a flow of another licensed person.
 
 ### Phase 5: app-only
 

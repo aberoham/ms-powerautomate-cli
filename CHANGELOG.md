@@ -23,6 +23,8 @@
 - `paflow connection list` shows your connections and whether each works. `paflow flow connections` shows which ones a flow
   uses, by which reference, and whether each is bound and works. `paflow flow owners` shows who has a flow. It asks the flow
   service and Dataverse, since a share that was made in Dataverse is not seen on the flow service.
+- `paflow admin flow disable` and `paflow admin flow delete` turn off and delete a flow of anybody, by the same plan and approval as
+  `flow disable` and `flow delete`. They need `auth login --access admin-write`.
 - `paflow admin flow list`, `get`, `owners` and `uses`, and `paflow admin run list`, show other people's flows to an
   administrator. They need `auth login --access admin-read` and an app registration made with `--with-admin`, a new option of the
   script. **That permission allows everything that you can do on the flow service, changes too.**

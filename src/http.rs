@@ -565,8 +565,12 @@ impl Transport {
         if let Some(needed) = request.route.scope {
             let has = |scope: &str| scope.rsplit('/').next() == Some(needed);
             if !token.scope.split_whitespace().any(has) {
+                let level = match request.route.at.form {
+                    Form::Admin => "admin-write",
+                    Form::Maker => "write",
+                };
                 return Err(PaflowError::NotSent(format!(
-                    "the saved sign-in has no {needed}. 'paflow auth login --access write' asks \
+                    "the saved sign-in has no {needed}. 'paflow auth login --access {level}' asks \
                      for it"
                 )));
             }

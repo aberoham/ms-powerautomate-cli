@@ -22,11 +22,12 @@ use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::inventory;
 use crate::output::{sanitize, Completeness, OutputFormat, Source, SourceStatus};
 use crate::routes::{
-    WriteRequest, CHANGE_WORKFLOW, DELETE_FLOW, DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
+    WriteRequest, ADMIN_DELETE_FLOW, ADMIN_STOP_FLOW, CHANGE_WORKFLOW, DELETE_FLOW,
+    DELETE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW,
 };
 use crate::run;
 use crate::safety::{self, Answer, Approval, Consequence, Found, PlanInput, Planned, WritePlan};
-use crate::subject::{At, Subject};
+use crate::subject::{At, Subject, Told};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
@@ -435,6 +436,10 @@ pub async fn open_any(
 /// Whether an administrative route can be asked about this flow at all.
 pub fn need_admin(args: &OnlyFlow, target: Target) -> Result<()> {
     let (place, _) = read_flow(&args.target, target, Target::place)?;
+    no_organisation(&place)
+}
+
+fn no_organisation(place: &EnvironmentRef) -> Result<()> {
     match place {
         EnvironmentRef::IdOrName(_) => Ok(()),
         EnvironmentRef::Organisation(_) => Err(PaflowError::message(
@@ -515,7 +520,7 @@ impl FlowCommand {
                 flow.need(target, source, false)
             }
             Self::Disable(args) | Self::Delete(DeleteArgs { change: args, .. }) => {
-                need_to_change(&args.read(target)?)
+                need_to_change(&args.read(target)?, false)
             }
         }
     }
@@ -533,8 +538,8 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         FlowCommand::Owners(args) => {
             crate::commands::connection::owners(env, options, args, false).await
         }
-        FlowCommand::Disable(args) => disable(env, options, args).await,
-        FlowCommand::Delete(args) => delete(env, options, args).await,
+        FlowCommand::Disable(args) => disable(env, options, args, false).await,
+        FlowCommand::Delete(args) => delete(env, options, args, false).await,
     }
 }
 
@@ -617,7 +622,14 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
 
 /// What it takes to change one flow. Which of the two services holds it is
 /// known once the environment is read.
-fn need_to_change((place, flow): &(EnvironmentRef, FlowRef)) -> Result<Need> {
+fn need_to_change((place, flow): &(EnvironmentRef, FlowRef), administrator: bool) -> Result<Need> {
+    if administrator {
+        no_organisation(place)?;
+        return Ok(Need::AdminChange(&[
+            ENVIRONMENTS,
+            &[ResourceName::FlowService],
+        ]));
+    }
     if let EnvironmentRef::Organisation(_) = place {
         need_of_one(place, flow, Some(Surface::Dataverse))?;
         return Ok(Need::Change(&[&[ResourceName::Dataverse]]));
@@ -635,14 +647,24 @@ fn need_to_change((place, flow): &(EnvironmentRef, FlowRef)) -> Result<Need> {
     ]))
 }
 
-async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<Outcome> {
+/// `administrator` for the command that takes a flow of anybody.
+pub async fn disable(
+    env: &mut Env,
+    options: &Options,
+    args: ChangeArgs,
+    administrator: bool,
+) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, session.credential.access)?;
+    safety::allowed(options, &session.credential, administrator)?;
+    let stop = match administrator {
+        true => &ADMIN_STOP_FLOW,
+        false => &STOP_FLOW,
+    };
     let typed = args.read(options.target(None))?;
-    need_to_change(&typed)?;
+    need_to_change(&typed, administrator)?;
     let (target, reference) = typed;
     let plan = async || {
-        let subject = Subject::find(&session, &target, &reference).await?;
+        let subject = Subject::find(&session, &target, &reference, administrator).await?;
         subject.ordinary()?;
         subject.own()?;
         match subject.flow.state {
@@ -666,7 +688,7 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
             Surface::Service => {
                 warnings.push(UNGUARDED.to_owned());
                 let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
-                WriteRequest::new(cloud, &STOP_FLOW, resource, &ids, None, None)?
+                WriteRequest::new(cloud, stop, resource, &ids, None, None)?
             }
             _ => {
                 let off = json!({"statecode": 0, "statuscode": 1});
@@ -678,7 +700,10 @@ async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<O
         let plan = WritePlan::new(
             &session,
             PlanInput {
-                command: "flow disable",
+                command: match administrator {
+                    true => "admin flow disable",
+                    false => "flow disable",
+                },
                 request,
                 target: subject.target(),
                 fingerprint: subject.fingerprint.clone(),
@@ -719,106 +744,148 @@ fn state_unknown() -> PaflowError {
     )
 }
 
+impl DeleteArgs {
+    pub fn need_as_administrator(&self, target: Target) -> Result<Need> {
+        self.change.need_as_administrator(target)
+    }
+}
+
+impl ChangeArgs {
+    pub fn need_as_administrator(&self, target: Target) -> Result<Need> {
+        need_to_change(&self.read(target)?, true)
+    }
+}
+
 /// Only a flow that is off is deleted. The services take one that is on too
 /// (Observed 2026-12-29), so this is the tool's own rule.
-async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Outcome> {
+pub async fn delete(
+    env: &mut Env,
+    options: &Options,
+    args: DeleteArgs,
+    administrator: bool,
+) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, session.credential.access)?;
+    safety::allowed(options, &session.credential, administrator)?;
+    let remove = match administrator {
+        true => &ADMIN_DELETE_FLOW,
+        false => &DELETE_FLOW,
+    };
     let typed = args.change.read(options.target(None))?;
-    need_to_change(&typed)?;
+    need_to_change(&typed, administrator)?;
     let (target, reference) = typed;
     // Asked once, for the first plan. In the second, the read of the flow has to
     // be the last thing before the change.
     let runs = tokio::sync::OnceCell::new();
-    let plan = async || {
-        let subject = Subject::find(&session, &target, &reference).await?;
-        subject.ordinary()?;
-        subject.own()?;
-        let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
-        match subject.flow.managed {
-            Some(false) => {}
-            Some(true) => {
-                return refused(
-                    "the flow is managed: it came with a solution, and goes when that is \
+    let plan =
+        async || {
+            let subject = Subject::find(&session, &target, &reference, administrator).await?;
+            subject.ordinary()?;
+            subject.own()?;
+            let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
+            match subject.flow.managed {
+                Some(false) => {}
+                Some(true) => {
+                    return refused(
+                        "the flow is managed: it came with a solution, and goes when that is \
                      uninstalled",
-                )
+                    )
+                }
+                None => return refused("the service did not say whether the flow is managed"),
             }
-            None => return refused("the service did not say whether the flow is managed"),
-        }
-        match subject.flow.state {
-            State::Off if subject.on_somewhere => {
-                return refused(
-                    "the reads do not agree whether the flow is off, so it is not plainly off",
-                )
+            match subject.flow.state {
+                State::Off if subject.on_somewhere => {
+                    return refused(
+                        "the reads do not agree whether the flow is off, so it is not plainly off",
+                    )
+                }
+                State::Off => {}
+                State::On => return refused(match administrator {
+                    true => {
+                        "the flow is on. Turn it off first, with 'paflow admin flow disable', and \
+                         see whether anything misses it"
+                    }
+                    false => {
+                        "the flow is on. Turn it off first, with 'paflow flow disable', and see \
+                         whether anything misses it"
+                    }
+                }),
+                State::Suspended => {
+                    return refused("the service suspended the flow, so it is not plainly off")
+                }
+                State::Deleted | State::Unknown => return Err(state_unknown()),
             }
-            State::Off => {}
-            State::On => {
-                return refused(
-                    "the flow is on. Turn it off first, with 'paflow flow disable', and see \
-                     whether anything misses it",
-                )
+            let at = &subject.at;
+            let typed: String = at.id.chars().take(8).collect();
+            if typed.chars().count() < 8 {
+                return refused("the flow's id is too short to be typed as an approval");
             }
-            State::Suspended => {
-                return refused("the service suspended the flow, so it is not plainly off")
+            let cloud = session.transport.cloud();
+            let resource = at.resource.clone();
+            let mut warnings = vec![
+                runs.get_or_init(async || going(&session, at).await)
+                    .await
+                    .to_string(),
+                "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
+             whatever secrets the service's answer holds"
+                    .to_owned(),
+            ];
+            match subject.told {
+                Told::Definition => {}
+                Told::Summary => warnings.push(
+                    "the administrative route did not give the flow's definition, so the saved \
+                     copy says what kinds of steps it had and not what they did"
+                        .to_owned(),
+                ),
+                Told::Nothing => warnings.push(
+                    "the administrative route did not give the flow's definition, and no summary \
+                     of it, so the saved copy says nothing of its steps"
+                        .to_owned(),
+                ),
             }
-            State::Deleted | State::Unknown => return Err(state_unknown()),
-        }
-        let at = &subject.at;
-        let typed: String = at.id.chars().take(8).collect();
-        if typed.chars().count() < 8 {
-            return refused("the flow's id is too short to be typed as an approval");
-        }
-        let cloud = session.transport.cloud();
-        let resource = at.resource.clone();
-        let mut warnings = vec![
-            runs.get_or_init(async || going(&session, at).await)
-                .await
-                .to_string(),
-            "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
-             whatever secrets the definition holds"
-                .to_owned(),
-        ];
-        let on_service = at.surface == Surface::Service;
-        let request = if on_service {
-            warnings.push(
+            let on_service = at.surface == Surface::Service;
+            let request = if on_service {
+                warnings.push(
                 "its run history, its id and its owner cannot be brought back by making the flow \
                  again"
                     .to_owned(),
             );
-            warnings.push(UNGUARDED.to_owned());
-            let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
-            WriteRequest::new(cloud, &DELETE_FLOW, resource, &ids, None, None)?
-        } else {
-            warnings.push(
-                "whether a flow deleted through Dataverse can be restored has not been tried"
-                    .to_owned(),
-            );
-            let tag = subject.e_tag.clone();
-            WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
-        };
-        // Without a version, the row could not be deleted safely.
-        if !on_service && request.if_match.is_none() {
-            return refused("the service did not say which version of the flow it holds");
-        }
-        let input = PlanInput {
-            command: "flow delete",
-            request,
-            target: subject.target(),
-            fingerprint: subject.fingerprint.clone(),
-            effects: vec![format!(
+                warnings.push(UNGUARDED.to_owned());
+                let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+                WriteRequest::new(cloud, remove, resource, &ids, None, None)?
+            } else {
+                warnings.push(
+                    "whether a flow deleted through Dataverse can be restored has not been tried"
+                        .to_owned(),
+                );
+                let tag = subject.e_tag.clone();
+                WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
+            };
+            // Without a version, the row could not be deleted safely.
+            if !on_service && request.if_match.is_none() {
+                return refused("the service did not say which version of the flow it holds");
+            }
+            let input = PlanInput {
+                command: match administrator {
+                    true => "admin flow delete",
+                    false => "flow delete",
+                },
+                request,
+                target: subject.target(),
+                fingerprint: subject.fingerprint.clone(),
+                effects: vec![format!(
                 "Deletes {}, with its run history. An administrator may be able to restore it for \
                  a while.",
                 subject.title()
             )],
-            warnings,
-            consequence: Consequence::Permanent {
-                typed,
-                unguarded: on_service && !args.accept_unconditional,
-            },
+                warnings,
+                consequence: Consequence::Permanent {
+                    typed,
+                    unguarded: on_service && !args.accept_unconditional,
+                },
+            };
+            let plan = WritePlan::new(&session, input);
+            Ok(Planned::Change(Box::new(plan), subject))
         };
-        let plan = WritePlan::new(&session, input);
-        Ok(Planned::Change(Box::new(plan), subject))
-    };
     let tenant = session.credential.tenant_id.clone();
     let folder = args.backup_dir.clone();
     let keep = |env: &mut Env, subject: &Subject| save_copy(env, subject, tenant, folder).map(Some);
@@ -852,7 +919,7 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
 async fn going(session: &Session, at: &At) -> &'static str {
     let there = match &at.environment {
         Some(environment) if Surface::Service.reachable(&session.credential) => {
-            run::any_going(session, environment, &at.id).await
+            run::any_going(session, environment, &at.id, at.administrator).await
         }
         _ => None,
     };
@@ -879,12 +946,20 @@ fn save_copy(
     folder: Option<PathBuf>,
 ) -> Result<PathBuf> {
     let now = env.clock.now();
-    let definition = subject.definition(tenant);
-    let content = definition.content()?;
+    let (content, definition) = match subject.told == Told::Definition {
+        true => {
+            let definition = subject.definition(tenant);
+            (
+                definition.content()?,
+                definition.envelope(&now.to_string())?,
+            )
+        }
+        false => (serde_json::from_slice(subject.raw())?, Value::Null),
+    };
     let copy = json!({
         "format": COPY,
-        "definition": definition.envelope(&now.to_string())?,
-        "answer": String::from_utf8_lossy(&definition.raw),
+        "definition": definition,
+        "answer": String::from_utf8_lossy(subject.raw()),
     });
     let mut bytes = serde_json::to_vec_pretty(&copy)?;
     bytes.push(b'\n');

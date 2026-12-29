@@ -18,6 +18,10 @@ pub enum Need {
     Admin(&'static [&'static [ResourceName]]),
     /// The same, for a command that changes something.
     Change(&'static [&'static [ResourceName]]),
+    /// The same, for a command that changes what somebody else owns. Where the
+    /// environment has a database it needs Dataverse too, which only the
+    /// environment's record tells.
+    AdminChange(&'static [&'static [ResourceName]]),
 }
 
 /// "Unknown" is not "missing".
@@ -64,6 +68,13 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
+            Self::AdminChange(_) if !(credential.access.writes() && credential.administers()) => {
+                let why = format!(
+                    "needs a new sign-in at the access level admin-write, and this one has {}",
+                    credential.access.as_str()
+                );
+                return (Status::Missing, why);
+            }
             Self::Admin(_) if !credential.administers() => {
                 let why = format!(
                     "needs a new sign-in at the access level admin-read, and this one has {}",
@@ -71,7 +82,10 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
-            Self::All(groups) | Self::Change(groups) | Self::Admin(groups) => groups,
+            Self::All(groups)
+            | Self::Change(groups)
+            | Self::Admin(groups)
+            | Self::AdminChange(groups) => groups,
         };
         let mut worst = Status::Have;
         let mut uses: Vec<String> = Vec::new();
@@ -103,7 +117,26 @@ impl Need {
                 uses.push(told);
             }
         }
-        (worst, format!("would use {}", uses.join(" and ")))
+        let mut told = format!("would use {}", uses.join(" and "));
+        if matches!(self, Self::AdminChange(_)) {
+            told.push_str(", and dataverse where the environment has it");
+            let state = credential.state(ResourceName::Dataverse);
+            let doubt = match state {
+                State::Have if seen(credential, ResourceName::Dataverse, now) == Status::Have => {
+                    None
+                }
+                State::Have => Some("a read there failed"),
+                _ => Some(state.explanation()),
+            };
+            if let Some(why) = doubt {
+                // Never better than what it needs in any environment.
+                if worst == Status::Have {
+                    worst = Status::Unknown;
+                }
+                told.push_str(&format!(": {why}"));
+            }
+        }
+        (worst, told)
     }
 }
 

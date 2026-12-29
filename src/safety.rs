@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::cli::Outcome;
 use crate::commands::{Options, Session};
-use crate::credential::Access;
+use crate::credential::Credential;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
@@ -33,11 +33,19 @@ const DEADLINE: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_secs(3);
 
 /// Refused before anything is asked of a service, a dry run too.
-pub fn allowed(options: &Options, access: Access) -> Result<()> {
+pub fn allowed(options: &Options, credential: &Credential, administrator: bool) -> Result<()> {
     if options.no_write {
         return Err(PaflowError::NotSent(
             "--no-write, or PAFLOW_NO_WRITE, forbids it".to_owned(),
         ));
+    }
+    let access = credential.access;
+    if administrator && !(access.writes() && credential.administers()) {
+        return Err(PaflowError::NotSent(format!(
+            "this command needs a new sign-in with 'paflow auth login --access admin-write', and this \
+             one has the level {}. It takes an app registration made with --with-writes and --with-admin",
+            access.as_str()
+        )));
     }
     if !access.writes() {
         return Err(PaflowError::NotSent(format!(

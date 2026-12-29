@@ -517,6 +517,18 @@ class Recording(Folder):
                     (FLOW, "POST", stop.format(home, STRANGER), None, "", False),
                     (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", False),
                     (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, "", False),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"),
+                     None, "", True, "admin disable"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"),
+                     None, "", False, "delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"), None, "", True, "admin delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"), None, "", False, "admin disable"),
+                    (FLOW, "DELETE", flows.format(home, STRANGER).replace("/environments", "/scopes/admin/environments"), None, "", False, "admin delete"),
+                    (FLOW, "DELETE", flows.format(SETTINGS.env_id, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"),
+                     None, "", False, "admin delete"),
+                    (FLOW, "DELETE", flows.format(home, SETTINGS.bare_flow_id), None, "", False, "admin delete"),
+                    (FLOW, "POST", stop.format(home, STRANGER).replace("/environments", "/scopes/admin/environments"), None, "", False, "admin disable"),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id).replace("/environments", "/scopes/admin/environments"), None, "", False, "admin delete"),
                     (PLATFORM, "PATCH", LIST, None, "", False)]:
                 def send():
                     request = self.flow(host, method)
@@ -573,6 +585,37 @@ class Recording(Folder):
             for self.name, self.planned in (("paflow-01", STRANGER), ("Payroll", SETTINGS.flow_id)):
                 with self.assertRaises(run.Stopped):
                     paflow(*change, "--dry-run")
+
+    def test_an_administrators_step_gets_the_permit_of_its_own_command(self):
+        permits = []
+
+        def program(command, **_):
+            permit = self.folder / addon.PERMIT
+            permits.append(permit.read_text() if permit.exists() else None)
+            (self.folder / f"{len(permits):03}-1.json").write_text("{}")
+            plan = {"results": {"plan": {"target": {"name": "paflow-01", "flow": self.planned}, "digest": "0"}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            for command in ("disable", "delete"):
+                for reference, planned, permit in (
+                        ("workflow:{flow}", SETTINGS.flow_id, (command, "dataverse")),
+                        ("service:{bare_flow}", SETTINGS.bare_flow_id, (f"admin {command}", "flow-service"))):
+                    self.planned = planned
+                    paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+                    change = ("admin", "flow", command, "{env}", reference)
+                    paflow(*change, "--yes")
+                    self.assertIsNone(permits[-1])
+                    paflow(*change, "--dry-run")
+                    self.assertIsNone(permits[-1])
+                    # The plan of one command approves no other.
+                    paflow("admin", "flow", {"disable": "delete", "delete": "disable"}[command], "{env}", reference, "--yes")
+                    self.assertIsNone(permits[-1])
+                    paflow(*change, "--yes")
+                    self.assertEqual(addon.permit_text(*permit), permits[-1])
+                    self.planned = STRANGER
+                    with self.assertRaises(run.Stopped):
+                        paflow(*change, "--dry-run")
 
     def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
         made_up = clean.MADE_UP + "02"

@@ -56,7 +56,7 @@ are not written, and an answer that repeats one is refused. The proxy does not o
 drops every request that is not a `GET`.
 
 `flow_delete` **deletes the two flows of the variables,** which must be off. Make two for it, and set the variables to
-them for that run.
+them for that run. `admin_delete` **deletes both** in the same way.
 
 In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
 flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES` for that command, with that body, that kind of
@@ -97,7 +97,7 @@ def env_get(paflow):
 
 A new command also needs its output in `OUTPUT`, and a new route its row in `ROUTES`, both in `tests/live/tables.py`.
 The player finds the new file by itself. A scenario that writes says `writes=True`, and runs only when it is named. What it may send is in `CHANGES`, in
-`tests/live/tables.py`. It needs a sign-in at the level `write`, and its flows as its own text says.
+`tests/live/tables.py`. It needs a sign-in at the level `write`, or `admin-write` for the `admin` commands, and its flows as its own text says.
 The names of the actions of `run-flow.json` are public and are kept; an action with another name stops `clean.py`. The times
 in a recording keep their order, because `run actions` sorts by them, and lose how far apart they were.
 A new placeholder is filled in `run.py` and in `tests/recordings.rs`.

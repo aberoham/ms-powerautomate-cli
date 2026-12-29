@@ -199,10 +199,12 @@ one without it can read runs was not tried (Q1).
 - **Deleted flows.** With `include=softDeletedFlows` the list also has flows in the state `Deleted`. A flow without a row in Dataverse that was
   deleted by the administrative route was there at once. One that its owner had deleted was not, nor any with a row. A deleted
   flow by itself is 404.
-- `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. It has no definition.
-  It has a summary, and the connections with what the service knows of each connector.
+- `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. Only for a flow
+  that is off and has a row in Dataverse was the definition in it. For any other it has a summary, and the connections with what the service knows of each connector.
 - `flows/<id>/permissions` and `flows/<id>/runs` answer as for the owner. The signed addresses in a run name port 443. **One run, its actions and
   the triggers have no administrative form:** 404, "No HTTP resource was found".
+- `POST flows/<id>/stop` answers 200, also for a flow that is off. `DELETE flows/<id>` answers 200, and 204 the second time. The next read
+  shows it. An administrator of an organisation changes the row of a flow that a team owns, with `If-Match`, as its owner would.
 - Another environment than there is: 403 `EnvironmentAccessDenied`.
 - `flowActions` of the Power Platform API needs no such permission. `connector` takes the name without `shared_`, in any case, and nothing found is 204.
   **It sends each parameter with the value that a maker typed.** Without a database: 404 `DataverseInstanceNotFound`.

@@ -367,6 +367,8 @@ const SAMPLES: &[(&str, &str)] = &[
         "admin flow uses",
         "contoso-dev --connector shared_office365",
     ),
+    ("admin flow disable", "contoso-dev contoso-flow"),
+    ("admin flow delete", "contoso-dev contoso-flow"),
     ("admin run list", "contoso-dev contoso-flow"),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),

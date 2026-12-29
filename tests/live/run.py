@@ -52,8 +52,12 @@ class Run:
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
         (self.raw / SAVED_CONTENT).unlink(missing_ok=True)
-        if self.writes and "--yes" in args and expect == 0 and args[:4] in self.checked:
-            (self.raw / addon.PERMIT).write_text(addon.permit_text(args[1], SURFACES[args[3].partition(":")[0]]))
+        whole, (command, reference) = args[:4 + (args[0] == "admin")], changed(args)
+        if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
+            surface = SURFACES[reference.partition(":")[0]]
+            # A row is changed by the same request, whoever asks.
+            admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
+            (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)
@@ -71,9 +75,9 @@ class Run:
         if self.writes and not good:
             # What was to be true before the next change is not.
             raise Stopped
-        if self.writes and "--dry-run" in args:
-            self.made_for_tests(shown, self.filled(args[3]).partition(":")[2])
-            self.checked.add(tuple(args[:4]))
+        if self.writes and "--dry-run" in args and expect == 0:
+            self.made_for_tests(shown, self.filled(reference).partition(":")[2])
+            self.checked.add(whole)
             self.digest = shown["results"]["plan"]["digest"]
         return shown
 
@@ -89,6 +93,12 @@ class Run:
 
 # Where the flow of a reference is changed, and so which of the two flows of the variables it is.
 SURFACES = {"workflow": "dataverse", "service": "flow-service"}
+
+
+def changed(args):
+    """The word after `flow`, and the flow."""
+    words = args[1:] if args[0] == "admin" else args
+    return (words[1], words[3]) if len(words) > 3 else ("", "")
 
 
 class Stopped(Exception):

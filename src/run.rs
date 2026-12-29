@@ -564,12 +564,17 @@ const RUNS_COVER: &str = "runs that started in the last 30 days, which is how lo
 /// Whether a run of the flow is going or waiting. `None` when that could not be
 /// read. The service takes no `or` in this filter (Observed 2026-12-29), so
 /// each is asked for by itself.
-pub async fn any_going(session: &Session, environment: &str, flow: &str) -> Option<bool> {
+pub async fn any_going(
+    session: &Session,
+    environment: &str,
+    flow: &str,
+    administrator: bool,
+) -> Option<bool> {
     let runs = Runs {
         session,
         environment: environment.to_owned(),
         flow: flow.to_owned(),
-        list: &RUNS,
+        list: if administrator { &ADMIN_RUNS } else { &RUNS },
     };
     for status in [Status::Running, Status::Waiting] {
         let wanted = Wanted {

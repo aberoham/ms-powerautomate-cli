@@ -5,7 +5,7 @@
 how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an app
 registration, the transport, signing in, environments, `doctor`, the `flow`
 commands that read, `flow disable` and `flow delete`. **Phases 2 and 3 are built:** runs, their
-actions and contents, triggers, the two copies of the runs, solutions, connections and owners. **Of phase 4 the reads are built:** `paflow admin`.
+actions and contents, triggers, the two copies of the runs, solutions, connections and owners. **Phase 4 is built:** `paflow admin`.
 
 ## Rules that hold now
 
