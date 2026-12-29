@@ -69,7 +69,8 @@ impl Subject {
         let transport = &session.transport;
         let found = flow::find(session, &place, reference, source).await?;
         // The row does not always say what the flow service says of it.
-        if found.state == State::Suspended {
+        let mut states = found.states.iter().map(|(_, state, _)| *state);
+        if states.any(|state| state == State::Suspended) {
             return Err(PaflowError::NotSent(
                 "the service suspended the flow, and a change could hide why".to_owned(),
             ));

@@ -34,7 +34,8 @@ tenant.** This page says what stands between typing that command and the change.
 | `unknown` | it cannot be told. **Look before you repeat it** | 4 |
 
 A refusal before there is a plan, such as for a flow that is suspended or not yours, has no `results.write`: it
-is an ordinary `error`, with exit code 1.
+is an ordinary `error`, with exit code 1. Whatever stops a plan after that is a `not_sent`, with the plan and the
+`error` beside it.
 
 If you press Ctrl-C after the request was sent, `paflow` says that the change may have been made.
 

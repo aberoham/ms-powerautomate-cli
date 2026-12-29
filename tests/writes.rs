@@ -730,6 +730,7 @@ async fn w27_a_secret_of_the_definition_is_not_printed() {
     reads(&world.dataverse, &row_path(), vec![Some(leaky.clone())]).await;
     for more in [&["--dry-run"][..], &["--dry-run", "--json"]] {
         let run = world.run(&[&RUN[..], more].concat()).await;
+        assert_eq!(run.outcome.exit_code, 0);
         let told = run.captured.stdout.text() + &run.captured.stderr.text();
         assert!(!told.contains("canary-key-77"), "{told}");
     }
@@ -741,13 +742,9 @@ async fn w27_a_secret_of_the_definition_is_not_printed() {
     off["@odata.etag"] = json!("W/\"8\"");
     let world = World::at_level(&ALL, "write").await;
     environment(&world, true).await;
-    let on = Some(leaky);
-    reads(
-        &world.dataverse,
-        &row_path(),
-        vec![on.clone(), on, Some(off)],
-    )
-    .await;
+    let mut all = vec![Some(leaky); BEFORE];
+    all.push(Some(off));
+    reads(&world.dataverse, &row_path(), all).await;
     takes(
         &world.dataverse,
         "PATCH",
@@ -771,7 +768,7 @@ async fn w28_a_suspension_that_only_one_service_reports_counts() {
     reads(&world.flow, &flow_path(), vec![Some(suspended)]).await;
     reads(&world.dataverse, &row_path(), vec![Some(row(1, 7))]).await;
     let told = yes(&world, &[], 1).await;
-    assert_eq!(told["error"]["code"], "NotSent");
+    assert_eq!(told["error"]["code"], "NotSent", "{told}");
     assert!(changes(&world.dataverse).await.is_empty());
 }
 
@@ -780,13 +777,9 @@ async fn w28_a_suspension_that_only_one_service_reports_counts() {
 async fn w29_an_answer_too_long_to_read_is_no_proof_of_nothing() {
     let world = World::at_level(&ALL, "write").await;
     environment(&world, false).await;
-    let on = Some(record("Started"));
-    reads(
-        &world.flow,
-        &flow_path(),
-        vec![on.clone(), on, Some(record("Stopped"))],
-    )
-    .await;
+    let mut all = vec![Some(record("Started")); BEFORE];
+    all.push(Some(record("Stopped")));
+    reads(&world.flow, &flow_path(), all).await;
     let stop = format!("{}/stop", flow_path());
     let long = ResponseTemplate::new(200).set_body_string(" ".repeat(9 << 20));
     takes(&world.flow, "POST", &stop, long).await;
