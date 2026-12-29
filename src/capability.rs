@@ -18,7 +18,9 @@ pub enum Need {
     Admin(&'static [&'static [ResourceName]]),
     /// The same, for a command that changes something.
     Change(&'static [&'static [ResourceName]]),
-    /// The same, for a command that changes what somebody else owns.
+    /// The same, for a command that changes what somebody else owns. Where the
+    /// environment has a database it needs Dataverse too, which only the
+    /// environment's record tells.
     AdminChange(&'static [&'static [ResourceName]]),
 }
 
@@ -121,7 +123,26 @@ impl Need {
                 uses.push(told);
             }
         }
-        (worst, format!("would use {}", uses.join(" and ")))
+        let mut told = format!("would use {}", uses.join(" and "));
+        if matches!(self, Self::AdminChange(_)) {
+            told.push_str(", and dataverse where the environment has it");
+            let state = credential.state(ResourceName::Dataverse);
+            let doubt = match state {
+                State::Have if seen(credential, ResourceName::Dataverse, now) == Status::Have => {
+                    None
+                }
+                State::Have => Some("a read there failed"),
+                _ => Some(state.explanation()),
+            };
+            if let Some(why) = doubt {
+                // Never better than what it needs in any environment.
+                if worst == Status::Have {
+                    worst = Status::Unknown;
+                }
+                told.push_str(&format!(": {why}"));
+            }
+        }
+        (worst, told)
     }
 }
 

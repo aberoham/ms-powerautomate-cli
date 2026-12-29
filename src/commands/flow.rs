@@ -27,7 +27,7 @@ use crate::routes::{
 };
 use crate::run;
 use crate::safety::{self, Answer, Approval, Consequence, Found, PlanInput, Planned, WritePlan};
-use crate::subject::{At, Subject};
+use crate::subject::{At, Subject, Told};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
@@ -211,7 +211,8 @@ impl From<OneSource> for Surface {
     }
 }
 
-const ENVIRONMENTS: &[ResourceName] = &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
+pub(crate) const ENVIRONMENTS: &[ResourceName] =
+    &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
 
 /// What it takes to ask `source` about a place.
 fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
@@ -627,7 +628,6 @@ fn need_to_change((place, flow): &(EnvironmentRef, FlowRef), administrator: bool
         return Ok(Need::AdminChange(&[
             ENVIRONMENTS,
             &[ResourceName::FlowService],
-            &[ResourceName::Dataverse],
         ]));
     }
     if let EnvironmentRef::Organisation(_) = place {
@@ -826,15 +826,21 @@ pub async fn delete(
                     .await
                     .to_string(),
                 "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
-             whatever secrets the definition holds"
+             whatever secrets the service's answer holds"
                     .to_owned(),
             ];
-            if subject.summary_only {
-                warnings.push(
-                "the administrative route did not give the flow's definition, so the saved copy \
-                 says what kinds of steps it had and not what they did"
-                    .to_owned(),
-            );
+            match subject.told {
+                Told::Definition => {}
+                Told::Summary => warnings.push(
+                    "the administrative route did not give the flow's definition, so the saved \
+                     copy says what kinds of steps it had and not what they did"
+                        .to_owned(),
+                ),
+                Told::Nothing => warnings.push(
+                    "the administrative route did not give the flow's definition, and no summary \
+                     of it, so the saved copy says nothing of its steps"
+                        .to_owned(),
+                ),
             }
             let on_service = at.surface == Surface::Service;
             let request = if on_service {
@@ -940,7 +946,7 @@ fn save_copy(
     folder: Option<PathBuf>,
 ) -> Result<PathBuf> {
     let now = env.clock.now();
-    let (content, definition) = match subject.at.has_definition() {
+    let (content, definition) = match subject.told == Told::Definition {
         true => {
             let definition = subject.definition(tenant);
             (

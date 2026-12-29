@@ -8,7 +8,9 @@ use serde_json::{json, Value};
 use crate::admin::{self, Details, User, Which};
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::flow::{need_admin, open_admin, ChangeArgs, DeleteArgs, OnlyFlow};
+use crate::commands::flow::{
+    need_admin, open_admin, ChangeArgs, DeleteArgs, OnlyFlow, ENVIRONMENTS,
+};
 use crate::commands::run::{self, Filter};
 use crate::commands::{
     connection, default_environment, finish_table, flow, Options, Session, Table, Target,
@@ -99,7 +101,7 @@ pub struct RunsArgs {
     filter: Filter,
 }
 
-const SERVICE: Need = Need::Admin(&[&[ResourceName::FlowService]]);
+const SERVICE: Need = Need::Admin(&[ENVIRONMENTS, &[ResourceName::FlowService]]);
 
 impl AdminCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
@@ -118,6 +120,7 @@ impl AdminCommand {
             Self::Flow(FlowCommand::Owners(flow)) => {
                 need_admin(flow, target)?;
                 Ok(Need::Admin(&[
+                    ENVIRONMENTS,
                     &[ResourceName::FlowService],
                     &[ResourceName::Dataverse],
                 ]))

@@ -1181,7 +1181,10 @@ fn theirs(state: &str, row: bool) -> Value {
     let inner = found["properties"].as_object_mut().unwrap();
     inner.remove("definition");
     inner.insert("creator".to_owned(), json!({"objectId": STRANGER}));
-    inner.insert("definitionSummary".to_owned(), json!({"triggers": []}));
+    inner.insert(
+        "definitionSummary".to_owned(),
+        json!({"triggers": [{"type": "Recurrence"}]}),
+    );
     if row {
         inner.insert("workflowEntityId".to_owned(), json!(FLOW));
     }
@@ -1307,8 +1310,8 @@ async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
     assert!(warnings.contains("no run of it was seen"), "{warnings}");
     let digest = plan["digest"].as_str().unwrap();
     let approved = ["--yes", "--expect-digest", digest];
-    let refused = [&approved[..], &["--accept-unconditional"]].concat();
-    let told = admin(&world, "delete", &refused, 0).await["results"].clone();
+    let whole = [&approved[..], &["--accept-unconditional"]].concat();
+    let told = admin(&world, "delete", &whole, 0).await["results"].clone();
     assert_eq!(told["write"], "applied");
     let copies = copies(&world);
     assert_eq!(copies.len(), 1);
@@ -1333,5 +1336,152 @@ async fn w38_an_administrator_deletes_only_what_is_off_and_not_managed_and_guess
         let told = admin(&world, "delete", &["--dry-run"], 1).await;
         assert_eq!(told["error"]["code"], "NotSent", "{told}");
         assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// The first answer states a row in an environment that has no database, and the
+/// next one is silent about it.
+#[tokio::test]
+async fn w39_an_administrators_reads_that_contradict_each_other_change_nothing() {
+    for what in ["disable", "delete"] {
+        let world = administrator(false).await;
+        let state = match what {
+            "disable" => "Started",
+            _ => "Stopped",
+        };
+        let turns = vec![
+            Some(theirs(state, true)),
+            Some(theirs(state, false)),
+            Some(theirs(state, true)),
+            Some(theirs(state, false)),
+        ];
+        reads(&world.flow, &admin_path(), turns).await;
+        let told = admin(&world, what, &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// An ordinary reader keeps the last of two fields of one name.
+#[tokio::test]
+async fn w40_an_administrators_answer_with_a_field_twice_changes_nothing() {
+    let whole = theirs("Stopped", false).to_string();
+    for (once, twice) in [
+        (
+            r#""state":"Stopped""#,
+            r#""state":"Started","state":"Stopped""#,
+        ),
+        (r#""name":"#, r#""name":"x","name":"#),
+    ] {
+        assert!(whole.contains(once), "{whole}");
+        let body = whole.replacen(once, twice, 1);
+        let world = administrator(false).await;
+        Mock::given(method("GET"))
+            .and(path(admin_path()))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+            .mount(&world.flow)
+            .await;
+        let told = admin(&world, "delete", &["--dry-run"], 1).await;
+        assert!(told.to_string().contains("same key twice"), "{told}");
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// The administrative route can give a definition that the row does not.
+#[tokio::test]
+async fn w41_a_secret_that_only_the_first_answer_holds_is_not_printed() {
+    let world = administrator(true).await;
+    let mut first = theirs("Started", true);
+    first["properties"]["definition"] = json!({"actions": {"Send": {"type": "Http", "inputs": {
+        "headers": {"x-api-key": "canary-only-in-the-first"}
+    }}}});
+    answer(&world.flow, &admin_path(), &[], 200, first).await;
+    let mut there = row(1, 7);
+    there["name"] = json!("Uses canary-only-in-the-first");
+    answer(&world.dataverse, &row_path(), &[], 200, there).await;
+    // `World::run` fails on any canary, in either stream.
+    let plan = admin(&world, "disable", &["--dry-run"], 0).await["results"]["plan"].clone();
+    assert!(plan.to_string().contains("redacted"), "{plan}");
+}
+
+#[tokio::test]
+async fn w42_a_plan_says_what_the_copy_will_tell_and_an_unguarded_deletion_is_accepted_apart() {
+    let mut silent = theirs("Stopped", false);
+    let inner = silent["properties"].as_object_mut().unwrap();
+    inner.remove("definitionSummary");
+    let mut whole = theirs("Stopped", false);
+    whole["properties"]["definition"] = json!({"actions": {}});
+    for (found, says) in [
+        (theirs("Stopped", false), Some("what kinds of steps")),
+        (silent, Some("says nothing of its steps")),
+        (whole, None),
+    ] {
+        let world = administrator(false).await;
+        answer(&world.flow, &admin_path(), &[], 200, found).await;
+        let plan = admin(&world, "delete", &["--dry-run"], 0).await["results"]["plan"].clone();
+        let warnings = plan["warnings"].to_string();
+        match says {
+            Some(says) => assert!(warnings.contains(says), "{warnings}"),
+            None => assert!(!warnings.contains("did not give"), "{warnings}"),
+        }
+        let digest = plan["digest"].as_str().unwrap();
+        let approved = ["--yes", "--expect-digest", digest];
+        let told = admin(&world, "delete", &approved, 3).await;
+        assert_eq!(told["results"]["write"], "not_sent", "{told}");
+        assert!(changes(&world.flow).await.is_empty());
+        // The saved copy holds what the plan said.
+        takes(
+            &world.flow,
+            "DELETE",
+            &admin_path(),
+            ResponseTemplate::new(403),
+        )
+        .await;
+        let whole = [&approved[..], &["--accept-unconditional"]].concat();
+        admin(&world, "delete", &whole, 1).await;
+        let copies = copies(&world);
+        assert_eq!(copies.len(), 1);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&copies[0]).unwrap()).unwrap();
+        assert_eq!(saved["definition"].is_null(), says.is_some(), "{saved}");
+        if says.is_none() {
+            let route = &saved["definition"]["source"]["route"];
+            assert_eq!(route, "flow-service.admin-flow");
+        }
+    }
+}
+
+/// Only the environment's record tells whether Dataverse is needed.
+#[tokio::test]
+async fn w43_doctor_does_not_call_an_administrators_change_missing_for_want_of_dataverse() {
+    for (services, status) in [
+        (&ALL[..], "have"),
+        (&["flow-service", "power-platform-api"][..], "unknown"),
+        (&["power-platform-api", "dataverse"][..], "missing"),
+    ] {
+        let world = World::at_level(services, "admin-write").await;
+        for what in ["disable", "delete"] {
+            let whole = format!("admin flow {what} Dev Alpha");
+            let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
+            assert_eq!(told["results"][0]["status"], status, "{told}");
+        }
+    }
+}
+
+/// A service that every environment needs and that refused is not hidden by a
+/// doubt about Dataverse.
+#[tokio::test]
+async fn w43_a_refusal_of_the_flow_service_stays_missing_for_an_administrators_change() {
+    for services in [&ALL[..], &["flow-service", "power-platform-api"][..]] {
+        let world = World::at_level(services, "admin-write").await;
+        let list = "/providers/Microsoft.ProcessSimple/environments";
+        answer(&world.flow, list, &[], 403, json!({})).await;
+        let list = "/environmentmanagement/environments";
+        answer(&world.platform, list, &[], 200, json!({"value": []})).await;
+        let told = document(&world.run(&["doctor", "--json"]).await, 0);
+        let rows = told["results"].as_array().unwrap();
+        for command in ["admin flow disable", "admin flow delete"] {
+            let row = rows.iter().find(|row| row["check"] == command).unwrap();
+            assert_eq!(row["status"], "missing", "{row}");
+        }
     }
 }

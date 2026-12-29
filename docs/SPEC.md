@@ -479,6 +479,8 @@ an admin form for some calls and not for others).
 | `admin flow owners <env> <flow>` | read | F and D | 4 |
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
 | `admin run list <env> <flow>` | read | F | 4 |
+| `admin flow disable <env> <flow>` | write | D, or F without a database | 4 |
+| `admin flow delete <env> <flow>` | write | D, or F without a database | 4 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
@@ -1587,8 +1589,13 @@ not be dropped without editing this table.
 | `w34` | An administrator's change needs its own access level and an environment |
 | `w35` | Somebody else's row is changed by its version |
 | `w36` | Somebody else's flow without a row is changed by the administrative route, and its creator is not called its owner |
-| `w37` | An administrator's deletion says that the copy has no definition |
+| `w37` | An administrator's deletion says that the definition was not given |
 | `w38` | An administrator deletes only what is off and not managed, and no place is guessed |
+| `w39` | An administrator's reads that contradict each other about a row change nothing |
+| `w40` | An administrative answer with one field twice changes nothing |
+| `w41` | A secret that only the administrative answer holds is not printed |
+| `w42` | The plan of an administrator's deletion says what the copy tells of the steps, and an unguarded one is accepted apart |
+| `w43` | An administrator's change needs Dataverse only where the environment has a database |
 
 ### 9.3 Defects that look present in those projects today
 

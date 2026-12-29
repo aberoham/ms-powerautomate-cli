@@ -1,7 +1,8 @@
 # What `paflow` changes, and how it asks
 
 `paflow flow disable <environment> <flow>` turns one flow off. `paflow flow delete <environment> <flow>` deletes one
-that is off. **No other command changes anything in a tenant.** This page says what stands between typing such a
+that is off. `paflow admin flow disable` and `paflow admin flow delete` do the same with other people's flows. **No other
+command changes anything in a tenant.** This page says what stands between typing such a
 command and the change.
 
 ## The steps
@@ -62,7 +63,8 @@ itself.**
 - A flow that a service suspended, as far as that service was asked. With `workflow:<id>` only the row in Dataverse
   is read, so what the flow service alone knows is not seen.
 - A flow that is not an ordinary cloud flow, and one of which something is not known: its owner, whether it is
-  managed, its definition, its version or, on the flow service, when it was last changed.
+  managed, its definition, its version or, on the flow service, when it was last changed. The `admin` commands go on without a
+  definition where the service gives none.
 
 **An access level and `--no-write` are safety catches inside `paflow`.** Another program that reads the saved sign-in is not
 held by them. [auth.md](auth.md) says what is.
@@ -82,8 +84,8 @@ held by them. [auth.md](auth.md) says what is.
 approval. They need `paflow auth login --access admin-write` and an app registration made with `--with-writes` and `--with-admin`.
 Your role decides what the services let you change.
 
-**In an environment without a database, the copy saved before a deletion has no definition,** because the service does not give one to
-an administrator. The plan says so. Ask the owner for `paflow flow definition` first if you may want to know what the flow did.
+**In an environment without a database, the copy saved before a deletion can lack the definition,** because the service gives an
+administrator a summary of the steps at most. The plan says what the copy will hold. Ask the owner for `paflow flow definition` first if you may want to know what the flow did.
 
 ## Turning a flow off
 
@@ -100,7 +102,8 @@ environment can restore a flow for 21 days (Docs). Nobody has tried that with a 
   `--expect-digest`. In an environment without a database it also needs `--accept-unconditional`, because the service
   cannot guard that request (see "Where the flow is changed").
 - **A copy is saved first,** in `backups` in the configuration folder, or in the folder that `--backup-dir` names. If that
-  fails, nothing is deleted. The copy holds the definition and the service's whole answer, **with any secret in them**,
+  fails, nothing is deleted. The copy holds the service's whole answer and, except as said under
+  "Other people's flows", the definition, **with any secret in them**,
   and is never overwritten or removed. It is a record: no command turns it back into a flow. It stays when the
   deletion is not carried out after all, and the result names it. **Choose a folder for `--backup-dir` that only you can
   open:** on Windows the copy takes the access rules of its folder, and anyone who may change a folder can remove what is
