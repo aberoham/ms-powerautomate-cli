@@ -682,6 +682,10 @@ async fn r15_two_services_join_only_on_the_link_that_is_stated() {
     // A state counts when either has it.
     let off = run(&world, &[&ALL[..], &["--state", "off"]].concat(), 0).await;
     assert_eq!(joins(&off), [("Alpha", "confirmed")]);
+    let on = run(&world, &[&ALL[..], &["--state", "on"]].concat(), 0).await;
+    assert_eq!(joins(&on)[0], ("Alpha", "confirmed"));
+    let none = run(&world, &[&ALL[..], &["--state", "suspended"]].concat(), 0).await;
+    assert_eq!(joins(&none), []);
     let one = run(&world, &[&ALL[..], &["--limit", "1"]].concat(), 0).await;
     assert_eq!(one["outcome"]["limited"], true);
     assert_eq!(joins(&one), [("Alpha", "confirmed")]);
@@ -725,6 +729,16 @@ async fn r15_links_that_contradict_each_other_join_nothing() {
     asked_for(&world, &format!("workflowid eq {ONE}"), vec![classic]).await;
     let listed = run(&world, &ALL, 4).await;
     assert_eq!(joins(&listed), [("Alpha", "unresolved")]);
+
+    // Each has a name that is right by its own account, and they differ on it.
+    let mut other = named(ABSENT, ONE, "Beta");
+    other["properties"]["workflowUniqueId"] = json!(ABSENT);
+    let world = both(
+        vec![named(ONE, ONE, "Alpha"), other],
+        vec![row(ONE, "Row", 1)],
+    )
+    .await;
+    assert_eq!(joins(&run(&world, &ALL, 4).await), apart);
 
     // The several names that the service has for one flow are no contradiction.
     let world = both(
@@ -919,6 +933,18 @@ async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
         paths(sent(&world.dataverse).await),
         [on_row(ONE), on_row(ONE)]
     );
+
+    // Another id of the row leads there through the row, and not as it is.
+    let by_unique = [("$filter", format!("workflowidunique eq {UNIQUE}"))];
+    let by_unique = by_unique
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
+    let rows = json!({"value": [row(ONE, "Alpha", 1)]});
+    answer(&world.dataverse, ROWS, &by_unique, 200, rows).await;
+    let typed = format!("unique:{UNIQUE}");
+    let args = ["flow", "get", ENVIRONMENT, &typed, "--source", "service"];
+    let found = run(&world, &args, 0).await;
+    assert_eq!(found["results"]["reference"], format!("service:{ONE}"));
 
     // No link, and a link to another row.
     let mut unlinked = on_service(ABSENT, "Beta", "Started");

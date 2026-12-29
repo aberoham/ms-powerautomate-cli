@@ -111,7 +111,8 @@ pub async fn list(
         (Surface::Dataverse, &mut dataverse),
     ] {
         let name = surface.name().as_str();
-        source.covers = Some(surface.covers().to_owned());
+        // What it could show says nothing where it was not read.
+        source.covers = was_read(source).then(|| surface.covers().to_owned());
         sources.insert(name.to_owned(), source.clone());
         required.push(name);
     }
@@ -158,6 +159,8 @@ fn unread(surface: Surface, session: &Session, error: &PaflowError) -> Source {
             SignIn::Declined | SignIn::NotOnRegistration | SignIn::NotInTenant | SignIn::Untried,
         ) => SourceStatus::NotConsented,
         Some(_) => SourceStatus::SignInNeeded,
+        // No token could be got silently, whatever the reason.
+        None if error.oauth().is_some() => SourceStatus::SignInNeeded,
         None if !surface.reachable(&session.credential) => SourceStatus::SignInNeeded,
         None => SourceStatus::Failed,
     };
@@ -254,9 +257,15 @@ fn names(record: &Flow, row: Option<&Flow>) -> bool {
     is(link(record).as_deref())
         || match row {
             // The row's own word on it counts, and not what the record says.
-            Some(row) => unique(row) || resource(row),
+            Some(row) => (unique(row) || resource(row)) && one_unique([record, row]),
             None => unique(record),
         }
+}
+
+/// Whether these records of one row state no two `workflowidunique`.
+fn one_unique<'a>(records: impl IntoIterator<Item = &'a Flow>) -> bool {
+    let all = records.into_iter().filter_map(|flow| flow.unique.as_ref());
+    all.collect::<HashSet<_>>().len() < 2
 }
 
 fn combine(
@@ -288,7 +297,9 @@ fn combine(
         .filter(|(id, all)| {
             known.others.contains(*id)
                 || all.iter().any(|record| two_links(record))
-                || (all.len() > 1 && !all.iter().all(|record| names(record, row(id))))
+                || (all.len() > 1
+                    && !(one_unique(all.iter().copied())
+                        && all.iter().all(|record| names(record, row(id)))))
         })
         .map(|(id, _)| id.clone())
         .collect();

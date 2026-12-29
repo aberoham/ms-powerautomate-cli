@@ -582,3 +582,20 @@ async fn text_that_reorders_a_line_is_escaped_in_json() {
     let name = &document(&run, 0)["results"][0]["name"];
     assert_eq!(name, "Dev\u{202e}oproD");
 }
+
+#[tokio::test]
+async fn doctor_wants_both_services_where_a_command_does() {
+    let row = "flow get one workflow:00000000-0000-4000-8000-000000000001 --source service";
+    for (service, expected) in [
+        (&["power-platform-api", "flow-service"][..], "missing"),
+        (&["power-platform-api", "dataverse"], "missing"),
+        (&["power-platform-api", "flow-service", "dataverse"], "have"),
+    ] {
+        let world = World::with(service).await;
+        for command in ["flow list Dev --source all", row] {
+            let run = world.run(&["doctor", "--for", command, "--json"]).await;
+            let status = document(&run, 0)["results"][0]["status"].clone();
+            assert_eq!(status, expected, "{command} with {service:?}");
+        }
+    }
+}
