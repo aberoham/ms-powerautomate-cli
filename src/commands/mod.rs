@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::cli::Outcome;
+use crate::cli::{printable, Outcome};
 use crate::config::{Account, Config};
 use crate::credential::{Credential, StoredTokens};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::http::{HttpClient, Settings, Transport};
-use crate::output::{escape_invisible, sanitize, Completeness, OutputFormat, OutputOptions};
+use crate::output::{sanitize, Completeness, OutputFormat, OutputOptions};
 use crate::token::TokenProvider;
 
 pub mod auth;
@@ -338,14 +338,20 @@ pub fn finish_table(
         let document = options.output.document(results, count, outcome)?;
         return Ok(Outcome::finished(code, Some(document)));
     }
+    // The scope comes first, as in JSON: rows whose scope cannot be told are
+    // not printed.
+    if !outcome.is_plainly_complete() {
+        let told = serde_json::json!({ "outcome": outcome });
+        let (_, line) = printable(env, &told, false).ok_or_else(|| {
+            PaflowError::message("what the list leaves out cannot be told without a secret")
+        })?;
+        env.stderr.write_all(&line)?;
+        env.stderr.flush()?;
+    }
     let plain = options.output.format == OutputFormat::Plain;
     if !plain {
         writeln!(env.stdout, "{}", sanitize(title))?;
     }
     table.write(&mut env.stdout, plain)?;
-    if !outcome.is_plainly_complete() {
-        let told = serde_json::json!({ "outcome": outcome }).to_string();
-        writeln!(env.stderr, "{}", escape_invisible(&told))?;
-    }
     Ok(Outcome::finished(code, None))
 }

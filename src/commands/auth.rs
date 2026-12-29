@@ -540,6 +540,11 @@ async fn change(
 
 async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result<Outcome> {
     may_ask(options)?;
+    if options.env_is_flag && args.how.dataverse_org.is_some() {
+        return Err(PaflowError::message(
+            "--env and --dataverse-org both name an organisation; give one of them",
+        ));
+    }
     let mut credential = stored(env, options)?;
     let (resource, expected) = match args.named()? {
         Some(resource) => (resource, None),

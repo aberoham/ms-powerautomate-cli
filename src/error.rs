@@ -105,7 +105,8 @@ pub enum PaflowError {
     OtherOrganisation,
 
     #[error("there is no such environment, or this account cannot open it")]
-    EnvironmentNotFound,
+    /// With the refusal that showed it, unless a whole list did.
+    EnvironmentNotFound(Option<Box<ApiError>>),
 
     #[error("interrupted")]
     Interrupted,
@@ -168,7 +169,10 @@ impl PaflowError {
             Self::NotSignedIn => ("NotSignedIn", 0),
             Self::NoDataverse => ("NoDataverse", 0),
             Self::OtherOrganisation => ("OtherOrganisation", 0),
-            Self::EnvironmentNotFound => ("EnvironmentNotFound", 0),
+            Self::EnvironmentNotFound(refusal) => (
+                "EnvironmentNotFound",
+                refusal.as_ref().map_or(0, |refusal| refusal.status),
+            ),
             Self::Interrupted => ("Interrupted", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),
             Self::CredentialLockFailed { .. } => ("CredentialLockFailed", 0),
@@ -184,6 +188,7 @@ impl PaflowError {
     pub fn api(&self) -> Option<&ApiError> {
         match self {
             Self::Api(error) => Some(error),
+            Self::EnvironmentNotFound(refusal) => refusal.as_deref(),
             Self::Context { source, .. } => source.api(),
             _ => None,
         }
@@ -204,6 +209,7 @@ impl PaflowError {
             Self::NotJson {
                 route, request_ids, ..
             } => Some((route, request_ids)),
+            Self::EnvironmentNotFound(Some(error)) => Some((error.route.name, &error.request_ids)),
             Self::Context { source, .. } => source.answered(),
             _ => None,
         }

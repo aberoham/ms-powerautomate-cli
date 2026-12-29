@@ -137,8 +137,8 @@ enum Command {
     #[command(subcommand, about = "Environments")]
     Env(EnvCommand),
     #[command(
-        about = "Show what this sign-in can do, and how that is known; --env adds one \
-environment"
+        about = "Show what this sign-in can do, and how that is known; --env looks at \
+one environment"
     )]
     Doctor(DoctorArgs),
     #[command(subcommand, about = "Sign in and out, and see what a sign-in covers")]
@@ -720,7 +720,7 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// the serialised bytes still match a secret, which can only happen outside
 /// string contents (a number, say); byte redaction there would break the
 /// JSON, so the caller fails closed instead.
-fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
+pub(crate) fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
     let safe = env.redactor.redact_value(value);
     let mut text = if pretty {
         serde_json::to_string_pretty(&safe).ok()?

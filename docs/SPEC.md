@@ -1040,7 +1040,7 @@ Commands     flow list                have     flow service: flows you own or th
 Commands     admin flow list          unknown  not tried: access level read does not use it
 ```
 
-`doctor --env <env>` adds: whether the environment has a database and how its organisation was
+`doctor --env <env>` looks at one environment instead, and only when the flag is typed: whether the environment has a database and how its organisation was
 bound; a token for that host; `WhoAmI`; whether the caller may read `workflow`, `flowrun`,
 `flowevent`, `solution`, `connectionreference` and the environment variable tables; whether
 `workflow` enforces ETags; whether the flow service lists flows there; whether `flowrun` retention

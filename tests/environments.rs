@@ -217,6 +217,9 @@ async fn r25_no_environment_is_told_apart_from_no_dataverse() {
     answer(&world.flow, &format!("{FLOW}/{missing}"), &[], 403, refusal).await;
     let run = world.run(&["env", "get", missing, "--json"]).await;
     assert_eq!(failure_code(&run), "EnvironmentNotFound");
+    let error = document(&run, 1)["error"].clone();
+    assert_eq!(error["status"], 403);
+    assert_eq!(error["route"], "flow-service.environment");
     // Another 403 proves nothing about the environment.
     let world = World::with(&["flow-service"]).await;
     answer(
@@ -285,6 +288,8 @@ async fn r37_the_organisation_is_the_one_in_the_environments_record() {
     let checks = document(&run, 0)["results"].clone();
     assert_eq!(checks[2]["check"], "organisation");
     assert_ne!(checks[2]["status"], "have");
+    let evidence = checks[2]["evidence"].as_str().unwrap();
+    assert!(evidence.contains("not the one"), "{evidence}");
 
     // `org:` reaches that organisation alone, and no environment service.
     let world = World::new().await;
@@ -351,7 +356,28 @@ async fn doctor_says_what_is_missing_and_what_is_unknown() {
     // It broke. That is not a refusal.
     assert_eq!(status("power-platform-api"), "unknown");
     assert_eq!(status("dataverse"), "missing");
-    assert_eq!(status("env list"), "have");
+    // The command would use the service that just broke.
+    assert_eq!(status("env list"), "unknown");
+
+    // Without a service that knows environments there is still a report.
+    let world = World::with(&["dataverse"]).await;
+    let run = world.run(&["doctor", "--env", ENVIRONMENT, "--json"]).await;
+    assert_eq!(document(&run, 0)["results"][0]["status"], "missing");
+    // `--env` is not ignored where it means nothing.
+    for args in [
+        &["env", "default", "--env", ENVIRONMENT][..],
+        &[
+            "auth",
+            "add-resource",
+            "dataverse",
+            "--env",
+            ENVIRONMENT,
+            "--dataverse-org",
+            HOST,
+        ],
+    ] {
+        assert_eq!(world.run(args).await.outcome.exit_code, 1);
+    }
 
     // `--for` runs nothing.
     let world = World::with(&["dataverse"]).await;

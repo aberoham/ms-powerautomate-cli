@@ -146,6 +146,8 @@ async fn refusing() -> MockServer {
     Mock::given(wiremock::matchers::any())
         .respond_with(ResponseTemplate::new(418))
         .with_priority(200)
+        // Seen when the server is dropped, also if the code swallowed the 418.
+        .expect(0)
         .mount(&server)
         .await;
     server

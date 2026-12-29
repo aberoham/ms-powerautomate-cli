@@ -2,6 +2,8 @@
 //! section 6). `doctor` prints it. A command states its need for the
 //! invocation at hand, beside its definition.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use crate::credential::{Credential, ResourceName, State};
@@ -33,14 +35,36 @@ impl Status {
     }
 }
 
+/// What reads showed about each service: now, or else at sign-in.
+pub type Seen = BTreeMap<ResourceName, Status>;
+
+/// A refusal at sign-in may be over by now, so it leaves things open.
+fn seen(credential: &Credential, name: ResourceName, now: &Seen) -> Status {
+    let at_sign_in = || {
+        let record = credential.resources.get(&name)?;
+        let read = record.read.as_deref()?;
+        (read != "permitted").then_some(Status::Unknown)
+    };
+    let found = now.get(&name).copied().or_else(at_sign_in);
+    found.unwrap_or(Status::Have)
+}
+
 impl Need {
-    pub fn judge(self, credential: &Credential) -> (Status, String) {
+    pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
         let Self::FirstOf(names) = self else {
             return (Status::Have, "needs no service".to_owned());
         };
         let have = |name: &&ResourceName| credential.state(**name) == State::Have;
         match names.iter().find(have) {
-            Some(name) => (Status::Have, format!("uses {}", name.as_str())),
+            // The command would use this one, whatever the others can do.
+            Some(name) => {
+                let status = seen(credential, *name, now);
+                let failed = match status {
+                    Status::Have => "",
+                    _ => ", where a read failed",
+                };
+                (status, format!("uses {}{failed}", name.as_str()))
+            }
             None => {
                 let states: Vec<String> = names
                     .iter()

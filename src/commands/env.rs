@@ -11,7 +11,7 @@ use crate::commands::{
 };
 use crate::env::Env;
 use crate::environment::{self, Environment, Environments, Source};
-use crate::error::Result;
+use crate::error::{PaflowError, Result};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum EnvCommand {
@@ -108,6 +108,11 @@ async fn get(env: &mut Env, options: &Options, named: Option<String>) -> Result<
 }
 
 async fn default(env: &mut Env, options: &Options, wanted: Option<String>) -> Result<Outcome> {
+    if options.env_is_flag {
+        return Err(PaflowError::message(
+            "'env default' takes the environment as its argument, and not --env",
+        ));
+    }
     let Some(wanted) = wanted else {
         let (_, config) = load_config(env)?;
         let (name, account) = config.account(options.account.as_deref())?;

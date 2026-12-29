@@ -252,11 +252,13 @@ async fn one(transport: &Transport, source: Source, id: &str) -> Result<Environm
         // Its kind weighs stronger evidence first, such as a claims challenge.
         let absent = error.api().is_some_and(|api| match api.kind {
             ErrorKind::NotFoundOrHidden => true,
-            ErrorKind::AccessDenied => api.code == "EnvironmentAccessDenied",
+            ErrorKind::AccessDenied => {
+                source == Source::FlowService && api.code == "EnvironmentAccessDenied"
+            }
             _ => false,
         });
         match absent {
-            true => PaflowError::EnvironmentNotFound,
+            true => PaflowError::EnvironmentNotFound(error.api().cloned().map(Box::new)),
             false => error,
         }
     })?;
@@ -299,7 +301,7 @@ pub async fn find(transport: &Transport, source: Source, wanted: &str) -> Result
     }
     match matches.pop() {
         Some(found) => Ok(found),
-        None if nameless.is_empty() => Err(PaflowError::EnvironmentNotFound),
+        None if nameless.is_empty() => Err(PaflowError::EnvironmentNotFound(None)),
         // One of these could be the one that was meant.
         None => Err(PaflowError::message(format!(
             "no environment is listed under that name, but {} gives no name for some; if you mean \

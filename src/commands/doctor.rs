@@ -4,7 +4,7 @@
 use clap::Args;
 use serde_json::{json, Value};
 
-use crate::capability::{Need, Status};
+use crate::capability::{Need, Seen, Status};
 use crate::cli::Outcome;
 use crate::commands::{finish_table, Options, Session, Table};
 use crate::credential::{Credential, ResourceName, State};
@@ -57,7 +57,7 @@ fn verdict(error: &PaflowError) -> (Status, String) {
         error,
         PaflowError::SignInNeeded { .. }
             | PaflowError::NoDataverse
-            | PaflowError::EnvironmentNotFound
+            | PaflowError::EnvironmentNotFound(_)
     ) || error
         .api()
         .is_some_and(|api| matches!(api.status, 401 | 403))
@@ -82,16 +82,23 @@ pub async fn run(
     asked: Option<Need>,
 ) -> Result<Outcome> {
     let mut table = Table::new(options, &["SECTION", "CHECK", "STATUS", "EVIDENCE"])?;
+    // The variable is a default for other commands. It does not turn the whole
+    // report into one about an environment.
     let target = options
         .env
         .as_deref()
+        .filter(|_| options.env_is_flag)
         .map(|text| EnvironmentRef::parse(&crate::cloud::PUBLIC, text))
         .transpose()?;
     let session = Session::of(env, options, credential)?;
     let mut report = Report::default();
     match (asked, args.command, target) {
         (Some(need), Some(command), _) => {
-            report.add("Commands", command.trim(), need.judge(&session.credential));
+            report.add(
+                "Commands",
+                command.trim(),
+                need.judge(&session.credential, &Seen::new()),
+            );
         }
         (_, _, Some(EnvironmentRef::Organisation(host))) => {
             let bound = OrgBinding::direct(&session.transport, &host).await;
@@ -108,12 +115,12 @@ pub async fn run(
             );
         }
         (_, _, Some(EnvironmentRef::IdOrName(wanted))) => {
-            one_environment(&session, &wanted, &mut report).await?;
+            one_environment(&session, &wanted, &mut report).await;
         }
         (_, _, None) => {
-            everything(&session, &mut report).await?;
+            let seen = everything(&session, &mut report).await;
             for (command, need) in commands {
-                report.add("Commands", command, need.judge(&session.credential));
+                report.add("Commands", command, need.judge(&session.credential, &seen));
             }
         }
     }
@@ -146,7 +153,8 @@ pub async fn run(
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 
-async fn everything(session: &Session, report: &mut Report) -> Result<()> {
+async fn everything(session: &Session, report: &mut Report) -> Seen {
+    let mut seen = Seen::new();
     for source in [Source::FlowService, Source::PowerPlatformApi] {
         let name = source.name();
         let state = session.credential.state(name);
@@ -170,6 +178,7 @@ async fn everything(session: &Session, report: &mut Report) -> Result<()> {
             },
             _ => (Status::Missing, state.explanation().to_owned()),
         };
+        seen.insert(name, found.0);
         report.add("Services", name.as_str(), found);
     }
     let state = session.credential.state(ResourceName::Dataverse);
@@ -181,16 +190,19 @@ async fn everything(session: &Session, report: &mut Report) -> Result<()> {
         _ => (Status::Missing, state.explanation().to_owned()),
     };
     report.add("Services", ResourceName::Dataverse.as_str(), dataverse);
-    Ok(())
+    seen
 }
 
-async fn one_environment(session: &Session, wanted: &str, report: &mut Report) -> Result<()> {
-    let source = Source::choose(&session.credential)?;
+async fn one_environment(session: &Session, wanted: &str, report: &mut Report) {
+    let source = match Source::choose(&session.credential) {
+        Ok(source) => source,
+        Err(error) => return report.add("Environment", "record", verdict(&error)),
+    };
     let found = match environment::find(&session.transport, source, wanted).await {
         Ok(found) => found,
         Err(error) => {
             report.add("Environment", "record", verdict(&error));
-            return Ok(());
+            return;
         }
     };
     let named = format!("{}, from {}", found.title(), source.name().as_str());
@@ -207,15 +219,18 @@ async fn one_environment(session: &Session, wanted: &str, report: &mut Report) -
         ),
     };
     report.add("Dataverse", "database", database);
-    if matches!(found.database, Database::Organisation { .. }) {
+    if let Database::Organisation { id, .. } = &found.database {
         let bound = match OrgBinding::of(&session.transport, &found).await {
             Ok(_) => (
                 Status::Have,
-                "it answered this account, and is the one in the record".to_owned(),
+                match id {
+                    Some(_) => "it answered this account, and is the one in the record",
+                    None => "it answered this account; the record gives no id to compare",
+                }
+                .to_owned(),
             ),
             Err(error) => verdict(&error),
         };
         report.add("Dataverse", "organisation", bound);
     }
-    Ok(())
 }
