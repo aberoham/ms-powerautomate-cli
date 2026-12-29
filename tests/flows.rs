@@ -978,3 +978,20 @@ async fn r18_from_one_service_to_the_other_goes_only_the_stated_link() {
         assert!(told.contains(why), "{told}");
     }
 }
+
+#[tokio::test]
+async fn an_empty_list_says_that_it_proves_nothing() {
+    let world = world().await;
+    answer(&world.flow, &flows(), &[], 200, json!({"value": []})).await;
+    answer(&world.dataverse, ROWS, &[], 200, json!({"value": []})).await;
+    let shown = world.run(&["flow", "list", ENVIRONMENT]).await;
+    let told = shown.captured.stderr.text();
+    assert!(told.contains("does not prove"), "{told}");
+    let checked = run(&world, &["doctor", "--env", ENVIRONMENT], 0).await;
+    let rows = checked["results"].as_array().unwrap();
+    let rows: Vec<&Value> = rows.iter().filter(|row| row["check"] == "flows").collect();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert!(row["evidence"].as_str().unwrap().contains("no flow in it"));
+    }
+}

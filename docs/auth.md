@@ -114,7 +114,8 @@ if a service still needs consent. `paflow auth status` then shows which services
   organisation, at sign-in or later: `--dataverse-org https://contoso.crm.dynamics.com`.
 - `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). It needs
   a registration made with `--with-writes`. The default is `read`.
-- Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input` they refuse.
+- Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input`, `auth login` refuses, and
+  `auth add-resource` does what it can without a person and refuses when one is needed.
 
 ## 5. Where the sign-in is kept
 

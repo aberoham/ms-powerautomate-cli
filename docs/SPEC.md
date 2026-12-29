@@ -168,7 +168,8 @@ Dataverse organisation that cannot be discovered is named as the target itself, 
 (sections 3.4 and 5.3).
 
 **`--no-input`** means that nothing prompts: no browser, no code to type, no question. `auth login`
-and `auth add-resource` refuse under it before any request. **No other command ever starts a
+refuses under it before any request. `auth add-resource` first tries the silent way, which is often enough, and refuses
+where a person would have to sign in. **No other command ever starts a
 sign-in**, with or without the flag: a token is got silently, or the command says which `auth`
 command to run (section 5.2, R-39).
 
@@ -1463,7 +1464,7 @@ not be dropped without editing this table.
 | R-36 | `--results-only` and `--select` cannot hide an outcome that is not plainly complete | this review | 0.1 for `--results-only`; 1.4 for `--select` |
 | R-37 | For a named environment the Dataverse host comes from that environment's record alone. An `org:` target reaches Dataverse only and is never joined | this review | 1.4; 1.8 for the join |
 | R-38 | A file the user named is written through a private temporary file and put in place by an operation that cannot replace: never over an existing file without `--force`, never through a link. The tool's own files are replaced atomically | m365#6215; `spo` | 0.1 the primitive; 1.7 exports |
-| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and they refuse under `--no-input` before any request | `spo`; this review | 1.3 |
+| R-39 | Only `auth login` and `auth add-resource` start a sign-in, and never under `--no-input`: the one refuses before any request, the other once the silent way has failed | `spo`; this review | 1.3 |
 | R-40 | Identity-protocol requests go only to the cloud's authority, on fixed paths, and carry no tenant data | this review | 1.3 |
 
 **The rules for writes** are those of section 7.2. Their tests are in `tests/writes.rs`:

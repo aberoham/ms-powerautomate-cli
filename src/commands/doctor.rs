@@ -317,7 +317,12 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
         let found = match state {
             State::Have | State::Deferred => {
                 match flow::answers(&session.transport, place, surface).await {
-                    Ok(()) => (Status::Have, "a list was answered".to_owned()),
+                    Ok(true) => (Status::Have, "a list was answered".to_owned()),
+                    Ok(false) => (
+                        Status::Have,
+                        "a list was answered, with no flow in it that this account can see"
+                            .to_owned(),
+                    ),
                     Err(error) => verdict(&error),
                 }
             }

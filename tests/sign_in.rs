@@ -596,9 +596,21 @@ async fn r39_only_login_and_add_resource_ask_and_not_under_no_input() {
         "--no-input",
         "--json",
     ];
-    assert!(failure(&world.run(&args).await).contains("--no-input"));
     let after = world.identity.received_requests().await.unwrap().len();
     assert_eq!(before, after);
+    // Where the silent way is enough, nobody is needed. Where it is not, the
+    // refusal comes before any code is shown.
+    let asked = world.fake.log().len();
+    for code in [65001, 50076] {
+        world.fake.with(|state| {
+            state.refuse_silently.insert("api.powerplatform", code);
+        });
+        assert!(failure(&world.run(&args).await).contains("--no-input"));
+    }
+    let log = world.fake.log()[asked..].to_vec();
+    assert!(log.iter().all(|line| line.starts_with("redeem")), "{log:?}");
+    world.fake.with(|state| state.refuse_silently.clear());
+    results(&world.run(&args).await);
 }
 
 #[tokio::test]
