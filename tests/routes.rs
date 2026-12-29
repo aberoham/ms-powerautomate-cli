@@ -52,7 +52,8 @@ fn r29_only_the_transport_sends_and_changes_have_one_way_in() {
         // One place chooses a method, by the write route it was given.
         assert_eq!(code.matches(".post(").count(), 1);
         assert_eq!(code.matches(".patch(").count(), 1);
-        for method in [".put(", ".delete(", ".request(", ".execute(", "Method::PUT"] {
+        assert_eq!(code.matches(".delete(").count(), 1);
+        for method in [".put(", ".request(", ".execute(", "Method::PUT"] {
             assert!(!code.contains(method), "{name} has {method}");
         }
         assert_eq!(code.matches(".send()").count(), 1);

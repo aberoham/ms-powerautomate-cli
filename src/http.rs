@@ -664,6 +664,7 @@ impl Transport {
             None => client.get(wire),
             Some(Method::Post) => client.post(wire),
             Some(Method::Patch) => client.patch(wire),
+            Some(Method::Delete) => client.delete(wire),
         };
         let mut request = request
             .timeout(self.settings.timeout)
@@ -931,7 +932,7 @@ fn too_long(asked: Duration) -> String {
     )
 }
 
-fn random(bytes: &mut [u8]) -> Result<()> {
+pub fn random(bytes: &mut [u8]) -> Result<()> {
     getrandom::fill(bytes)
         .map_err(|error| PaflowError::message(format!("no random numbers: {error}")))
 }

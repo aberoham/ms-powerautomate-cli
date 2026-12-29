@@ -125,6 +125,11 @@ impl World {
             .unwrap();
     }
 
+    #[allow(dead_code)]
+    pub fn config_dir(&self) -> std::path::PathBuf {
+        self.harness.config_dir().to_path_buf()
+    }
+
     pub async fn run(&self, args: &[&str]) -> Run {
         self.run_with(args, |_| ()).await
     }

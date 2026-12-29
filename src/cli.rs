@@ -320,6 +320,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("flow diff", "contoso-dev contoso-flow flow.json"),
     ("flow disable", "contoso-dev contoso-flow"),
+    ("flow delete", "contoso-dev contoso-flow"),
 ];
 
 fn needs() -> Vec<(String, Need)> {

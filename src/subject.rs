@@ -9,6 +9,7 @@
 use serde_json::{json, Value};
 
 use crate::commands::Session;
+use crate::definition::Definition;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
@@ -51,6 +52,8 @@ pub struct Subject {
     /// The version of the row. The flow service gives none.
     pub e_tag: Option<String>,
     pub fingerprint: String,
+    /// The service's answer, unchanged.
+    raw: Vec<u8>,
 }
 
 impl Subject {
@@ -122,7 +125,7 @@ impl Subject {
                 Request::new(cloud, &WORKFLOW, resource, &[&at.id], &query)?
             }
         };
-        let record = transport.get(&request).await?;
+        let (record, raw) = transport.get_with_bytes(&request).await?;
         flow::hide(transport, &record);
         let (flow, content, version) = match at.surface {
             Surface::Service => {
@@ -182,7 +185,24 @@ impl Subject {
             flow,
             e_tag: version,
             fingerprint,
+            raw,
         })
+    }
+
+    /// All that was read of it, to keep before it goes.
+    pub fn definition(&self, tenant: Guid) -> Definition {
+        let place = [
+            ("environment", self.at.environment.clone()),
+            ("organisation", self.at.organisation.clone()),
+        ];
+        let place = place.into_iter().filter_map(|(name, id)| Some((name, id?)));
+        Definition::of(
+            self.flow.clone(),
+            self.at.surface,
+            tenant,
+            place.collect(),
+            self.raw.clone(),
+        )
     }
 
     /// Only an ordinary cloud flow is changed, and one that says so where its

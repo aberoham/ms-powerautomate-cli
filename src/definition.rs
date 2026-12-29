@@ -131,6 +131,28 @@ fn ordinary(flow: &Flow) -> Result<()> {
 }
 
 impl Definition {
+    /// Of an answer that was read and checked already.
+    pub fn of(
+        flow: Flow,
+        surface: Surface,
+        tenant: Guid,
+        place: Vec<(&'static str, String)>,
+        raw: Vec<u8>,
+    ) -> Self {
+        let route = match surface {
+            Surface::Service => &FLOW,
+            _ => &WORKFLOW,
+        };
+        Self {
+            flow,
+            surface,
+            route,
+            tenant,
+            place,
+            raw,
+        }
+    }
+
     /// What the surface stored, decoded and otherwise untouched (R-22).
     pub fn content(&self) -> Result<Value> {
         let record = strict(&self.raw)?;

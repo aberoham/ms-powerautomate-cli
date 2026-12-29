@@ -462,3 +462,249 @@ async fn doctor_knows_that_a_change_needs_its_own_level() {
         assert_eq!(told["results"][0]["status"], expected);
     }
 }
+
+const DELETE: [&str; 4] = ["flow", "delete", ENVIRONMENT, FLOW];
+
+fn gone(code: &str) -> ResponseTemplate {
+    let body = json!({"error": {"code": code, "message": "not there"}});
+    ResponseTemplate::new(404).set_body_json(body)
+}
+
+/// Reads give `before` through both plans of an approved change and the dry
+/// run ahead of it, and then `after`.
+async fn deletes(
+    database: bool,
+    before: Value,
+    after: Option<Value>,
+    code: &'static str,
+    response: ResponseTemplate,
+) -> World {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, database).await;
+    let (server, at) = match database {
+        true => (&world.dataverse, row_path()),
+        false => (&world.flow, flow_path()),
+    };
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| match count.fetch_add(1, Ordering::SeqCst) {
+        turn if turn < 2 + BEFORE => ResponseTemplate::new(200).set_body_json(&before),
+        _ => match &after {
+            Some(record) => ResponseTemplate::new(200).set_body_json(record),
+            None => gone(code),
+        },
+    };
+    Mock::given(method("GET"))
+        .and(path(at.as_str()))
+        .respond_with(next)
+        .mount(server)
+        .await;
+    takes(server, "DELETE", &at, response).await;
+    world
+}
+
+async fn digest(world: &World) -> String {
+    let args = [&DELETE[..], &["--dry-run", "--json"]].concat();
+    let told = document(&world.run(&args).await, 0);
+    told["results"]["plan"]["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Approved with the digest of a dry run.
+async fn delete(world: &World, more: &[&str], code: i32) -> Value {
+    let digest = digest(world).await;
+    let approved = ["--yes", "--json", "--expect-digest", &digest];
+    let args = [&DELETE[..], &approved, more].concat();
+    document(&world.run(&args).await, code)
+}
+
+fn copies(world: &World) -> Vec<std::path::PathBuf> {
+    let folder = world.config_dir().join("backups");
+    let Ok(found) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    found.map(|entry| entry.unwrap().path()).collect()
+}
+
+#[tokio::test]
+async fn w16_a_flow_that_is_off_is_deleted_by_its_version_and_a_copy_is_kept() {
+    let world = deletes(
+        true,
+        row(0, 7),
+        None,
+        "0x80040217",
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let told = delete(&world, &[], 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].method.as_str(), "DELETE");
+    assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+    assert!(made[0].body.is_empty());
+
+    let copies = copies(&world);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(told["saved_copy"], copies[0].to_str().unwrap());
+    let saved: Value = serde_json::from_slice(&std::fs::read(&copies[0]).unwrap()).unwrap();
+    assert_eq!(saved["format"], "paflow.backup/1");
+    assert_eq!(saved["definition"]["format"], "paflow.definition/1");
+    assert_eq!(saved["definition"]["ids"]["workflow"], FLOW);
+    assert_eq!(saved["definition"]["organisation"], ORGANISATION);
+    let answer: Value = serde_json::from_str(saved["answer"].as_str().unwrap()).unwrap();
+    assert_eq!(answer, row(0, 7));
+    // Nothing of the service is in its name.
+    let name = copies[0].file_name().unwrap().to_str().unwrap();
+    assert!(!name.contains("Alpha") && !name.contains(FLOW), "{name}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode(&copies[0]) & 0o777, 0o600);
+        assert_eq!(mode(copies[0].parent().unwrap()) & 0o777, 0o700);
+    }
+}
+
+#[tokio::test]
+async fn w17_what_cannot_be_undone_takes_more_than_yes() {
+    let world = deletes(
+        true,
+        row(0, 7),
+        None,
+        "0x80040217",
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let run = world
+        .run(&[&DELETE[..], &["--yes", "--json"]].concat())
+        .await;
+    assert_eq!(document(&run, 3)["error"]["code"], "DigestRequired");
+    assert!(changes(&world.dataverse).await.is_empty());
+    assert!(copies(&world).is_empty());
+
+    // Where the service cannot guard it, that is accepted by name.
+    let off = || record("Stopped");
+    let taken = || ResponseTemplate::new(200);
+    let world = deletes(false, off(), None, "FlowSoftDeleted", taken()).await;
+    let told = delete(&world, &[], 3).await;
+    assert_eq!(told["error"]["code"], "UnconditionalNotAccepted");
+    assert!(changes(&world.flow).await.is_empty());
+    let world = deletes(false, off(), None, "FlowSoftDeleted", taken()).await;
+    let told = delete(&world, &["--accept-unconditional"], 0).await;
+    assert_eq!(told["results"]["write"], "applied");
+    assert_eq!(changes(&world.flow).await.len(), 1);
+}
+
+#[tokio::test]
+async fn w18_a_person_types_which_flow() {
+    for (answer, count) in [
+        ("y", 0),
+        ("yes", 0),
+        ("", 0),
+        ("0000", 0),
+        ("Alpha", 0),
+        (&FLOW[..8], 1),
+    ] {
+        let world = deletes(
+            true,
+            row(0, 7),
+            None,
+            "0x80040217",
+            ResponseTemplate::new(204),
+        )
+        .await;
+        // The dry run takes the two reads that `deletes` has for it.
+        digest(&world).await;
+        let run = world
+            .run_with(&DELETE, |env| {
+                (env.stdin_is_terminal, env.stderr_is_terminal) = (true, true);
+                env.input = Arc::new(ScriptedInput::new(&[answer]));
+            })
+            .await;
+        assert_eq!(run.outcome.exit_code, if count == 1 { 0 } else { 3 });
+        assert_eq!(changes(&world.dataverse).await.len(), count, "{answer}");
+        assert_eq!(copies(&world).len(), count, "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn w19_only_a_flow_that_is_plainly_off_and_not_managed_is_deleted() {
+    for (key, value) in [
+        ("statecode", json!(1)),
+        ("statecode", json!(2)),
+        ("statecode", json!(9)),
+        ("ismanaged", json!(true)),
+        ("ismanaged", Value::Null),
+        ("modernflowtype", json!(1)),
+        ("@odata.etag", Value::Null),
+    ] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        let mut other = row(0, 7);
+        other[key] = value;
+        reads(&world.dataverse, &row_path(), vec![Some(other)]).await;
+        let run = world
+            .run(&[&DELETE[..], &["--dry-run", "--json"]].concat())
+            .await;
+        assert_eq!(document(&run, 1)["error"]["code"], "NotSent", "{key}");
+    }
+}
+
+/// A flow that cannot be found is not a flow that this request deleted.
+#[tokio::test]
+async fn w20_a_missing_flow_alone_proves_no_deletion() {
+    let taken = || ResponseTemplate::new(204);
+    let lost = || ResponseTemplate::new(504);
+    let off = || row(0, 7);
+    for (after, response, outcome, code) in [
+        (None, lost(), "unknown", 4),
+        (None, refusal(), "unknown", 4),
+        (None, gone("0x80048d02"), "unknown", 4),
+        (Some(off()), taken(), "not_applied", 4),
+        (Some(off()), lost(), "unknown", 4),
+        (Some(off()), refusal(), "rejected_unchanged", 1),
+        (Some(row(1, 8)), refusal(), "changed_by_other", 4),
+    ] {
+        let world = deletes(true, off(), after, "0x80040217", response).await;
+        let told = delete(&world, &[], code).await;
+        assert_eq!(told["results"]["write"], outcome, "{told}");
+        assert_eq!(changes(&world.dataverse).await.len(), 1);
+    }
+    // The flow service says that it was deleted, and 204 that it was before.
+    for response in [lost(), taken()] {
+        let world = deletes(false, record("Stopped"), None, "FlowSoftDeleted", response).await;
+        let told = delete(&world, &["--accept-unconditional"], 4).await;
+        assert_eq!(told["results"]["write"], "changed_by_other", "{told}");
+    }
+}
+
+#[tokio::test]
+async fn w21_without_a_copy_nothing_is_deleted() {
+    let world = deletes(
+        true,
+        row(0, 7),
+        None,
+        "0x80040217",
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let missing = world.config_dir().join("not-there");
+    delete(&world, &["--backup-dir", missing.to_str().unwrap()], 1).await;
+    assert!(changes(&world.dataverse).await.is_empty());
+
+    let world = deletes(
+        true,
+        row(0, 7),
+        None,
+        "0x80040217",
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let folder = world.config_dir().join("kept");
+    std::fs::create_dir(&folder).unwrap();
+    delete(&world, &["--backup-dir", folder.to_str().unwrap()], 0).await;
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    assert!(copies(&world).is_empty());
+}
