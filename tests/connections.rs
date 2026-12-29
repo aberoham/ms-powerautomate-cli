@@ -291,7 +291,8 @@ async fn a_permission_told_twice_is_one_and_rights_add_up() {
         "systemuserid": OWNER, "fullname": "Alex Example", "azureactivedirectoryobjectid": PERSON,
     }]});
     at_dataverse(&world, "systemusers", 200, users).await;
-    at_dataverse(&world, "teams", 200, json!({"value": []})).await;
+    let teams = json!({"value": [{"teamid": TEAM, "name": "Contoso Team"}]});
+    at_dataverse(&world, "teams", 200, teams).await;
     // A share without its rights is not a whole answer.
     let listed = run(&world, &["flow", "owners", ENVIRONMENT, SERVICE], 4).await;
     assert_eq!(listed["results"].as_array().unwrap().len(), 2);
@@ -324,6 +325,30 @@ async fn a_definition_whose_connections_cannot_be_read_does_not_say_that_there_a
             assert_eq!(listed["results"], json!([]), "{named}");
         }
     }
+}
+
+#[tokio::test]
+async fn somebody_whom_dataverse_does_not_name_leaves_the_list_open() {
+    let world = world(ALL, &[]).await;
+    let shares = "RetrieveSharedPrincipalsAndAccess(Target=@flow)";
+    at_dataverse(&world, shares, 200, json!({"PrincipalAccesses": []})).await;
+    at_dataverse(&world, "systemusers", 200, json!({"value": []})).await;
+    at_dataverse(&world, "teams", 200, json!({"value": []})).await;
+    let place = format!("org:{HOST}");
+    let listed = run(&world, &["flow", "owners", &place, ROW], 4).await;
+    assert_eq!(listed["results"][0]["ids"]["dataverse"], OWNER);
+}
+
+#[tokio::test]
+async fn connections_are_not_asked_of_an_organisation() {
+    let world = World::with(&[]).await;
+    let place = format!("org:{HOST}");
+    let ran = world.run(&["connection", "list", &place, "--json"]).await;
+    let told = document(&ran, 1)["error"]["message"].to_string();
+    let words = format!("connection list {place}");
+    let ran = world.run(&["doctor", "--for", &words, "--json"]).await;
+    let doctor = document(&ran, 1)["error"]["message"].to_string();
+    assert_eq!(told, doctor);
 }
 
 #[tokio::test]

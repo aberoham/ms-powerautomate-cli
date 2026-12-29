@@ -115,11 +115,15 @@ async fn read(session: &Session, place: &Place) -> Result<(Vec<Connection>, Sour
     let mut listing = transport.list(&request, None, None).await?;
     let mut rows = listing.read(Connection::read)?;
     let mut seen = std::collections::HashSet::new();
-    rows.retain(|row| seen.insert((row.connector.clone(), row.id.to_ascii_lowercase())));
-    let source = listing.source(
+    rows.retain(|row| {
+        let connector = row.connector.as_ref().map(|name| name.to_ascii_lowercase());
+        seen.insert((connector, row.id.to_ascii_lowercase()))
+    });
+    let mut source = listing.source(
         "connections of this environment that are yours or shared with you. An ordinary flow \
          outside of Dataverse is among them, with the connector shared_logicflows",
     );
+    source.items = Some(rows.len() as u64);
     Ok((rows, source))
 }
 
@@ -307,8 +311,9 @@ pub async fn of_flow(
                 for one in &mut uses {
                     let Some(id) = &one.connection else { continue };
                     let same = |other: &&Connection| {
+                        let connectors = one.connector.as_ref().zip(other.connector.as_ref());
                         other.id.eq_ignore_ascii_case(id)
-                            && (one.connector.is_none() || other.connector == one.connector)
+                            && connectors.is_none_or(|(one, other)| one.eq_ignore_ascii_case(other))
                     };
                     match all.iter().find(same) {
                         Some(connection) => {
@@ -511,7 +516,8 @@ async fn on_service(
     let mut rows = listing.read(Owner::on_service)?;
     let mut seen = std::collections::HashSet::new();
     rows.retain(|row| seen.insert((row.entra.clone(), row.role.clone())));
-    let source = listing.source("who the flow service gives the flow to, and in which role");
+    let mut source = listing.source("who the flow service gives the flow to, and in which role");
+    source.items = Some(rows.len() as u64);
     Ok((rows, source))
 }
 

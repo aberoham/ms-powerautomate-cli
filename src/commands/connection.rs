@@ -7,7 +7,7 @@ use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::{open_admin, open_any, OnlyFlow};
 use crate::commands::solution::{open, yes, In};
-use crate::commands::{finish_table, Options, Session, Table, Target};
+use crate::commands::{default_environment, finish_table, Options, Session, Table, Target};
 use crate::connection::{self, Connection, Owner, Use};
 use crate::credential::ResourceName;
 use crate::env::Env;
@@ -35,7 +35,7 @@ impl ConnectionCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
         let Self::List(place) = self;
         // `org:<host>` has none.
-        crate::commands::flow::need_platform(place.environment.as_deref(), target)?;
+        target.choose(place.environment.as_deref())?;
         Ok(Need::All(&[&[ResourceName::PowerPlatformApi]]))
     }
 }
@@ -55,6 +55,10 @@ pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -
         ],
     )?;
     let session = Session::open(env, options)?;
+    let default = default_environment(env, &session.credential)?;
+    let target = options.target(default.as_deref());
+    // What cannot be asked is refused before anything is sent.
+    target.choose(place.environment.as_deref())?;
     let place = open(env, options, &session, &place, Surface::Ppapi).await?;
     let Rows { rows, outcome } = connection::list(&session, &place).await?;
     for row in &rows {

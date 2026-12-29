@@ -96,9 +96,7 @@ const SERVICE: Need = Need::Admin(&[&[ResourceName::FlowService]]);
 
 impl AdminCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
-        let place = |environment: &Option<String>| {
-            crate::commands::flow::need_service(environment.as_deref(), target)
-        };
+        let place = |environment: &Option<String>| target.choose(environment.as_deref());
         match self {
             Self::Flow(FlowCommand::List(args)) => place(&args.environment).map(|_| SERVICE),
             Self::Flow(FlowCommand::Uses(args)) => {
@@ -141,7 +139,7 @@ async fn open(
     admin::allowed(&session.credential)?;
     let default = default_environment(env, &session.credential)?;
     let target = options.target(default.as_deref());
-    crate::commands::flow::need_service(environment, target)?;
+    target.choose(environment)?;
     let target = options.target(default.as_deref()).place(environment)?;
     let place = Place::find(&session, &target).await?;
     Ok((session, place))

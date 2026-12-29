@@ -242,16 +242,6 @@ pub fn need_dataverse(environment: Option<&str>, target: Target) -> Result<Need>
     need(&target.place(environment)?, Some(Surface::Dataverse))
 }
 
-/// What it takes to read what the Power Platform API alone has.
-pub fn need_platform(environment: Option<&str>, target: Target) -> Result<Need> {
-    need(&target.place(environment)?, Some(Surface::Ppapi))
-}
-
-/// What it takes to read what the flow service alone has.
-pub fn need_service(environment: Option<&str>, target: Target) -> Result<Need> {
-    need(&target.place(environment)?, Some(Surface::Service))
-}
-
 /// What it takes to ask both the flow service and Dataverse.
 fn need_both(place: &EnvironmentRef) -> Result<Need> {
     need(place, Some(Surface::Service))?;
@@ -444,7 +434,12 @@ pub async fn open_any(
 /// Whether an administrative route can be asked about this flow at all.
 pub fn need_admin(args: &OnlyFlow, target: Target) -> Result<()> {
     let (place, _) = read_flow(&args.target, target, Target::place)?;
-    need(&place, Some(Surface::Service)).map(|_| ())
+    match place {
+        EnvironmentRef::IdOrName(_) => Ok(()),
+        EnvironmentRef::Organisation(_) => Err(PaflowError::message(
+            "org:<host> has Dataverse alone, and an administrative route needs an environment",
+        )),
+    }
 }
 
 /// The place and the reference, for an administrative route.
