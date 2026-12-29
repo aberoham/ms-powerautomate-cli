@@ -13,12 +13,14 @@ use crate::credential::{Credential, StoredTokens};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::http::{HttpClient, Settings, Transport};
+use crate::ids::EnvironmentRef;
 use crate::output::{sanitize, Completeness, OutputFormat, OutputOptions};
 use crate::token::TokenProvider;
 
 pub mod auth;
 pub mod doctor;
 pub mod env;
+pub mod flow;
 
 /// The global options a command reads, once flags and variables are joined.
 #[derive(Debug, Clone)]
@@ -49,7 +51,17 @@ impl Target<'_> {
     /// The environment of a command that takes one: the argument, else
     /// `--env`, else the account's default. `org:<host>` is refused.
     pub fn choose(&self, named: Option<&str>) -> Result<String> {
-        let chosen = match (named, self.env) {
+        crate::environment::id_or_name(&crate::cloud::PUBLIC, &self.text(named)?)
+    }
+
+    /// The same for a command that Dataverse alone can answer, which takes
+    /// `org:<host>` too.
+    pub fn place(&self, named: Option<&str>) -> Result<EnvironmentRef> {
+        EnvironmentRef::parse(&crate::cloud::PUBLIC, &self.text(named)?)
+    }
+
+    fn text(&self, named: Option<&str>) -> Result<String> {
+        Ok(match (named, self.env) {
             (Some(named), Some(flag)) if self.env_is_flag && named != flag => {
                 return Err(PaflowError::message(
                     "the argument and --env name different environments",
@@ -60,8 +72,7 @@ impl Target<'_> {
             (None, None) => self.default.map(str::to_owned).ok_or_else(|| {
                 PaflowError::message("name an environment, or choose one with 'paflow env default'")
             })?,
-        };
-        crate::environment::id_or_name(&crate::cloud::PUBLIC, &chosen)
+        })
     }
 }
 

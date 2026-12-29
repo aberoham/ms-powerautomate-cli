@@ -96,6 +96,12 @@ pub enum PaflowError {
     #[error("nobody is signed in; run 'paflow auth login'")]
     NotSignedIn,
 
+    #[error(
+        "there is no such flow, or it is hidden from this account, or it is not on the service \
+         that was asked"
+    )]
+    FlowNotFound,
+
     /// By an environment's record (R-25).
     #[error("this environment has no Dataverse database: its record names none")]
     NoDataverse,
@@ -168,6 +174,7 @@ impl PaflowError {
             Self::SignInNeeded { .. } => ("SignInNeeded", 0),
             Self::NotSignedIn => ("NotSignedIn", 0),
             Self::NoDataverse => ("NoDataverse", 0),
+            Self::FlowNotFound => ("FlowNotFound", 0),
             Self::OtherOrganisation => ("OtherOrganisation", 0),
             Self::EnvironmentNotFound(refusal) => (
                 "EnvironmentNotFound",
@@ -347,7 +354,8 @@ pub enum ErrorKind {
     NotFoundOrHidden,
     AccessDenied,
     PrivilegeDenied,
-    NotAnOwner,
+    /// Said of a flow that does not exist too (Observed 2026-12-29).
+    NoFlowAccess,
     EndpointWithdrawn,
     Unauthorized,
     ClaimsChallenge,
@@ -395,7 +403,7 @@ impl ErrorKind {
                 Some((Self::Throttled, 429))
             }
             (Service::FlowService, "ConnectionAuthorizationFailed", _) => {
-                Some((Self::NotAnOwner, 403))
+                Some((Self::NoFlowAccess, 403))
             }
             // Its status is not recorded anywhere.
             (Service::FlowService, "ArmEndpointDeprecatedForNewClients", _) => {
@@ -419,7 +427,7 @@ impl ErrorKind {
             Self::NotFoundOrHidden => "NotFoundOrHidden",
             Self::AccessDenied => "AccessDenied",
             Self::PrivilegeDenied => "PrivilegeDenied",
-            Self::NotAnOwner => "NotAnOwner",
+            Self::NoFlowAccess => "NoFlowAccess",
             Self::EndpointWithdrawn => "EndpointWithdrawn",
             Self::Unauthorized => "Unauthorized",
             Self::ClaimsChallenge => "ClaimsChallenge",
@@ -436,8 +444,9 @@ impl ErrorKind {
             }
             Self::AccessDenied => "access denied",
             Self::PrivilegeDenied => "this account lacks a Dataverse privilege",
-            Self::NotAnOwner => {
-                "this account is not an owner of the flow, or cannot use its connections"
+            Self::NoFlowAccess => {
+                "there is no such flow, or this account is not an owner of it or cannot use its \
+                 connections"
             }
             Self::EndpointWithdrawn => "Microsoft may have withdrawn this route",
             Self::Unauthorized => {

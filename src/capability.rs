@@ -12,8 +12,8 @@ use crate::credential::{Credential, ResourceName, State};
 pub enum Need {
     /// No service, or none in particular.
     Nothing,
-    /// The first of these that the sign-in has.
-    FirstOf(&'static [ResourceName]),
+    /// One of each group: the first that the sign-in has.
+    All(&'static [&'static [ResourceName]]),
 }
 
 /// "Unknown" is not "missing".
@@ -51,35 +51,53 @@ fn seen(credential: &Credential, name: ResourceName, now: &Seen) -> Status {
 
 impl Need {
     pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
-        let Self::FirstOf(names) = self else {
+        let Self::All(groups) = self else {
             return (Status::Have, "needs no service".to_owned());
         };
-        let have = |name: &&ResourceName| credential.state(**name) == State::Have;
-        match names.iter().find(have) {
-            // The command would use this one, whatever the others can do.
-            Some(name) => {
+        let mut worst = Status::Have;
+        let mut uses: Vec<String> = Vec::new();
+        for names in groups {
+            let first = |wanted| {
+                let mut all = names.iter();
+                all.find(|name| credential.state(**name) == wanted)
+            };
+            let (status, told) = if let Some(name) = first(State::Have) {
+                // The command would use this one, whatever the others can do.
                 let status = seen(credential, *name, now);
                 let failed = match status {
                     Status::Have => "",
                     _ => ", where a read failed",
                 };
-                (status, format!("uses {}{failed}", name.as_str()))
+                (status, format!("{}{failed}", name.as_str()))
+            } else if let Some(name) = first(State::Deferred) {
+                let why = State::Deferred.explanation();
+                (Status::Unknown, format!("{}, {why}", name.as_str()))
+            } else {
+                return (Status::Missing, lacks(credential, names));
+            };
+            if worst == Status::Have || status == Status::Missing {
+                worst = status;
             }
-            None => {
-                let states: Vec<String> = names
-                    .iter()
-                    .map(|name| {
-                        let state = credential.state(*name).explanation();
-                        format!("{}: {state}", name.as_str())
-                    })
-                    .collect();
-                let what = if names.len() > 1 {
-                    "needs one of these. "
-                } else {
-                    ""
-                };
-                (Status::Missing, format!("{what}{}", states.join("; ")))
+            if !uses.contains(&told) {
+                uses.push(told);
             }
         }
+        (worst, format!("uses {}", uses.join(" and ")))
     }
+}
+
+fn lacks(credential: &Credential, names: &[ResourceName]) -> String {
+    let states: Vec<String> = names
+        .iter()
+        .map(|name| {
+            let state = credential.state(*name).explanation();
+            format!("{}: {state}", name.as_str())
+        })
+        .collect();
+    let what = if names.len() > 1 {
+        "needs one of these. "
+    } else {
+        ""
+    };
+    format!("{what}{}", states.join("; "))
 }

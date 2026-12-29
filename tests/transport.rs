@@ -353,7 +353,11 @@ async fn r11_a_refusal_is_classified_by_status_and_code_in_any_language() {
     };
     for (status, code, expected) in [
         (403, "Verboten", ErrorKind::AccessDenied),
-        (403, "ConnectionAuthorizationFailed", ErrorKind::NotAnOwner),
+        (
+            403,
+            "ConnectionAuthorizationFailed",
+            ErrorKind::NoFlowAccess,
+        ),
         // A known code with a status it never comes with.
         (400, "ConnectionAuthorizationFailed", ErrorKind::Unknown),
         (

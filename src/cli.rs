@@ -16,6 +16,7 @@ use crate::capability::Need;
 use crate::commands::auth::AuthCommand;
 use crate::commands::doctor::DoctorArgs;
 use crate::commands::env::EnvCommand;
+use crate::commands::flow::FlowCommand;
 use crate::commands::{Options, Target};
 use crate::env::{Env, TOKEN_STORE};
 use crate::error::{PaflowError, Result};
@@ -136,6 +137,8 @@ content [env: PAFLOW_VERBOSE=true]"
 enum Command {
     #[command(subcommand, about = "Environments")]
     Env(EnvCommand),
+    #[command(subcommand, about = "Cloud flows")]
+    Flow(FlowCommand),
     #[command(
         about = "Show what this sign-in can do, and how that is known; --env looks at \
 one environment"
@@ -284,6 +287,7 @@ impl Command {
     fn need(&self, target: Target) -> Result<Need> {
         match self {
             Self::Env(command) => command.need(target),
+            Self::Flow(command) => command.need(target),
             Self::Auth(command) => command.need(target),
             Self::Version | Self::Doctor(_) => Ok(Need::Nothing),
         }
@@ -296,6 +300,8 @@ const SAMPLES: &[(&str, &str)] = &[
     ("env list", ""),
     ("env get", "contoso-dev"),
     ("env default", "contoso-dev"),
+    ("flow list", "contoso-dev"),
+    ("flow get", "contoso-dev contoso-flow"),
 ];
 
 fn needs() -> Vec<(String, Need)> {
@@ -402,6 +408,7 @@ async fn dispatch(
     let result = match command {
         Command::Version => version(env, output),
         Command::Env(command) => crate::commands::env::run(env, &options, command).await,
+        Command::Flow(command) => crate::commands::flow::run(env, &options, command).await,
         Command::Doctor(args) => {
             let credential = crate::commands::stored(env, &options)?;
             let asked = match &args.command {

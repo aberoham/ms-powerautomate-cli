@@ -289,7 +289,7 @@ of human output, and on standard error under `--results-only`.
 
   | Form | Native surface | Looked up as |
   |---|---|---|
-  | `service:<id>` | flow service | the flow-service name |
+  | `service:<id>` | flow service | an id that the flow service answers to |
   | a portal address | flow service | as `service:`. Only the portal hosts of the cloud table are read. Its environment must be the one the command names, or the command is refused. An address inside a solution is refused too: which of the flow's ids it shows is not known (m365#7695) |
   | `workflow:<id>` | Dataverse | `workflowid` |
   | `unique:<id>`, `resource:<id>` | Dataverse | `workflowidunique`, `resourceid` |
@@ -311,15 +311,15 @@ came from. **No id is ever tried as another kind of id** (R-18).
 | The reference is native to | The command needs | What happens |
 |---|---|---|
 | the surface the command needs | | one read there |
-| the flow service | Dataverse | **Refused until Q12 is answered** (the same gate as the combined inventory, section 8). After that: read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
-| Dataverse | the flow service | Refused, with the advice to give `service:<id>`. No link in that direction is known (Q12) |
+| the flow service | Dataverse | From step 1.8, and refused until then: read the flow-service record; if it states `workflowEntityId`, read that row in the organisation bound to the environment; if it states none, refuse: "no Dataverse row is stated for this flow" |
+| Dataverse | the flow service | From step 1.8, and refused until then: read the row, then ask the flow service with its `workflowid`, and require that the record states that same row (Q12, Observed 2026-12-29) |
 | either | either (`flow get`, `flow definition`) | The reference's own surface. `--source` asks for the other one and follows the two rows above |
 | either | each surface in turn (`flow owners`, `flow connections`) | The reference's own surface is read. The other is added only through the rows above, and is otherwise reported as not read |
 | either | the surface a saved envelope names (`flow diff`) | That surface, by the rows above. `flow diff` has no `--source` |
 
 **The Power Platform API is addressed by `workflowid`.** Microsoft's reference calls its parameter
 `workflowId` and the research reads it as the Dataverse key (Docs for the name; Derived for the
-equality, Q12). So for references it counts as Dataverse: `run list --source dataverse` and
+equality; Observed 2026-12-29). So for references it counts as Dataverse: `run list --source dataverse` and
 `--source ppapi` take `workflow:`, a bare id or a name, and refuse `service:`. The flow-service
 run commands (`run list` by default, `run get`, `run actions`, `run content`, `trigger`) take
 `service:`, a portal address, a bare id or a name, and refuse `workflow:`.
@@ -396,14 +396,15 @@ is built (section 11).
 `ppapi`. The header and `outcome.sources` say which kind of flow the chosen source cannot contain.
 `--source all` reads the flow service and Dataverse and joins them (section 8). It is built last
 in phase 1, and only if the live session shows that the join can be made (Q12). `--state` matches
-a flow whose state on **any** source it was read from is the one asked for.
+a flow whose state on **any** source it was read from is the one asked for. A flow whose state is
+missing or a new word stays in the list, as `unknown`.
 
 **The flow service list is two requests** (Community; Assumption, Q7b). A plain list omits
 solution flows unless `include=includeSolutionCloudFlows` is sent (m365#2585), and personal and
 shared flows have been read as two filtered queries, `$filter=search('personal')` and
 `$filter=search('team')`, whose results were once merged wrongly (m365#6171). `flow list --source
 service` sends both, each with the inclusion flag, pages each to its own end, removes duplicates
-by flow-service name, and only then applies `--limit`. One of the two failing is `stopped-early`
+by the row that a record states, else by its name, and only then applies `--limit`. One of the two failing is `stopped-early`
 with the other's rows. The probe `flow-list-variants` compares the two with the unfiltered
 request, as sets, in an environment known to hold a personal, a shared, a solution and
 a non-solution flow; only then may one request replace two.
@@ -633,7 +634,7 @@ Power Platform API documents no body for 401, 403 or 500.
 | `NoDataverse` | the environment record shows no database. A 404 from a Power Platform API flow read, for an environment already resolved, is worded "Microsoft documents this answer for an environment without a database" unless the record confirms it | this environment has no Dataverse database | Docs |
 | `AccessDenied` | 403 | the identity, the host, and the likely causes of section 6.4 | |
 | `PrivilegeDenied` | Dataverse 403 with code `0x80040220` (`PrivilegeDenied`) or `PrincipalPrivilegeDenied` | the service's own message, which names the missing privilege. Any other Dataverse 403 is `AccessDenied`: administration mode, a disabled user and a missing application user all answer 403 and name no privilege (Docs, Community sc#135) | Docs |
-| `NotAnOwner` | code `ConnectionAuthorizationFailed` on a management call | you are not an owner of this flow or cannot use its connections | Community (m365#2449); Microsoft lists the code for runs, Q6 |
+| `NoFlowAccess` | code `ConnectionAuthorizationFailed` on a management call | there is no such flow, or you are not an owner of it or cannot use its connections | Observed 2026-12-29 for a flow that does not exist; Community for the rest (m365#2449) |
 | `EndpointWithdrawn` | code `ArmEndpointDeprecatedForNewClients`, and codes added as they are observed | Microsoft may have withdrawn this route; the route row | Community |
 | `Unauthorized` | 401 without a claims challenge | the token was refused: sign in again, or the identity is not a user of this environment | |
 | `Throttled` | 429; Dataverse `0x80072322`, `0x80072321`, `0x80072326`, `0x80072327`, `0x80072329` | how long was waited | Docs |
@@ -1318,20 +1319,23 @@ someone else.
 
   | Identifier | Where | Note |
   |---|---|---|
-  | flow-service `name` | `api.flow.microsoft.com/…/flows/{name}` | What the portal address shows |
+  | flow-service `name` | `api.flow.microsoft.com/…/flows/{name}` | In a list: the `workflowid` of a flow that was never on, else its `resourceid`. In a single read: whatever id was asked with (Observed 2026-12-29). It identifies nothing where there is a database |
   | `workflowid` | Dataverse primary key | "across all imports" (Docs); what the Power Platform API calls `workflowId` |
   | `workflowidunique` | Dataverse | "this installation" on one Microsoft page, "internal use" on another |
   | `resourceid` | Dataverse | "internal use"; `flowforger` treats it as the flow-service name |
 
   Two clients close to Microsoft map these differently, and both carry a fallback that tries one
-  id as another (Community). This tool does not.
+  id as another (Community). This tool does not. **The flow service does it by itself:** it answers to
+  the `workflowid`, the `workflowidunique` and the `resourceid` (Observed 2026-12-29). So a record
+  from it is identified by the row it states, and the reference that the tool prints for it is
+  `service:` with that `workflowid`, which never changes.
 - **The join is between the flow service and Dataverse, and nothing else.** The Power Platform
   API's records carry a `workflowId` and are shown by `--source ppapi` alone. They join nothing
   until that field has been seen beside the others.
 
   Two records are the same flow only when the service says so: the flow-service record's
   `properties.workflowEntityId` equals a Dataverse `workflowid` in the organisation bound to that
-  environment (Community; Assumption, Q12).
+  environment (Observed 2026-12-29, for every flow seen).
 
   | The flow-service record | Dataverse | The row |
   |---|---|---|
@@ -1549,15 +1553,15 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.4 Environments and `doctor`.** Built. `env list`, `env get`, `env default`, `OrgBinding`, the
   `org:` target, `doctor` with the `Need` of each command, `doctor --for`, `--select`, `--env`. R-25,
   R-36 for `--select`, R-37. `doctor --probe` comes with the first probe, in 1.5.
-- **1.5 Plain flow reads and the probes for session A.** `flow list --source service` (both
-  requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time: translation between surfaces waits for Q12
-  and arrives with 1.8. Probes: `flow-list-variants`,
-  `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`, `ppapi-flows`,
-  `environment-record`. R-15 within a surface, R-18, R-23, R-24, R-25.
+- **1.5 Plain flow reads and the probes for session A.** Built: `flow list --source service` (both
+  requests), `dataverse` and `ppapi`; `flow get`; the resolver, on one surface at a time. Translation between
+  surfaces arrives with 1.8. R-15 within a surface, R-18, R-23, R-24, R-25. To do: the probes
+  `flow-list-variants`, `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`,
+  `ppapi-flows`, `environment-record`.
 - **1.6 Live session A** (section 11.1).
 - **1.7 Definitions**, in the shape Q14 found. `flow definition`, `flow diff`. R-21, R-22, R-28,
   R-38.
-- **1.8 The combined inventory**, only if Q12 passed its gate (section 8). R-15 across surfaces,
+- **1.8 The combined inventory**, whose gate Q12 passed (section 8). Translation between surfaces. R-15 across surfaces,
   R-37.
 
 **Release v0.1.0**, read-only.
@@ -1686,17 +1690,17 @@ more: 29 for the flow service and 20 for Dataverse.
 |---|---|---|---|---|
 | Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made, recorded by the person who made it; `auth login`; `run list` | before A; A; B for runs | Ask for both; expect an administrator |
 | Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`, except for "Allow public client flows", which stays on |
-| Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | `org:<host>` |
+| Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | **Answered** in `api-notes.md`, for an administrator |
 | Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator |
-| Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | 404 is "missing, hidden or elsewhere" |
-| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | Never infer "not in a solution" |
+| Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | **Answered** in `api-notes.md`, except for an environment without access and a 401 |
+| Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | **Answered** in `api-notes.md` for a new environment. Never infer "not in a solution" |
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
-| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | `--source ppapi` states it may be solution flows only |
-| Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | Use `api.flow.microsoft.com` only |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | Stop and exit 4 |
+| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** for flows in `api-notes.md`, for an administrator |
+| Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** for flows in `api-notes.md`. For runs: stop and exit 4 |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | `run content` is not built |
-| Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | No combined inventory; no `workflow:` reference on a flow-service command |
-| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | No write through Dataverse |
+| Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
+| Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | `flow definition` is not built |
 | Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | The window is stated; equivalence is not claimed |
