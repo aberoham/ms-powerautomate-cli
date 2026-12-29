@@ -1,8 +1,8 @@
 # Signing in
 
-> **Under construction.** Signing in is built and tested against a stand-in for Microsoft's sign-in service,
-> not yet on a live tenant. So far there is nothing to do once you are signed in. Labels such as (Docs) say
-> where a claim came from; [the specification](SPEC.md) explains them.
+> **Under construction.** Signing in works, and was tried on a live tenant with a device code and with the
+> browser. So far there is little to do once you are signed in. Labels such as (Docs) say where a claim came
+> from; [the specification](SPEC.md) explains them.
 
 `paflow` signs in as a person, through an app registration that belongs to your organisation. It ships
 no client id. Do not reuse the registration of another tool: it would widen what that tool may do.
@@ -113,13 +113,13 @@ if a service still needs consent. `paflow auth status` then shows which services
 ## 5. Where the sign-in is kept
 
 In the credential store of your system: the keychain on macOS, the Credential Manager on Windows, the
-Secret Service on Linux. `config.json` holds account names and ids, and no secret. On Windows that file
+kernel's key store on Linux. **That one is empty after a restart,** and you sign in again. `config.json` holds account names and ids, and no secret. On Windows that file
 relies on the access list of your user profile.
 
 On a computer without such a store, `PAFLOW_TOKEN_STORE=file` keeps the credential in a file under the
 configuration folder. **It is not encrypted.** Only your user can read it on macOS and Linux. Set the
-variable for every command, or `paflow` looks in the system's store. `paflow auth status` says which one
-is in use.
+variable for every command: `paflow` remembers which store holds a sign-in, and refuses to work, or to sign
+out, with the other one. `paflow auth status` says which one is in use.
 
 `paflow auth logout` removes the sign-in from this computer. It does not end it at Microsoft: an
 administrator can revoke the sessions of a user in Entra.

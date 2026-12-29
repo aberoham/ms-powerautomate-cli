@@ -261,23 +261,27 @@ impl OAuthKind {
 
 impl OAuthError {
     pub fn kind(&self) -> OAuthKind {
-        self.codes
-            .iter()
-            .find_map(|code| match code {
-                // No consent, and consent that only an administrator can give.
-                65001 | 90094 => Some(OAuthKind::ConsentRequired),
-                650_057 => Some(OAuthKind::ResourceNotOnRegistration),
-                // The second is for a resource named by its address.
-                650_052 | 500_011 => Some(OAuthKind::ResourceNotInTenant),
-                // Multi-factor authentication, and the Conditional Access
-                // refusals that a new sign-in can answer.
-                50076 | 50079 | 50158 | 53000 | 53003 => Some(OAuthKind::ClaimsChallenge),
-                _ => None,
-            })
-            .unwrap_or(match self.challenge {
-                true => OAuthKind::ClaimsChallenge,
-                false => OAuthKind::Refused,
-            })
+        self.known().unwrap_or(match self.challenge {
+            true => OAuthKind::ClaimsChallenge,
+            false => OAuthKind::Refused,
+        })
+    }
+
+    /// The first code, if this table knows it. A later one is not the cause.
+    fn known(&self) -> Option<OAuthKind> {
+        let code = *self.codes.first()?;
+        let kind = match code {
+            // No consent, and consent that only an administrator can give.
+            65001 | 90094 => OAuthKind::ConsentRequired,
+            650_057 => OAuthKind::ResourceNotOnRegistration,
+            // The second is for a resource named by its address.
+            650_052 | 500_011 => OAuthKind::ResourceNotInTenant,
+            // Multi-factor authentication, and the Conditional Access
+            // refusals that a new sign-in can answer.
+            50076 | 50079 | 50158 | 53000 | 53003 => OAuthKind::ClaimsChallenge,
+            _ => return None,
+        };
+        Some(kind)
     }
 
     /// `AADSTS65001`, or the protocol's own word for it.

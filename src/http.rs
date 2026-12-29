@@ -29,7 +29,7 @@ use crate::error::{is_plain_code, ApiError, ErrorKind, PaflowError, Result};
 use crate::origin::Origin;
 use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
-use crate::redact::{urls_in_text, Redactor};
+use crate::redact::{message_for_people, Redactor};
 use crate::routes::{Paging, Request, Route, Service, SizeParameter};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
 
@@ -722,8 +722,7 @@ impl Transport {
     /// A service's text, safe to print on one line.
     fn shown(&self, text: &str) -> String {
         // Addresses first: a part replaced earlier could hide where one starts.
-        let text = urls_in_text(&sanitize(text), &self.redactor);
-        self.redactor.redact_encoded(&text)
+        message_for_people(&sanitize(text), &self.redactor)
     }
 }
 

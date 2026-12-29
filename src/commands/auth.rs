@@ -7,17 +7,17 @@ use std::sync::Arc;
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 
-use crate::auth::{IdentityClient, Interaction, SignedIn};
+use crate::auth::{IdentityClient, Interaction, SignedIn, TokenAnswer};
 use crate::cli::Outcome;
 use crate::cloud::{OrgHost, EXAMPLE_ORGANISATION};
-use crate::commands::{finish, load_config, stored, tokens, Options};
+use crate::commands::{finish, load_config, locked, stored, tokens, Options};
 use crate::config::Account;
 use crate::credential::{Access, Credential, NewTokens, ResourceName, ResourceRecord, State};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::ids::Guid;
 use crate::routes::{Request, FLOW_ENVIRONMENTS, PLATFORM_ENVIRONMENTS, WHO_AM_I};
-use crate::token::Resource;
+use crate::token::{Resource, SecretString};
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum AuthCommand {
@@ -38,6 +38,13 @@ pub enum AuthCommand {
     },
     #[command(about = "Remove the saved sign-in of an account from this computer")]
     Logout,
+}
+
+fn cloud(name: &str) -> std::result::Result<String, String> {
+    match name {
+        "public" => Ok(name.to_owned()),
+        _ => Err("only 'public' is known. Nobody has checked the addresses of other clouds".into()),
+    }
 }
 
 #[derive(Debug, Clone, Args)]
@@ -61,7 +68,7 @@ pub struct LoginArgs {
         help = "What the tool may do"
     )]
     access: Access,
-    #[arg(long, value_parser = ["public"], default_value = "public", help = "The cloud")]
+    #[arg(long, value_parser = cloud, default_value = "public", help = "The cloud")]
     cloud: String,
     #[command(flatten)]
     how: HowArgs,
@@ -116,6 +123,13 @@ pub async fn run(env: &mut Env, options: &Options, command: AuthCommand) -> Resu
         AuthCommand::Default { account } => default(env, options, &account).await,
         AuthCommand::Logout => logout(env, options).await,
     }
+}
+
+/// Says on stderr why a service was left out.
+fn tell(env: &mut Env, resource: &Resource, error: &PaflowError) -> Result<()> {
+    let told = crate::redact::message_for_people(&error.to_string(), &env.redactor);
+    writeln!(env.stderr, "{}: {told}", purpose(resource))?;
+    Ok(())
 }
 
 /// The only two commands that ask a person anything (R-39).
@@ -185,6 +199,19 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
         env.clock.clone(),
     );
     let how = args.how.interaction(env);
+    writeln!(
+        env.stderr,
+        "Each service is optional: what is refused is left out and named at the end.\n\
+         The access level limits what paflow does. It does not limit another program that reads \
+         the saved sign-in."
+    )?;
+    if chosen.contains(&ResourceName::Dataverse) {
+        writeln!(
+            env.stderr,
+            "Dataverse has no read-only permission: its token allows whatever your security roles \
+             do."
+        )?;
+    }
     let mut refused: BTreeMap<ResourceName, ResourceRecord> = BTreeMap::new();
     let mut credential = None;
     let mut rest = known.iter();
@@ -195,6 +222,17 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
             .await
         {
             Ok(signed_in) => {
+                let asked = options
+                    .account
+                    .as_deref()
+                    .map(|name| name.trim().to_lowercase());
+                if asked.is_some_and(|name| name != signed_in.person.account) {
+                    return Err(PaflowError::message(format!(
+                        "{} signed in, which is not the account that --account or PAFLOW_ACCOUNT \
+                         names. Nothing was saved",
+                        signed_in.person.account
+                    )));
+                }
                 let mut new = Credential::new(
                     cloud,
                     &signed_in.person,
@@ -202,7 +240,7 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
                     args.access,
                     signed_in.refresh_token.clone(),
                 )?;
-                new.accept(resource, &signed_in.answer, env.clock.now());
+                new.accept(resource, &signed_in.answer, None, env.clock.now());
                 credential = Some(new);
                 break;
             }
@@ -210,7 +248,7 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
                 let Some(state) = about_the_service(&error) else {
                     return Err(error);
                 };
-                writeln!(env.stderr, "{}: {error}", purpose(resource))?;
+                tell(env, resource, &error)?;
                 let record = ResourceRecord::refused(state, &error);
                 refused.insert(ResourceName::of(resource), record);
             }
@@ -223,13 +261,18 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     };
     for resource in rest {
         let name = ResourceName::of(resource);
-        if let Err(error) = join(env, &identity, &how, &mut credential, resource).await {
+        let joined = join(env, &identity, &how, &credential, resource).await;
+        if let Ok(joined) = &joined {
+            let now = env.clock.now();
+            credential.accept(resource, &joined.answer, joined.redeemed.as_ref(), now);
+        }
+        if let Err(error) = joined {
             // Cancelled, or failed for a reason that is not about the
             // service: saying "refused" would be wrong, so the command ends.
             let Some(state) = State::from_refusal(&error) else {
                 return Err(error);
             };
-            writeln!(env.stderr, "{}: {error}", purpose(resource))?;
+            tell(env, resource, &error)?;
             refused.insert(name, ResourceRecord::refused(state, &error));
         }
     }
@@ -242,11 +285,19 @@ async fn login(env: &mut Env, options: &Options, args: LoginArgs) -> Result<Outc
     }
     for resource in &known {
         if credential.state(ResourceName::of(resource)) == State::Have {
-            check(env, options, &mut credential, resource).await?;
+            let read = check(env, options, &credential, resource).await?;
+            credential.set_read(resource, read);
         }
     }
     store(env, &credential).await?;
     describe(env, options, &credential)
+}
+
+/// A token for one more service.
+struct Joined {
+    answer: TokenAnswer,
+    /// The refresh token given for it. `None` when a person signed in.
+    redeemed: Option<SecretString>,
 }
 
 /// Gets a token for one more service: silently, and if that wants consent, by
@@ -255,14 +306,17 @@ async fn join(
     env: &mut Env,
     identity: &IdentityClient,
     how: &Interaction,
-    credential: &mut Credential,
+    credential: &Credential,
     resource: &Resource,
-) -> Result<()> {
+) -> Result<Joined> {
     let scopes = crate::cloud::PUBLIC.scopes(resource);
-    let error = match identity.redeem(credential.refresh_token(), &scopes).await {
+    let redeemed = credential.refresh_token().clone();
+    let error = match identity.redeem(&redeemed, &scopes).await {
         Ok(answer) => {
-            credential.accept(resource, &answer, env.clock.now());
-            return Ok(());
+            return Ok(Joined {
+                answer,
+                redeemed: Some(redeemed),
+            })
         }
         Err(error) => error,
     };
@@ -281,18 +335,21 @@ async fn join(
              and choose the same account each time",
         ));
     }
-    credential.accept(resource, &answer, env.clock.now());
-    Ok(())
+    Ok(Joined {
+        answer,
+        redeemed: None,
+    })
 }
 
-/// Asks the service one harmless question with the new token. A token that is
-/// refused is still a token, so this decides nothing: it is recorded.
+/// Asks the service one harmless question with the new token, and returns what
+/// it said. A token that is refused is still a token, so this decides nothing:
+/// it is recorded.
 async fn check(
-    env: &Env,
+    env: &mut Env,
     options: &Options,
-    credential: &mut Credential,
+    credential: &Credential,
     resource: &Resource,
-) -> Result<()> {
+) -> Result<String> {
     let route = match resource {
         Resource::FlowService => &FLOW_ENVIRONMENTS,
         Resource::PowerPlatformApi => &PLATFORM_ENVIRONMENTS,
@@ -301,21 +358,29 @@ async fn check(
     let request = Request::new(&crate::cloud::PUBLIC, route, resource.clone(), &[], &[])?;
     let tokens = Arc::new(NewTokens(credential.clone()));
     let transport = options.transport(env, options.client()?, tokens);
-    let read = match transport.get(&request).await {
-        Ok(_) => "permitted".to_owned(),
-        Err(error) => error.metadata().0.to_owned(),
+    // Either way the answer has to be one that the route gives.
+    let read = match resource {
+        Resource::Dataverse(_) => transport.get(&request).await.and_then(|answer| {
+            let organisation = answer["OrganizationId"].as_str().and_then(Guid::parse);
+            organisation
+                .map(drop)
+                .ok_or_else(|| PaflowError::message("the answer names no organisation"))
+        }),
+        _ => transport.list(&request, None, Some(1)).await.map(drop),
     };
-    if let Some(record) = credential.resources.get_mut(&ResourceName::of(resource)) {
-        record.read = Some(read);
+    let Err(error) = read else {
+        return Ok("permitted".to_owned());
+    };
+    let told = crate::redact::message_for_people(&error.to_string(), &env.redactor);
+    writeln!(env.stderr, "{}: signed in, but {told}", purpose(resource))?;
+    if matches!(resource, Resource::FlowService) {
+        writeln!(
+            env.stderr,
+            "If your tenant is in a government cloud (GCC): it signs in like any other, and this \
+             version does not know its services."
+        )?;
     }
-    Ok(())
-}
-
-async fn locked(env: &Env) -> Result<Option<crate::secrets::CredentialLock>> {
-    match &env.state_lock {
-        Some(lock) => lock.take().await.map(Some),
-        None => Ok(None),
-    }
+    Ok(error.metadata().0.to_owned())
 }
 
 /// Saves a sign-in. The configuration goes first and the credential last, so
@@ -331,10 +396,31 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
         oid: credential.oid.clone(),
         client_id: credential.client_id.clone(),
         signed_in_at: env.clock.now().to_string(),
+        store: env.credentials.name().to_owned(),
         extra: BTreeMap::new(),
     };
+    // The same person under a former sign-in name is renamed.
+    let former = config
+        .accounts
+        .iter()
+        .find(|(name, account)| {
+            **name != credential.account && account.store_key() == new.store_key()
+        })
+        .map(|(name, _)| name.clone());
+    if let Some(former) = former {
+        if let Some(account) = config.accounts.remove(&former) {
+            config
+                .accounts
+                .entry(credential.account.clone())
+                .or_insert(account);
+        }
+        if config.default_account.as_ref() == Some(&former) {
+            config.default_account = Some(credential.account.clone());
+        }
+    }
     let old = config.accounts.get(&credential.account).cloned();
     if let Some(old) = &old {
+        old.check_store(env.credentials.name())?;
         if old.tenant_id != new.tenant_id || old.oid != new.oid || old.cloud != new.cloud {
             return Err(PaflowError::message(format!(
                 "{} is saved as another user or of another tenant. Nothing was saved; run 'paflow \
@@ -365,11 +451,32 @@ async fn store(env: &mut Env, credential: &Credential) -> Result<()> {
         if let Err(error) = Credential::delete(env.credentials.as_ref(), &old.store_key()) {
             writeln!(
                 env.stderr,
-                "warning: the sign-in through the former app registration is still saved: {error}"
+                "warning: the sign-in through the former app registration is still saved, as {} in {}: \
+                 {error}. Remove that entry yourself",
+                old.store_key(),
+                env.credentials.kind()
             )?;
         }
     }
     Ok(())
+}
+
+/// Changes the stored credential under the lock, as it is by then.
+async fn change(
+    env: &Env,
+    known: &Credential,
+    change: impl FnOnce(&mut Credential),
+) -> Result<Credential> {
+    let _lock = locked(env).await?;
+    let store = env.credentials.as_ref();
+    let mut newest = Credential::load(store, &known.key(), &env.redactor)?
+        .filter(|newest| newest.is_same_sign_in(known))
+        .ok_or_else(|| {
+            PaflowError::message("the sign-in was replaced or removed while this command ran")
+        })?;
+    change(&mut newest);
+    newest.save(store)?;
+    Ok(newest)
 }
 
 async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result<Outcome> {
@@ -389,7 +496,7 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
             ))
         }
     };
-    let mut credential = stored(env, options)?;
+    let credential = stored(env, options)?;
     let identity = IdentityClient::new(
         options.client()?,
         options.settings(env),
@@ -399,17 +506,16 @@ async fn add_resource(env: &mut Env, options: &Options, args: AddArgs) -> Result
         env.clock.clone(),
     );
     let how = args.how.interaction(env);
-    join(env, &identity, &how, &mut credential, &resource).await?;
-    check(env, options, &mut credential, &resource).await?;
-    let lock = locked(env).await?;
-    let mut newest = Credential::load(env.credentials.as_ref(), &credential.key(), &env.redactor)?
-        .filter(|newest| newest.is_same_sign_in(&credential))
-        .ok_or_else(|| {
-            PaflowError::message("the sign-in was replaced or removed while this command ran")
-        })?;
-    newest.adopt(&credential, &resource);
-    newest.save(env.credentials.as_ref())?;
-    drop(lock);
+    let joined = join(env, &identity, &how, &credential, &resource).await?;
+    // Saved before anything else is asked: the old refresh token may no
+    // longer be good.
+    let now = env.clock.now();
+    let newest = change(env, &credential, |newest| {
+        newest.accept(&resource, &joined.answer, joined.redeemed.as_ref(), now);
+    })
+    .await?;
+    let read = check(env, options, &newest, &resource).await?;
+    let newest = change(env, &credential, |newest| newest.set_read(&resource, read)).await?;
     describe(env, options, &newest)
 }
 
@@ -426,7 +532,8 @@ async fn refresh(env: &mut Env, options: &Options) -> Result<Outcome> {
         if let Err(error) = provider.refresh(resource).await {
             let error = error.context(purpose(resource));
             if let Some(earlier) = failed.replace(error) {
-                writeln!(env.stderr, "{earlier}")?;
+                let told = crate::redact::message_for_people(&earlier.to_string(), &env.redactor);
+                writeln!(env.stderr, "{told}")?;
             }
         }
     }
@@ -556,6 +663,7 @@ async fn logout(env: &mut Env, options: &Options) -> Result<Outcome> {
     let _lock = locked(env).await?;
     let (dir, mut config) = load_config(env)?;
     let (name, account) = config.account(options.account.as_deref())?;
+    account.check_store(env.credentials.name())?;
     let (name, key) = (name.to_owned(), account.store_key());
     Credential::delete(env.credentials.as_ref(), &key)?;
     config.accounts.remove(&name);

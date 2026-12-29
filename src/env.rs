@@ -310,7 +310,7 @@ pub struct Env {
     pub credentials: Arc<dyn CredentialStore>,
     pub clock: Arc<dyn Clock>,
     /// Taken around each change of `config.json` or of a credential. `None`
-    /// where this account has no folder for it.
+    /// only in tests.
     pub state_lock: Option<StateLock>,
     /// Opens the page of a browser sign-in: `NoBrowser` in tests.
     pub browser: Arc<dyn BrowserOpener>,
@@ -378,7 +378,7 @@ impl Env {
                 .collect(),
             credentials,
             clock: Arc::new(SystemClock::default()),
-            state_lock: StateLock::production(),
+            state_lock: Some(StateLock::production()),
             browser: Arc::new(SystemBrowser),
             exchanges: Arc::default(),
             host_map: None,

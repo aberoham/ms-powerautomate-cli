@@ -47,6 +47,10 @@ pub trait CredentialStore: Send + Sync {
     fn kind(&self) -> &'static str {
         "the system's credential store"
     }
+    /// The value of `PAFLOW_TOKEN_STORE` that chooses it.
+    fn name(&self) -> &'static str {
+        "system"
+    }
     fn get_password(&self, key: &str) -> Result<Option<String>>;
     fn set_password(&self, key: &str, value: &str) -> Result<()>;
     fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>>;
@@ -326,32 +330,73 @@ impl FileStore {
         Ok(self.0.join(format!("{key}.json")))
     }
 
-    /// The file's metadata, or `None` when there is no file. A link, or a file
-    /// that others can read, is refused.
-    fn found(path: &Path) -> Result<Option<std::fs::Metadata>> {
-        let found = match std::fs::symlink_metadata(path) {
+    /// What is in the file, or `None` when there is none. A link, a file with
+    /// a second name, and one that others can read are refused. The file that
+    /// is read is the one that was looked at.
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>> {
+        let Some(folder) = crate::files::check_dir_kind(&self.0)? else {
+            return Ok(None);
+        };
+        private(&self.0, &folder, "chmod 700")?;
+        let expected = match std::fs::symlink_metadata(path) {
             Ok(found) => found,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
-        if crate::files::is_link_like(&found) || !found.is_file() {
+        if crate::files::is_link_like(&expected) || !expected.is_file() {
             return Err(crate::files::refusal(path, "is not a plain file"));
         }
-        #[cfg(unix)]
-        if std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o077 != 0 {
+        let mut file = std::fs::File::open(path)?;
+        let opened = file.metadata()?;
+        if !crate::files::same_file(&expected, &opened) {
             return Err(crate::files::refusal(
                 path,
-                "can be read by others; it holds a credential, so run chmod 600 on it, or sign in \
-                 again if somebody may have read it",
+                "changed while it was being opened",
             ));
         }
-        Ok(Some(found))
+        private(path, &opened, "chmod 600")?;
+        #[cfg(unix)]
+        if std::os::unix::fs::MetadataExt::nlink(&opened) > 1 {
+            return Err(crate::files::refusal(
+                path,
+                "has a second name (a hard link)",
+            ));
+        }
+        let mut contents = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut contents)?;
+        Ok(Some(contents))
     }
+}
+
+/// Refuses what others can open. Windows has no such mode.
+fn private(path: &Path, found: &std::fs::Metadata, repair: &str) -> Result<()> {
+    #[cfg(unix)]
+    if std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o077 != 0 {
+        return Err(crate::files::refusal(
+            path,
+            &format!(
+                "can be read by others, and it holds a credential; run {repair} on it, or sign in \
+                 again if somebody may have read it"
+            ),
+        ));
+    }
+    #[cfg(not(unix))]
+    let _ = (path, found, repair);
+    Ok(())
 }
 
 impl CredentialStore for FileStore {
     fn kind(&self) -> &'static str {
         "files that are not encrypted (PAFLOW_TOKEN_STORE=file)"
+    }
+
+    fn name(&self) -> &'static str {
+        "file"
+    }
+
+    /// A file has no limit, on Windows either.
+    fn chunk_bytes(&self) -> Option<usize> {
+        None
     }
 
     fn get_password(&self, key: &str) -> Result<Option<String>> {
@@ -368,12 +413,7 @@ impl CredentialStore for FileStore {
     }
 
     fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        crate::files::check_dir_kind(&self.0)?;
-        let path = self.path(key)?;
-        match Self::found(&path)? {
-            None => Ok(None),
-            Some(_) => Ok(Some(std::fs::read(path)?)),
-        }
+        self.read(&self.path(key)?)
     }
 
     fn set_secret(&self, key: &str, value: &[u8]) -> Result<()> {
@@ -514,16 +554,29 @@ fn store_value_inner(
                 Some(header) if header.slot == 0 => 1,
                 _ => 0,
             };
-            for (index, chunk) in chunks.iter().enumerate() {
-                store.set_secret(&chunk_key(key, slot, index), chunk)?;
-            }
-            // An earlier interrupted write may have left longer data here.
-            delete_chunks(store, key, slot, chunks.len())?;
             let header = serde_json::to_string(&ChunkHeader {
                 chunks: chunks.len(),
                 slot,
             })?;
-            store.set_password(key, &header)?;
+            let write = || {
+                for (index, chunk) in chunks.iter().enumerate() {
+                    store.set_secret(&chunk_key(key, slot, index), chunk)?;
+                }
+                // An earlier interrupted write may have left longer data here.
+                delete_chunks(store, key, slot, chunks.len())?;
+                store.set_password(key, &header)
+            };
+            if let Err(error) = write() {
+                // Chunks that no header names are secrets nobody can find.
+                // They stay only if the header is in place after all, or if
+                // that cannot be read.
+                if let Ok(current) = stored_header(store, key, repair) {
+                    if current.is_none_or(|current| current.slot != slot) {
+                        let _ = delete_chunks(store, key, slot, 0);
+                    }
+                }
+                return Err(error);
+            }
             // The new header is live; the other slot now holds only old data.
             delete_chunks(store, key, 1 - slot, 0)
         }

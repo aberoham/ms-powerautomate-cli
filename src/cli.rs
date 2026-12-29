@@ -580,8 +580,7 @@ impl Printer {
 /// An error's text with no query of an address and no registered secret,
 /// percent-encoded ones included.
 fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
-    let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
-    env.redactor.redact_encoded(&message)
+    crate::redact::message_for_people(&error.to_string(), &env.redactor)
 }
 
 /// A JSON document as it will be printed: strings redacted as values, then

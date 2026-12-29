@@ -17,7 +17,7 @@ deleting one, under the contract of section 7. Every other write waits its turn 
 
 | Label | Meaning |
 |---|---|
-| **Observed** | Seen in a live call and recorded in `docs/api-notes.md`. None yet |
+| **Observed** | Seen in a live call and recorded in `docs/api-notes.md`, with the date |
 | **Docs** | Microsoft documentation |
 | **Community** | Another project's source, issue tracker or documentation |
 | **Derived** | Inferred from the above |
@@ -774,14 +774,16 @@ code needs it: the identity platform's says yes, the Power Platform API's says n
 
 **A token is for one resource.** A token request that names scopes of two resources fails
 (`AADSTS28000`). An authorisation request may ask for consent to several at once, and a refresh
-token can be redeemed for another resource the user may use. These statements come from the
-reviewers' knowledge of Entra and from Microsoft's pages as they cited them, not from the
-research, and Q2 checks them. The design needs only the first: **tokens are acquired one resource
+token can be redeemed for another resource the user may use (Observed 2026-12-29, where consent to
+each existed). The other statements come from the reviewers' knowledge of Entra and from Microsoft's
+pages as they cited them, not from the research. The design needs only the first: **tokens are acquired one resource
 at a time.**
 
 **Who is signed in comes from the sign-in, not from a service.** The account is the `tid` and
 `oid` of the ID token validated at the interactive step. Every later token is redeemed from that
-account's refresh token, and an interactive step that returns another `tid` or `oid` fails. No
+account's refresh token, and an interactive step that returns another `tid` or `oid` fails. The ID
+token must be whole and current, and name this authority, tenant, registration and sign-in. Its
+signature is not checked: it comes straight from the token endpoint over TLS. No
 service read is asked to prove identity: Dataverse's `WhoAmI` returns a Dataverse user id, a
 business unit and an organisation id, and they are kept as what they are.
 
@@ -834,8 +836,8 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
 - The authority is tenant-specific. `common` fails for the flow audience with `AADSTS50059`
   (Community, civ#6).
 - The flow audience ends in a slash, and clients differ on `//Flows.Read.All` against
-  `/Flows.Read.All`. The spelling is a field of the cloud table, settled by Q2, not a constant in
-  code.
+  `/Flows.Read.All`. Entra accepts the second (Observed 2026-12-29). The spelling is a field of the
+  cloud table.
 - A failed sign-in never looks like success. It carries the `AADSTS` code when the identity
   platform gave one, and otherwise says which step failed: the network, the browser, the store or
   an answer that could not be read (R-01).
@@ -945,8 +947,9 @@ shows the certificate's expiry. **The tool never registers a management applicat
 - Credentials live only in the operating system's store, one item per account and registration,
   with the access level and the per-resource record inside that item, not in `config.json`. An
   account is named by its sign-in name, or for an application by its client id. The
-  keyring service name is `paflow`. **Nothing falls back to a file by itself.** Where no store is available
-  (a headless Linux host), sign-in fails and says which package provides one (rcb#2, #5).
+  keyring service name is `paflow`. **Nothing falls back to a file by itself.** On Linux it is the kernel's
+  key store, which needs no package or desktop session and is empty after a restart (says the `keyring` library). Where no
+  store is available, sign-in fails (rcb#2, #5).
 - **A file store is an explicit choice** (D8), in the form `ms-teams-cli` has: `PAFLOW_TOKEN_STORE=file` keeps the credential under the
   configuration directory, directory 0700 and files 0600, unencrypted, and `auth status` and
   `doctor` say that it is in use.
@@ -963,6 +966,12 @@ shows the certificate's expiry. **The tool never registers a management applicat
   credential cannot be saved. `logout` removes the credential first, reads that it is gone (macOS can
   refuse a deletion without saying so), and then removes the name. A save that reports a failure
   counts as done if the stored value reads back equal.
+- **An account records which store holds its credential.** With the other store in use every command
+  refuses it, `logout` and `login` too: a logout that looks in the wrong place would report success
+  and leave the credential.
+- **A renewal replaces the stored refresh token only if that is still the one it redeemed.** If
+  another process stored a newer one meanwhile, that one stays.
+- Without a folder for the lock, nothing is changed.
 - **A credential's key is a hash of a fixed length,** so no key can look like a chunk of another.
 - Each `auth login` marks its credential with a random value that renewals keep. A command still
   running from an earlier sign-in cannot write over a later one.
@@ -1674,7 +1683,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | | Question | Asked by | Session | Until answered |
 |---|---|---|---|---|
 | Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made, recorded by the person who made it; `auth login`; `run list` | before A; A; B for runs | Ask for both; expect an administrator |
-| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | The spelling is data; sign-in is sequential |
+| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`, except for "Allow public client flows", which stays on |
 | Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | `org:<host>` |
 | Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator |
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | 404 is "missing, hidden or elsewhere" |

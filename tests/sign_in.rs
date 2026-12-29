@@ -40,6 +40,20 @@ struct Platform {
     log: Vec<String>,
     cancel: bool,
     tenant: Option<&'static str>,
+    /// Laid over the claims of an ID token.
+    claims: Value,
+    /// Laid over a token answer.
+    answer: Value,
+    /// The challenge and redirect of the browser's page.
+    challenge: Option<String>,
+    redirect: Option<String>,
+    account: Option<&'static str>,
+}
+
+fn lay_over(target: &mut Value, changes: &Value) {
+    for (name, value) in changes.as_object().into_iter().flatten() {
+        target[name] = value.clone();
+    }
 }
 
 #[derive(Clone, Default)]
@@ -106,6 +120,16 @@ impl Respond for Fake {
             }
         };
         let name = service(&scope);
+        if form["grant_type"] == "authorization_code" {
+            // As RFC 7636 asks of a server.
+            assert_eq!(form["code"], "canary-code-0001");
+            let digest = <sha2::Sha256 as sha2::Digest>::digest(form["code_verifier"].as_bytes());
+            let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest);
+            assert_eq!(Some(challenge), state.challenge);
+            assert_eq!(Some(&form["redirect_uri"]), state.redirect.as_ref());
+        } else if interactive {
+            assert_eq!(form["device_code"], "canary-device-code-0001");
+        }
         if interactive {
             if state.pending > 0 {
                 state.pending -= 1;
@@ -140,19 +164,23 @@ impl Respond for Fake {
                 1 => state.people[0],
                 _ => state.people.remove(0),
             };
-            let claims = json!({
+            let mut claims = json!({
+                "iss": format!("https://{AUTHORITY}/{TENANT}/v2.0"),
+                "exp": ms_powerautomate_cli::env::test_epoch().as_second() + 86_400,
                 "aud": CLIENT,
                 "tid": state.tenant.unwrap_or(TENANT),
                 "oid": person,
-                "preferred_username": "Alex@Contoso.Example",
+                "preferred_username": state.account.unwrap_or("Alex@Contoso.Example"),
                 "nonce": state.nonce,
             });
+            lay_over(&mut claims, &state.claims);
             let encode = |value: &Value| {
                 base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string())
             };
             let token = format!("{}.{}.x", encode(&json!({"alg": "none"})), encode(&claims));
             answer["id_token"] = json!(token);
         }
+        lay_over(&mut answer, &state.answer);
         ResponseTemplate::new(200).set_body_json(answer)
     }
 }
@@ -174,6 +202,8 @@ impl BrowserOpener for Browser {
             state.log.push(format!("ask {}", service(&query["scope"])));
             state.scopes.push(query["scope"].clone());
             state.nonce = Some(query["nonce"].clone());
+            state.challenge = Some(query["code_challenge"].clone());
+            state.redirect = Some(query["redirect_uri"].clone());
         });
         let redirect = Url::parse(&query["redirect_uri"]).unwrap();
         let mut stream =
@@ -190,10 +220,21 @@ impl BrowserOpener for Browser {
     }
 }
 
+async fn service_at(path: &str, answer: &Value) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(wiremock::matchers::path(path))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .mount(&server)
+        .await;
+    server
+}
+
 struct World {
     harness: Harness,
     identity: MockServer,
-    services: MockServer,
+    flow: MockServer,
+    platform: MockServer,
+    dataverse: MockServer,
     fake: Fake,
     store: Arc<dyn CredentialStore>,
     browser: &'static str,
@@ -215,20 +256,28 @@ impl World {
     }
 
     async fn with(store: Arc<dyn CredentialStore>) -> Self {
-        let (identity, services) = (MockServer::start().await, MockServer::start().await);
+        let identity = MockServer::start().await;
+        // One for each host, and each answers its own first read alone.
+        let environments = json!({"value": []});
+        let caller = json!({"OrganizationId": OTHER, "UserId": PERSON});
+        let flow = service_at(
+            "/providers/Microsoft.ProcessSimple/environments",
+            &environments,
+        );
+        let platform = service_at("/environmentmanagement/environments", &environments);
+        let dataverse = service_at("/api/data/v9.2/WhoAmI", &caller);
+        let (flow, platform, dataverse) = (flow.await, platform.await, dataverse.await);
         let fake = Fake::default();
         Mock::given(ToAuthority)
             .respond_with(fake.clone())
             .mount(&identity)
             .await;
-        Mock::given(wiremock::matchers::method("GET"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": []})))
-            .mount(&services)
-            .await;
         Self {
             harness: Harness::new(),
             identity,
-            services,
+            flow,
+            platform,
+            dataverse,
             fake,
             store,
             browser: "code=canary-code-0001",
@@ -239,12 +288,12 @@ impl World {
         let run = self
             .harness
             .run_with(args, |env| {
-                let services = Url::parse(&self.services.uri()).unwrap();
+                let at = |server: &MockServer| Url::parse(&server.uri()).unwrap();
                 env.host_map = Some(BTreeMap::from([
-                    (AUTHORITY.into(), Url::parse(&self.identity.uri()).unwrap()),
-                    ("api.flow.microsoft.com".into(), services.clone()),
-                    ("api.powerplatform.com".into(), services.clone()),
-                    ("contoso.crm.dynamics.com".into(), services),
+                    (AUTHORITY.into(), at(&self.identity)),
+                    ("api.flow.microsoft.com".into(), at(&self.flow)),
+                    ("api.powerplatform.com".into(), at(&self.platform)),
+                    ("contoso.crm.dynamics.com".into(), at(&self.dataverse)),
                 ]));
                 env.credentials = self.store.clone();
                 env.state_lock = Some(StateLock::at(self.harness.root().join("state.lock")));
@@ -321,15 +370,15 @@ async fn one_device_code_signs_in_to_every_service() {
     );
 
     // R-03: each host got the token of its own service and no other.
-    for request in world.services.received_requests().await.unwrap() {
-        let token = request.headers["authorization"].to_str().unwrap();
-        let expected = match request.url.path() {
-            path if path.contains("ProcessSimple") => "service.flow",
-            path if path.contains("environmentmanagement") => "api.powerplatform",
-            path if path.ends_with("/WhoAmI") => "crm.dynamics",
-            path => panic!("{path}"),
-        };
-        assert!(token.contains(expected), "{token} to {}", request.url);
+    for (server, name) in [
+        (&world.flow, "service.flow"),
+        (&world.platform, "api.powerplatform"),
+        (&world.dataverse, "crm.dynamics"),
+    ] {
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 1, "{name}");
+        let token = requests[0].headers["authorization"].to_str().unwrap();
+        assert!(token.contains(name), "{token} to {name}");
     }
 }
 
@@ -543,8 +592,10 @@ async fn r40_identity_requests_go_to_fixed_paths_of_the_authority() {
         assert!(matches!(leaf, "devicecode" | "token"), "{path}");
         assert_eq!(request.url.query(), None);
     }
-    for request in world.services.received_requests().await.unwrap() {
-        assert_eq!(request.method.as_str(), "GET");
+    for server in [&world.flow, &world.platform, &world.dataverse] {
+        for request in server.received_requests().await.unwrap() {
+            assert_eq!(request.method.as_str(), "GET");
+        }
     }
 }
 
@@ -566,7 +617,7 @@ async fn signing_out_removes_the_credential_and_the_name() {
     let store = Arc::new(MemoryStore::default());
     let world = World::with(store.clone()).await;
     results(&world.login(&[]).await);
-    assert_eq!(store.keys().len(), 1);
+    assert!(!store.keys().is_empty());
     // A deletion that fails is not success, and can be tried again.
     store.fail_deletes(true);
     failure(&world.run(&["auth", "logout", "--json"]).await);
@@ -626,4 +677,184 @@ async fn verbose_and_trace_say_what_was_asked_and_nothing_else() {
         !trace.contains("canary") && !trace.contains(TENANT),
         "{trace}"
     );
+}
+
+/// The stored refresh token of the only credential.
+fn refresh_token(store: &MemoryStore) -> String {
+    let value = String::from_utf8(store.all_values().concat()).unwrap();
+    let document: Value = serde_json::from_str(&value).unwrap();
+    document["refresh_token"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_renewal_does_not_undo_that_of_another_process() {
+    let store = Arc::new(MemoryStore::default());
+    if store.chunk_bytes().is_some() {
+        return;
+    }
+    let world = World::with(store.clone()).await;
+    results(&world.login(&["--resources", "flow-service"]).await);
+    let key = store.keys()[0].clone();
+    let first = refresh_token(&store);
+
+    // An ordinary renewal takes the new one.
+    results(&world.run(&["auth", "refresh", "--json"]).await);
+    let second = refresh_token(&store);
+    assert_ne!(first, second);
+
+    // While this one waits for the lock, another process stores a newer one.
+    let lock = StateLock::at(world.harness.root().join("state.lock"));
+    let held = lock.take().await.unwrap();
+    let other = async {
+        while world.fake.log().len() < 3 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let text = store.get_password(&key).unwrap().unwrap();
+        let newer = text.replace(&second, "canary-refresh-newer");
+        store.set_password(&key, &newer).unwrap();
+        drop(held);
+    };
+    let args = ["auth", "refresh", "--json"];
+    let (run, ()) = tokio::join!(world.run(&args), other);
+    results(&run);
+    assert_eq!(refresh_token(&store), "canary-refresh-newer");
+}
+
+#[tokio::test]
+async fn an_id_token_that_is_not_whole_current_and_ours_is_refused() {
+    let past = ms_powerautomate_cli::env::test_epoch().as_second() - 3600;
+    for (claims, said) in [
+        (json!({"exp": past}), "expired"),
+        (json!({"exp": null}), "expired"),
+        (json!({"iss": "https://contoso.example/v2.0"}), "issuer"),
+        (json!({"iss": null}), "issuer"),
+        (json!({"aud": OTHER}), "another application"),
+        (json!({"oid": null}), "no user id"),
+    ] {
+        let world = World::new().await;
+        world.fake.with(|state| state.claims = claims);
+        let message = failure(&world.login(&[]).await);
+        assert!(message.contains(said), "{message}");
+        assert_eq!(world.config(), None);
+    }
+    let world = World::new().await;
+    world
+        .fake
+        .with(|state| state.claims = json!({"nonce": "another"}));
+    let message = failure(&world.login(&["--browser"]).await);
+    assert!(message.contains("another sign-in"), "{message}");
+    for answer in [
+        json!({"id_token": "e30.e30"}),
+        json!({"expires_in": 0}),
+        json!({"expires_in": "soon"}),
+        json!({"access_token": ""}),
+    ] {
+        let world = World::new().await;
+        world.fake.with(|state| state.answer = answer);
+        failure(&world.login(&[]).await);
+        assert_eq!(world.config(), None);
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_is_not_looked_for_in_the_wrong_store() {
+    let folder = tempfile::tempdir().unwrap();
+    let files: Arc<dyn CredentialStore> =
+        Arc::new(FileStore::new(folder.path().join("credentials")));
+    let mut world = World::with(files.clone()).await;
+    results(&world.login(&[]).await);
+    world.store = Arc::new(MemoryStore::default());
+    for args in [
+        &["auth", "logout", "--json"][..],
+        &["auth", "status", "--json"],
+    ] {
+        let message = failure(&world.run(args).await);
+        assert!(message.contains("PAFLOW_TOKEN_STORE=file"), "{message}");
+    }
+    assert!(failure(&world.login(&[]).await).contains("PAFLOW_TOKEN_STORE"));
+    world.store = files;
+    results(&world.run(&["auth", "logout", "--json"]).await);
+}
+
+#[tokio::test]
+async fn a_new_sign_in_name_replaces_the_former_one() {
+    let world = World::new().await;
+    results(&world.login(&[]).await);
+    world
+        .fake
+        .with(|state| state.account = Some("sam@contoso.example"));
+    // Another name than the one asked for is not accepted.
+    let message = failure(&world.login(&["--account", ACCOUNT]).await);
+    assert!(message.contains("--account"), "{message}");
+    results(&world.login(&[]).await);
+    let run = world.run(&["auth", "list", "--json"]).await;
+    let accounts = results(&run);
+    assert_eq!(accounts.as_array().unwrap().len(), 1);
+    assert_eq!(accounts[0]["account"], "sam@contoso.example");
+    assert_eq!(accounts[0]["default"], true);
+}
+
+#[tokio::test]
+async fn a_failed_second_sign_in_leaves_the_first_as_it_was() {
+    let store = Arc::new(MemoryStore::default());
+    let world = World::with(store.clone()).await;
+    results(&world.login(&[]).await);
+    let (config, values) = (world.config(), store.all_values());
+    store.fail_writes(true);
+    failure(&world.login(&[]).await);
+    store.fail_writes(false);
+    assert_eq!(store.all_values(), values);
+    assert_eq!(world.config(), config);
+}
+
+#[tokio::test]
+async fn a_first_read_must_give_what_the_route_gives() {
+    let world = World::new().await;
+    world.dataverse.reset().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&world.dataverse)
+        .await;
+    world.flow.reset().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({})))
+        .mount(&world.flow)
+        .await;
+    let run = world.login(&["--dataverse-org", ORGANISATION]).await;
+    let shown = results(&run);
+    assert_eq!(shown["resources"]["flow-service"]["state"], "have");
+    assert_eq!(shown["resources"]["flow-service"]["read"], "AccessDenied");
+    assert_ne!(shown["resources"]["dataverse"]["read"], "permitted");
+    let told = run.captured.stderr.text();
+    assert!(
+        told.contains("GCC") && told.contains("security roles"),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_chunked_write_that_fails_leaves_no_chunk_behind() {
+    let store = MemoryStore::windows(16);
+    store.fail_headers(true);
+    let text = "canary-refresh-0001 canary-refresh-0002";
+    assert!(ms_powerautomate_cli::secrets::store_value_repairing(&store, "key", text).is_err());
+    assert_eq!(store.keys(), Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_file_store_refuses_a_hard_link_and_an_open_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("credentials");
+    let store = FileStore::new(folder.clone());
+    assert_eq!(store.get_password("key").unwrap(), None);
+    store.set_password("key", "value").unwrap();
+    assert_eq!(store.get_password("key").unwrap().as_deref(), Some("value"));
+    let second = root.path().join("second");
+    std::fs::hard_link(folder.join("key.json"), &second).unwrap();
+    assert!(store.get_password("key").is_err());
+    std::fs::remove_file(second).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(store.get_password("key").is_err());
 }

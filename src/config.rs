@@ -27,7 +27,8 @@ use serde_json::Value;
 
 use crate::error::{PaflowError, Result};
 use crate::files::{
-    check_dir_kind, ensure_private_dir, is_link_like, normalise, refusal, replace_own_file, shown,
+    check_dir_kind, ensure_private_dir, is_link_like, normalise, refusal, replace_own_file,
+    same_file, shown,
 };
 use crate::ids::Guid;
 use crate::redact::Redactor;
@@ -64,11 +65,36 @@ pub struct Account {
     pub oid: Guid,
     pub client_id: Guid,
     pub signed_in_at: String,
+    /// Which credential store holds the sign-in: `system` or `file`.
+    #[serde(default = "system_store")]
+    pub store: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
 
+fn system_store() -> String {
+    "system".to_owned()
+}
+
 impl Account {
+    /// Refuses a store that does not hold this sign-in: a logout there would
+    /// find nothing, and leave the credential behind.
+    pub fn check_store(&self, in_use: &str) -> Result<()> {
+        if self.store == in_use {
+            return Ok(());
+        }
+        Err(PaflowError::message(match self.store.as_str() {
+            "file" => {
+                "this sign-in is kept in a file; set PAFLOW_TOKEN_STORE=file to use it or to sign \
+                 out"
+            }
+            _ => {
+                "this sign-in is kept in the system's credential store; unset PAFLOW_TOKEN_STORE to \
+                 use it or to sign out"
+            }
+        }))
+    }
+
     /// Its key in the credential store.
     pub fn store_key(&self) -> String {
         crate::credential::store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
@@ -393,21 +419,6 @@ fn repair_unreadable(path: &Path, expected: &fs::Metadata, warnings: &mut dyn Wr
     )?;
     handle.set_permissions(fs::Permissions::from_mode(0o600))?;
     Ok(())
-}
-
-/// Whether two metadata records describe the same file. On Unix this is
-/// the device and inode; elsewhere the size and modification time, a
-/// weaker check, since Windows reports file ids only through unstable APIs.
-fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        first.dev() == second.dev() && first.ino() == second.ino()
-    }
-    #[cfg(not(unix))]
-    {
-        first.len() == second.len() && first.modified().ok() == second.modified().ok()
-    }
 }
 
 #[cfg(test)]

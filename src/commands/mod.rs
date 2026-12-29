@@ -68,6 +68,7 @@ pub fn load_config(env: &mut Env) -> Result<(PathBuf, Config)> {
 pub fn stored(env: &mut Env, options: &Options) -> Result<Credential> {
     let (_, config) = load_config(env)?;
     let (name, account) = config.account(options.account.as_deref())?;
+    account.check_store(env.credentials.name())?;
     let credential = Credential::load(
         env.credentials.as_ref(),
         &account.store_key(),
@@ -79,6 +80,13 @@ pub fn stored(env: &mut Env, options: &Options) -> Result<Credential> {
             env.credentials.kind()
         ))
     })
+}
+
+pub async fn locked(env: &Env) -> Result<Option<crate::secrets::CredentialLock>> {
+    match &env.state_lock {
+        Some(lock) => lock.take().await.map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The tokens of a stored sign-in.

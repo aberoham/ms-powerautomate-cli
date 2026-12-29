@@ -134,6 +134,10 @@ pub struct ResourceRecord {
     /// the refusal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read: Option<String>,
+    /// For Dataverse, the organisation that was last signed in to, which
+    /// `read` is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 impl ResourceRecord {
@@ -142,6 +146,7 @@ impl ResourceRecord {
             state,
             code: None,
             read: None,
+            host: None,
         }
     }
 
@@ -194,6 +199,13 @@ fn token_key(resource: &Resource) -> String {
     match resource {
         Resource::Dataverse(host) => format!("dataverse:{host}"),
         other => other.as_str().to_owned(),
+    }
+}
+
+fn host_of(resource: &Resource) -> Option<String> {
+    match resource {
+        Resource::Dataverse(host) => Some(host.to_string()),
+        _ => None,
     }
 }
 
@@ -258,17 +270,13 @@ impl Credential {
         self.sign_in == other.sign_in
     }
 
-    /// Takes over what `other`, a newer copy of the same sign-in, has for one
-    /// service.
-    pub fn adopt(&mut self, other: &Self, resource: &Resource) {
-        let (key, name) = (token_key(resource), ResourceName::of(resource));
-        if let Some(token) = other.tokens.get(&key) {
-            self.tokens.insert(key, token.clone());
+    /// Records what one named read answered with a service's token.
+    pub fn set_read(&mut self, resource: &Resource, read: String) {
+        if let Some(record) = self.resources.get_mut(&ResourceName::of(resource)) {
+            if record.host == host_of(resource) {
+                record.read = Some(read);
+            }
         }
-        if let Some(record) = other.resources.get(&name) {
-            self.resources.insert(name, record.clone());
-        }
-        self.refresh_token = other.refresh_token.clone();
     }
 
     /// The services it has a token for.
@@ -287,8 +295,17 @@ impl Credential {
             .collect()
     }
 
-    /// Takes a token, and the refresh token that came with it.
-    pub fn accept(&mut self, resource: &Resource, answer: &TokenAnswer, now: Timestamp) {
+    /// Takes a token, and the refresh token that came with it. `redeemed` is
+    /// the refresh token that was given for it, or `None` when a person signed
+    /// in. If another process has replaced that one meanwhile, its newer one
+    /// stays.
+    pub fn accept(
+        &mut self,
+        resource: &Resource,
+        answer: &TokenAnswer,
+        redeemed: Option<&SecretString>,
+        now: Timestamp,
+    ) {
         let lifetime = i64::try_from(answer.lifetime().as_secs()).unwrap_or(0);
         self.tokens.insert(
             token_key(resource),
@@ -298,9 +315,22 @@ impl Credential {
                 scope: answer.scope.clone(),
             },
         );
-        self.resources
-            .insert(ResourceName::of(resource), ResourceRecord::new(State::Have));
-        if let Some(token) = &answer.refresh_token {
+        // What a first read once said about the same host stays.
+        let name = ResourceName::of(resource);
+        let host = host_of(resource);
+        let read = self
+            .resources
+            .remove(&name)
+            .filter(|record| record.state == State::Have && record.host == host)
+            .and_then(|record| record.read);
+        let record = ResourceRecord {
+            host,
+            read,
+            ..ResourceRecord::new(State::Have)
+        };
+        self.resources.insert(name, record);
+        let current = redeemed.is_none_or(|token| *token == self.refresh_token);
+        if let Some(token) = answer.refresh_token.as_ref().filter(|_| current) {
             if !token.expose().is_empty() {
                 self.refresh_token = token.clone();
             }
@@ -368,22 +398,28 @@ impl Credential {
 /// `config.json` or of a credential reads, changes and writes under it. No
 /// request to the network is made while it is held.
 #[derive(Debug, Clone)]
-pub struct StateLock(PathBuf);
+pub struct StateLock(Option<PathBuf>);
 
 impl StateLock {
     /// Not under `PAFLOW_CONFIG_DIR`, which can differ between two processes
     /// that share a credential store.
-    pub fn production() -> Option<Self> {
-        dirs::data_local_dir()
-            .map(|root| Self(root.join(crate::config::APP_DIR).join("state.lock")))
+    pub fn production() -> Self {
+        let root = dirs::data_local_dir();
+        Self(root.map(|root| root.join(crate::config::APP_DIR).join("state.lock")))
     }
 
     pub fn at(path: PathBuf) -> Self {
-        Self(path)
+        Self(Some(path))
     }
 
     pub async fn take(&self) -> Result<CredentialLock> {
-        let path = self.0.clone();
+        // Without a lock nothing may be changed.
+        let path = self.0.clone().ok_or_else(|| {
+            PaflowError::message(
+                "this account has no folder for local data, which the lock on the saved sign-ins \
+                 needs; on Linux, set HOME or XDG_DATA_HOME",
+            )
+        })?;
         tokio::task::spawn_blocking(move || CredentialLock::acquire(&path, LOCK_WAIT))
             .await
             .map_err(|error| PaflowError::message(format!("waiting for the lock: {error}")))?
@@ -455,12 +491,10 @@ impl StoredTokens {
         if !matches!(state, State::Have | State::Deferred) {
             return Err(PaflowError::SignInNeeded { name, state });
         }
+        let redeemed = current.credential.refresh_token.clone();
         let answer = self
             .identity
-            .redeem(
-                &current.credential.refresh_token,
-                &self.cloud.scopes(resource),
-            )
+            .redeem(&redeemed, &self.cloud.scopes(resource))
             .await
             .map_err(|error| match State::from_refusal(&error) {
                 Some(state) => error.context(PaflowError::SignInNeeded { name, state }.to_string()),
@@ -484,14 +518,7 @@ impl StoredTokens {
                 "the sign-in was replaced or removed while this command ran; run it again",
             )
         })?;
-        let read = stored
-            .resources
-            .get(&name)
-            .and_then(|record| record.read.clone());
-        stored.accept(resource, &answer, now);
-        if let Some(record) = stored.resources.get_mut(&name) {
-            record.read = read;
-        }
+        stored.accept(resource, &answer, Some(&redeemed), now);
         stored.save(self.store.as_ref())?;
         current.credential = stored;
         current.refused.remove(&token_key(resource));

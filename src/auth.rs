@@ -25,7 +25,7 @@ use crate::error::{OAuthError, PaflowError, Result};
 use crate::http::{HttpClient, Settings};
 use crate::ids::Guid;
 use crate::output::sanitize;
-use crate::redact::Redactor;
+use crate::redact::{message_for_people, Redactor};
 use crate::token::SecretString;
 
 const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -65,13 +65,15 @@ pub struct TokenAnswer {
 }
 
 impl TokenAnswer {
-    /// A lifetime that is missing or not plausible is taken as one hour.
+    /// One hour when the answer leaves it out, and never more than a day.
     pub fn lifetime(&self) -> Duration {
-        Duration::from_secs(
-            seconds(&self.expires_in)
-                .filter(|value| (1..=86_400).contains(value))
-                .unwrap_or(3_600),
-        )
+        Duration::from_secs(seconds(&self.expires_in).unwrap_or(3_600).min(86_400))
+    }
+
+    /// Whether it holds a token that can be used at all.
+    fn is_usable(&self) -> bool {
+        !self.access_token.expose().is_empty()
+            && (self.expires_in.is_null() || seconds(&self.expires_in).is_some_and(|left| left > 0))
     }
 }
 
@@ -255,7 +257,6 @@ impl IdentityClient {
             match reason.as_str() {
                 "authorization_pending" => {}
                 "slow_down" => interval = (interval + 5).min(120),
-                "expired_token" => return Err(expired()),
                 _ => return self.signed_in(self.answer(step, status, &body)?, None),
             }
         }
@@ -362,8 +363,8 @@ impl IdentityClient {
 
     /// Reads who signed in. The token comes straight from the token endpoint
     /// over TLS, for which OpenID Connect asks for no check of the signature.
-    /// That it is for this registration, this tenant and this sign-in is
-    /// checked.
+    /// That it is current, and for this registration, this tenant and this
+    /// sign-in, is checked.
     fn person(&self, id_token: Option<&SecretString>, nonce: Option<&str>) -> Result<Person> {
         let refused = |why: &str| {
             PaflowError::message(format!(
@@ -371,7 +372,10 @@ impl IdentityClient {
             ))
         };
         let claims: Value = id_token
-            .and_then(|token| token.expose().split('.').nth(1))
+            .and_then(|token| {
+                let parts: Vec<&str> = token.expose().split('.').collect();
+                (parts.len() == 3).then(|| parts[1])
+            })
             .and_then(|payload| {
                 base64::engine::general_purpose::URL_SAFE_NO_PAD
                     .decode(payload.trim_end_matches('='))
@@ -392,6 +396,22 @@ impl IdentityClient {
         let tenant_id = id("tid").ok_or_else(|| refused("names no tenant"))?;
         if tenant_id != self.tenant_id {
             return Err(refused("is from another tenant"));
+        }
+        let issuer = format!(
+            "{}/{}/v2.0",
+            self.settings.cloud.authority,
+            tenant_id.as_str()
+        );
+        if text("iss") != Some(issuer.as_str()) {
+            return Err(refused("is from another issuer"));
+        }
+        // Some minutes for clocks that differ, as is usual.
+        let now = self.clock.now().as_second();
+        if claims["exp"]
+            .as_i64()
+            .is_none_or(|end| end.saturating_add(300) < now)
+        {
+            return Err(refused("has expired, or this computer's clock is wrong"));
         }
         if nonce.is_some() && text("nonce") != nonce {
             return Err(refused("belongs to another sign-in"));
@@ -468,13 +488,13 @@ impl IdentityClient {
         }
         serde_json::from_slice::<TokenAnswer>(body)
             .ok()
-            .filter(|answer| !answer.access_token.expose().is_empty())
+            .filter(TokenAnswer::is_usable)
             .ok_or_else(|| unreadable(step))
     }
 
     fn refusal(&self, step: &str, status: u16, body: &[u8]) -> PaflowError {
         let parsed: ErrorBody = serde_json::from_slice(body).unwrap_or_default();
-        let clean = |text: &str| sanitize(&self.redactor.redact(text));
+        let clean = |text: &str| message_for_people(&sanitize(text), &self.redactor);
         PaflowError::OAuth(Box::new(OAuthError {
             step: step.to_owned(),
             status,
@@ -690,7 +710,7 @@ fn classify_callback(head: &str, expected_state: &str, redactor: &Redactor) -> C
     let answer = match (codes.as_slice(), errors.as_slice()) {
         ([], [error]) => {
             let clean = |text: &str| {
-                let text = sanitize(&redactor.redact(text));
+                let text = message_for_people(&sanitize(text), redactor);
                 match text.char_indices().nth(MAX_CALLBACK_DESCRIPTION) {
                     Some((end, _)) => format!("{}…", &text[..end]),
                     None => text,

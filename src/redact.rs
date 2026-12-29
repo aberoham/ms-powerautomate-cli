@@ -466,6 +466,13 @@ pub const REDACTED_PART: &str = "REDACTED";
 /// it cannot make safe.
 pub const UNREADABLE_URL: &str = "[unreadable URL]";
 
+/// A message that came from outside, or quotes something that did, made safe
+/// to show: addresses are cut to what is harmless, then secrets removed in
+/// every encoding.
+pub fn message_for_people(text: &str, redactor: &Redactor) -> String {
+    redactor.redact_encoded(&urls_in_text(text, redactor))
+}
+
 /// `text` with every URL in it cut to its scheme, host and path. User
 /// information goes, a path segment that holds a registered secret becomes
 /// `REDACTED`, and everything from the first `?` or `#` to the next
