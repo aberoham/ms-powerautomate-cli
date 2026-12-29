@@ -91,6 +91,7 @@ cargo build --release
 python3 -m unittest discover -s tests/live       # after changing a script there
 shellcheck contrib/*.sh tests/scripts/*.sh       # after changing a script
 tests/scripts/create-paflow-app-test.sh          # the same
+python3 .github/scripts/test_macos_signing.py     # after changing how a release is signed
 actionlint && zizmor --offline .github/workflows # after changing a workflow
 ```
 

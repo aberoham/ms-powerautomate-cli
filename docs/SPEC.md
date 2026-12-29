@@ -1552,7 +1552,7 @@ generated from the route table with each row's support and evidence.
 
 **CI and release** are copied from `spo`: Linux, macOS and Windows; `clippy -D warnings`;
 `cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions stay
-pre-releases until the first live session is done.
+pre-releases until the read commands have been used on a tenant that was not made for tests.
 
 **New dependencies** beyond `spo`'s: none expected.
 
@@ -1605,7 +1605,7 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.8 The combined inventory**, whose gate Q12 passed (section 8). Built: `inventory.rs`. Translation between surfaces. R-15 across surfaces,
   R-37.
 
-**Release v0.1.0**, read-only.
+**Release v0.1.0**, read-only. `0.1.0-rc.1` comes first; `docs/releasing.md` says how one is made.
 
 ### Phase W: the clean-up writes
 
