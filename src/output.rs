@@ -258,6 +258,25 @@ pub fn sanitize(value: &str) -> String {
         .collect()
 }
 
+/// Writes the characters that a terminal does not show, or that change how it
+/// shows others, as JSON escapes. `json` is serialised, so they stand inside
+/// strings alone, and a reader gets the same document.
+pub fn escape_invisible(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for character in json.chars() {
+        let hidden = matches!(character, '\u{7f}'..='\u{9f}' | '\u{2028}' | '\u{2029}')
+            || is_default_ignorable(character);
+        if hidden {
+            for unit in character.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        } else {
+            out.push(character);
+        }
+    }
+    out
+}
+
 /// As `sanitize`, but keeps line breaks and tabs for multi-line fields; the
 /// Unicode line and paragraph separators become line breaks.
 pub fn sanitize_multiline(value: &str) -> String {
@@ -292,6 +311,17 @@ mod tests {
             items: None,
             covers: None,
         }
+    }
+
+    #[test]
+    fn invisible_characters_are_escaped_and_the_document_stays_the_same() {
+        let name = "a\u{202e}b\u{9b}c\u{2028}d\u{e0001}é\u{fe0f}\"\n";
+        let json = serde_json::to_string(&json!({ name: name })).unwrap();
+        let shown = escape_invisible(&json);
+        assert_eq!(sanitize(&shown), shown);
+        assert!(shown.contains("\\udb40\\udc01") && shown.contains('é'));
+        let read: Value = serde_json::from_str(&shown).unwrap();
+        assert_eq!(read[name], name);
     }
 
     #[test]

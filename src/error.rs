@@ -96,6 +96,18 @@ pub enum PaflowError {
     #[error("nobody is signed in; run 'paflow auth login'")]
     NotSignedIn,
 
+    /// By an environment's record (R-25).
+    #[error("this environment has no Dataverse database: its record names none")]
+    NoDataverse,
+
+    /// A binding is by the environment's record alone (R-37).
+    #[error("the Dataverse organisation that answered is not the one in the environment's record")]
+    OtherOrganisation,
+
+    #[error("there is no such environment, or this account cannot open it")]
+    /// With the refusal that showed it, unless a whole list did.
+    EnvironmentNotFound(Option<Box<ApiError>>),
+
     #[error("interrupted")]
     Interrupted,
 
@@ -155,6 +167,12 @@ impl PaflowError {
             Self::OAuth(error) => (error.kind().name(), error.status),
             Self::SignInNeeded { .. } => ("SignInNeeded", 0),
             Self::NotSignedIn => ("NotSignedIn", 0),
+            Self::NoDataverse => ("NoDataverse", 0),
+            Self::OtherOrganisation => ("OtherOrganisation", 0),
+            Self::EnvironmentNotFound(refusal) => (
+                "EnvironmentNotFound",
+                refusal.as_ref().map_or(0, |refusal| refusal.status),
+            ),
             Self::Interrupted => ("Interrupted", 0),
             Self::CredentialLockBusy { .. } => ("CredentialLockBusy", 0),
             Self::CredentialLockFailed { .. } => ("CredentialLockFailed", 0),
@@ -170,6 +188,7 @@ impl PaflowError {
     pub fn api(&self) -> Option<&ApiError> {
         match self {
             Self::Api(error) => Some(error),
+            Self::EnvironmentNotFound(refusal) => refusal.as_deref(),
             Self::Context { source, .. } => source.api(),
             _ => None,
         }
@@ -190,6 +209,7 @@ impl PaflowError {
             Self::NotJson {
                 route, request_ids, ..
             } => Some((route, request_ids)),
+            Self::EnvironmentNotFound(Some(error)) => Some((error.route.name, &error.request_ids)),
             Self::Context { source, .. } => source.answered(),
             _ => None,
         }

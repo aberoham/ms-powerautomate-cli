@@ -65,6 +65,9 @@ pub struct Account {
     pub oid: Guid,
     pub client_id: Guid,
     pub signed_in_at: String,
+    /// The id of the environment that reads use when none is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_environment: Option<String>,
     /// Which credential store holds the sign-in: `system` or `file`. It has no
     /// default: a guess would let a logout miss a credential in a file.
     pub store: String,

@@ -12,14 +12,18 @@ use std::time::Duration;
 use clap::{error::ErrorKind, Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 
+use crate::capability::Need;
 use crate::commands::auth::AuthCommand;
-use crate::commands::Options;
+use crate::commands::doctor::DoctorArgs;
+use crate::commands::env::EnvCommand;
+use crate::commands::{Options, Target};
 use crate::env::{Env, TOKEN_STORE};
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
 use crate::http::Exchange;
 use crate::output::{
-    error_value, sanitize, sanitize_multiline, Completeness, Document, OutputFormat, OutputOptions,
+    error_value, escape_invisible, sanitize, sanitize_multiline, Completeness, Document,
+    OutputFormat, OutputOptions,
 };
 
 /// The command line. Clap never reads the process environment here: flag
@@ -30,7 +34,7 @@ use crate::output::{
     // Fixed, so usage reads `paflow` and not `paflow.exe` on Windows.
     bin_name = "paflow",
     about = "Power Automate cloud flows from the terminal. Under construction: so far it signs in \
-and out",
+and shows environments",
     // `--version` and `-V` print what `paflow version` prints (version_line).
     version = VERSION,
     propagate_version = true,
@@ -80,6 +84,21 @@ goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
     #[arg(
         long,
         global = true,
+        value_name = "ENVIRONMENT",
+        help = "The environment, by id or exact display name [env: PAFLOW_ENV]"
+    )]
+    env: Option<String>,
+    #[arg(
+        long,
+        global = true,
+        value_name = "COLUMNS",
+        help = "The columns of a table to show, separated by commas; JSON is always whole \
+[env: PAFLOW_SELECT]"
+    )]
+    select: Option<String>,
+    #[arg(
+        long,
+        global = true,
         help = "Never ask anything: a command that would ask fails [env: PAFLOW_NO_INPUT=true]"
     )]
     no_input: bool,
@@ -115,6 +134,13 @@ content [env: PAFLOW_VERBOSE=true]"
 
 #[derive(Debug, Clone, Subcommand)]
 enum Command {
+    #[command(subcommand, about = "Environments")]
+    Env(EnvCommand),
+    #[command(
+        about = "Show what this sign-in can do, and how that is known; --env looks at \
+one environment"
+    )]
+    Doctor(DoctorArgs),
     #[command(subcommand, about = "Sign in and out, and see what a sign-in covers")]
     Auth(AuthCommand),
     #[command(about = "Print the version, commit and build target")]
@@ -132,6 +158,8 @@ struct FlagDefaults {
     no_input: bool,
     verbose: bool,
     account: Option<String>,
+    env: Option<String>,
+    select: Option<String>,
     timeout: Option<String>,
     ca_bundle: Option<PathBuf>,
     trace: Option<PathBuf>,
@@ -158,6 +186,8 @@ impl FlagDefaults {
             no_input: flag("PAFLOW_NO_INPUT")?,
             verbose: flag("PAFLOW_VERBOSE")?,
             account: text("PAFLOW_ACCOUNT")?,
+            env: text("PAFLOW_ENV")?,
+            select: text("PAFLOW_SELECT")?,
             timeout: text("PAFLOW_TIMEOUT")?,
             ca_bundle: set("PAFLOW_CA_BUNDLE").map(PathBuf::from),
             trace: set("PAFLOW_TRACE").map(PathBuf::from),
@@ -247,6 +277,88 @@ where
     .await
 }
 
+impl Command {
+    /// What this invocation needs. A new command does not compile without an
+    /// answer. What the command would refuse before it sent anything is refused
+    /// here in the same words.
+    fn need(&self, target: Target) -> Result<Need> {
+        match self {
+            Self::Env(command) => command.need(target),
+            Self::Auth(command) => command.need(target),
+            Self::Version | Self::Doctor(_) => Ok(Need::Nothing),
+        }
+    }
+}
+
+/// One line for each command that needs a service: its name, and arguments
+/// that make it whole.
+const SAMPLES: &[(&str, &str)] = &[
+    ("env list", ""),
+    ("env get", "contoso-dev"),
+    ("env default", "contoso-dev"),
+];
+
+fn needs() -> Vec<(String, Need)> {
+    SAMPLES
+        .iter()
+        .filter_map(|(name, rest)| {
+            let words = name.split(' ').chain(rest.split_whitespace());
+            let cli = Cli::try_parse_from(std::iter::once("paflow").chain(words)).ok()?;
+            Some((
+                (*name).to_owned(),
+                cli.command.need(Target::default()).ok()?,
+            ))
+        })
+        .collect()
+}
+
+/// The need of a command given as one text, which is parsed and never run.
+fn need_of(text: &str, options: &Options, default: Option<&str>) -> Result<Need> {
+    let mut words = split_words(text)?;
+    if words.first().is_none_or(|word| word != "paflow") {
+        words.insert(0, "paflow".to_owned());
+    }
+    // Clap's message could repeat what was typed.
+    let cli = Cli::try_parse_from(words).map_err(|_| {
+        PaflowError::message(
+            "--for was not given a whole command of this version; see paflow --help",
+        )
+    })?;
+    if cli.globals.account.is_some() {
+        return Err(PaflowError::message(
+            "give --account to doctor itself, not inside --for",
+        ));
+    }
+    let mut target = options.target(default);
+    if let Some(named) = &cli.globals.env {
+        (target.env, target.env_is_flag) = (Some(named.as_str()), true);
+    }
+    cli.command.need(target)
+}
+
+/// Words as a shell would split them, with quotes and nothing else.
+fn split_words(text: &str) -> Result<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for character in text.chars() {
+        match (quote, character) {
+            (Some(open), _) if character == open => quote = None,
+            (None, '\'' | '"') => {
+                quote = Some(character);
+                word.get_or_insert_default();
+            }
+            (None, _) if character.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(character),
+        }
+    }
+    if quote.is_some() {
+        return Err(PaflowError::message("--for has a quote that is not closed"));
+    }
+    words.extend(word);
+    Ok(words)
+}
+
 async fn dispatch(
     env: &mut Env,
     output: &OutputOptions,
@@ -270,6 +382,13 @@ async fn dispatch(
     let options = Options {
         output: *output,
         account: globals.account.clone().or(defaults.account),
+        env: globals.env.clone().or(defaults.env),
+        env_is_flag: globals.env.is_some(),
+        select: globals
+            .select
+            .clone()
+            .or(defaults.select)
+            .unwrap_or_default(),
         timeout,
         no_input: globals.no_input || defaults.no_input,
         ca_bundle: globals.ca_bundle.clone().or(defaults.ca_bundle),
@@ -282,6 +401,19 @@ async fn dispatch(
     }
     let result = match command {
         Command::Version => version(env, output),
+        Command::Env(command) => crate::commands::env::run(env, &options, command).await,
+        Command::Doctor(args) => {
+            let credential = crate::commands::stored(env, &options)?;
+            let asked = match &args.command {
+                None => None,
+                Some(text) => {
+                    let default = crate::commands::default_environment(env, &credential)?;
+                    Some(need_of(text, &options, default.as_deref())?)
+                }
+            };
+            let commands = needs();
+            crate::commands::doctor::run(env, &options, credential, args, &commands, asked).await
+        }
         Command::Auth(command) => crate::commands::auth::run(env, &options, command).await,
     };
     let exchanges = env.exchanges.take();
@@ -588,15 +720,16 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// the serialised bytes still match a secret, which can only happen outside
 /// string contents (a number, say); byte redaction there would break the
 /// JSON, so the caller fails closed instead.
-fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
+pub(crate) fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
     let safe = env.redactor.redact_value(value);
-    let mut bytes = if pretty {
-        serde_json::to_vec_pretty(&safe).ok()?
+    let mut text = if pretty {
+        serde_json::to_string_pretty(&safe).ok()?
     } else {
-        serde_json::to_vec(&safe).ok()?
+        serde_json::to_string(&safe).ok()?
     };
-    bytes.push(b'\n');
-    (!env.redactor.recognises_bytes(&bytes)).then_some((safe, bytes))
+    text.push('\n');
+    let known = env.redactor.recognises(&text);
+    (!known).then(|| (safe, escape_invisible(&text).into_bytes()))
 }
 
 /// Whether a command line Clap refused asked for JSON: `--json` before any
@@ -805,6 +938,26 @@ mod tests {
             assert!(!printed.contains("canary") && !printed.contains("4815162"));
             assert!(serde_json::from_str::<Value>(&printed).is_ok(), "{printed}");
         }
+    }
+
+    #[test]
+    fn doctor_knows_every_command_that_needs_a_service() {
+        fn leaves(command: &clap::Command, before: &str, found: &mut Vec<String>) {
+            for inner in command.get_subcommands() {
+                let name = format!("{before}{}", inner.get_name());
+                match inner.has_subcommands() {
+                    true => leaves(inner, &format!("{name} "), found),
+                    false => found.push(name),
+                }
+            }
+        }
+        let mut found = Vec::new();
+        leaves(&Cli::command(), "", &mut found);
+        // These work on the sign-in itself, or on nothing.
+        found.retain(|name| !name.starts_with("auth ") && name != "version" && name != "doctor");
+        let listed: Vec<String> = needs().into_iter().map(|(name, _)| name).collect();
+        assert_eq!(found, listed);
+        assert!(needs().iter().all(|(_, need)| *need != Need::Nothing));
     }
 
     #[tokio::test]

@@ -2,8 +2,8 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phase 0 and steps 1.1 to 1.3 are built:** the skeleton, the script for an app
-registration, the transport and signing in. `paflow version` and `paflow auth …` are the only commands.
+how to read it. **Phase 0 and steps 1.1 to 1.4 are built:** the skeleton, the script for an app
+registration, the transport, signing in, environments and `doctor`. No command reads a flow yet.
 
 ## Rules that hold now
 
@@ -57,14 +57,17 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `token.rs` | what a token is for, and who supplies it |
 | `auth.rs` | the identity protocol: the only requests that are not routes |
 | `credential.rs` | what is stored about a sign-in, its lock, and the silent renewal of tokens |
-| `commands/` | one file for each noun |
+| `environment.rs` | environments, and which Dataverse organisation belongs to one |
+| `capability.rs` | what a command needs, as data, which `doctor` prints |
+| `commands/` | one file for each noun, tables, and what the commands share |
 
 ## Tests
 
 - `tests/regressions.rs` has named tests for the rules of `docs/SPEC.md` section 9.2 that are built.
   `tests/transport.rs` has those of the transport, against mock servers, and `tests/routes.rs` reads
   the source for requests, hosts and versions in the wrong place. `tests/sign_in.rs` signs in against a
-  stand-in for the identity platform. Do not drop one without editing
+  stand-in for the identity platform. `tests/support/world.rs` is a stored sign-in with one mock server
+  for each service, for the tests of every other command. Do not drop one without editing
   that table.
 - `tests/scripts/create-paflow-app-test.sh` runs the registration script against a fake `az`. Outside the
   tenant made for tests, never run that script against the real one: even its dry run reads a tenant.

@@ -3,12 +3,14 @@
 //! in-process test harness.
 
 pub mod auth;
+pub mod capability;
 pub mod cli;
 pub mod cloud;
 pub mod commands;
 pub mod config;
 pub mod credential;
 pub mod env;
+pub mod environment;
 pub mod error;
 pub mod files;
 pub mod http;

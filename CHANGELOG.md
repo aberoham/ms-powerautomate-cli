@@ -6,6 +6,10 @@
 - `paflow auth login` signs in with a device code, or with `--browser`, to the Power Automate service, the
   Power Platform API and Dataverse. Each is optional, and what was refused is named with its code.
   `auth add-resource`, `refresh`, `status`, `list`, `default` and `logout` go with it.
+- `paflow env list`, `env get` and `env default` show environments and choose the one that reads use.
+- `paflow doctor` says what a sign-in can do and how that is known. `--env` looks at one environment, and
+  `--for` at one command without running it.
+- `--env` names an environment, and `--select` picks the columns of a table.
 - Credentials are kept in the system's credential store. `PAFLOW_TOKEN_STORE=file` keeps them in files that
   are not encrypted instead, and `auth status` says so.
 - `--account`, `--no-input`, `--timeout`, `--ca-bundle`, `--verbose` and `--trace DIR`, each with a variable.
