@@ -111,6 +111,30 @@ impl Redactor {
         }
     }
 
+    /// Registers each signature that stands anywhere in free text, also in an
+    /// address that is percent-encoded as a whole.
+    pub fn register_signatures_in(&self, text: &str) {
+        let lower = text.to_ascii_lowercase();
+        for (mark, ends) in [
+            ("sig=", &["&", "#"][..]),
+            ("sig%3d", &["%26", "%23", "%22", "&", "#"]),
+        ] {
+            for (at, _) in lower.match_indices(mark) {
+                let before = &lower[..at];
+                let part_of_a_word = before.ends_with(|last: char| last.is_ascii_alphanumeric());
+                if part_of_a_word && !before.ends_with("%3f") && !before.ends_with("%26") {
+                    continue;
+                }
+                let start = at + mark.len();
+                let rest = &lower[start..];
+                let quote = |one: char| one.is_whitespace() || "\"'<>\\".contains(one);
+                let end = ends.iter().filter_map(|end| rest.find(end));
+                let end = end.chain(rest.find(quote)).min().unwrap_or(rest.len());
+                self.register_signatures(&format!("?sig={}", &text[start..start + end]));
+            }
+        }
+    }
+
     pub fn secret_count(&self) -> usize {
         self.read_secrets().known.len()
     }

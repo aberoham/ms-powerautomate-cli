@@ -433,8 +433,8 @@ in small letters, the flow is looked up first, and `--status`, `--since` and `--
 here. It does not give the setting for retention, nor the gaps, so the outcome has `assumed-default` and no `gaps`.
 
 A gap counts when it was noted after `--since`, even after `--until`: what is noted later can be of an
-earlier run. When the notes could not be read to their end and hold no gap, `gaps` is missing, which is
-not the same as empty.
+earlier run. When the notes could not be read, or not to their end and without a gap so far, `gaps` is missing, which is
+not the same as empty. Notes that were read in part are the reason `stopped-early`.
 
 **`run actions --repetitions`** takes an action in a loop or a loop. The service has two lists, `repetitions` for the one and
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
