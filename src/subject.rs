@@ -12,7 +12,7 @@ use crate::commands::Session;
 use crate::definition;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
-use crate::flow::{self, Flow, Place, Surface};
+use crate::flow::{self, Flow, Place, State, Surface};
 use crate::http::Transport;
 use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
 use crate::routes::{is_one_version, Request, FLOW, WORKFLOW};
@@ -22,10 +22,7 @@ use crate::token::Resource;
 /// What of a record of the flow service is left out of the fingerprint: an
 /// address that can hold a signature, and what the service counts and judges by
 /// itself. Everything else is in it, known to this version or not.
-fn passing(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name == "flowtriggeruri" || ["licen", "throttl"].iter().any(|part| name.contains(part))
-}
+const PASSING: [&str; 3] = ["flowTriggerUri", "licenseData", "throttleData"];
 
 /// Where a flow is and what it is called there.
 #[derive(Debug, Clone)]
@@ -71,6 +68,12 @@ impl Subject {
             };
         let transport = &session.transport;
         let found = flow::find(session, &place, reference, source).await?;
+        // The row does not always say what the flow service says of it.
+        if found.state == State::Suspended {
+            return Err(PaflowError::NotSent(
+                "the service suspended the flow, and a change could hide why".to_owned(),
+            ));
+        }
         let environment = place.environment.as_ref();
         let environment = environment.map(|found| found.id.as_str().to_owned());
         let at = if source.is_none() {
@@ -133,6 +136,11 @@ impl Subject {
                 if !name.is_some_and(|name| name.eq_ignore_ascii_case(&at.id)) {
                     return Err(another());
                 }
+                // An owner that cannot be read is not the creator.
+                let stated = record.pointer("/properties/owningUser");
+                if stated.is_some_and(|owner| !owner.is_null()) && found.owner_in_entra.is_none() {
+                    return Err(missing("its owner"));
+                }
                 // This service guards nothing, so the time is all there is.
                 if found.modified.is_none() {
                     return Err(missing("when it was last changed"));
@@ -156,7 +164,7 @@ impl Subject {
         // What is in it is not printed, wherever else it stands.
         definition::secrets(&content, transport.redactor());
         if let (Surface::Service, Some(fields)) = (at.surface, content.as_object_mut()) {
-            fields.retain(|name, _| !passing(name));
+            fields.retain(|name, _| !PASSING.contains(&name.as_str()));
         }
         let owner = owner(at.surface, &flow).ok_or_else(|| missing("its owner"))?;
         let whole = json!({

@@ -432,9 +432,10 @@ pub async fn run<T>(
     }
     // Everything again, now that it is approved: a plan is of one state.
     let again = plan().await;
-    let same = match again.map_err(|error| error.context("nothing was changed"))? {
-        Planned::Change(now, _) => now.digest == shown.digest,
-        Planned::NotNeeded(_) => false,
+    let same = match again {
+        Ok(Planned::Change(now, _)) => now.digest == shown.digest,
+        Ok(Planned::NotNeeded(_)) => false,
+        Err(error) => return refused(env, options, &shown, &error),
     };
     if !same {
         return not_sent(env, options, &shown, NotSent::PlanChanged, true);
@@ -442,11 +443,12 @@ pub async fn run<T>(
     // From here on, whatever stops the command must say that the change may
     // have been made.
     env.sent_write = true;
-    let (plan, answer) = match session.transport.send(ApprovedWrite(shown)).await {
-        Ok(sent) => sent,
+    let (plan, answer) = session.transport.send(ApprovedWrite(shown)).await;
+    let answer = match answer {
+        Ok(answer) => answer,
         Err(error) => {
             env.sent_write = false;
-            return Err(error.context("nothing was changed"));
+            return refused(env, options, &plan, &error);
         }
     };
     let started = env.clock.elapsed();
@@ -522,7 +524,8 @@ fn not_needed(env: &mut Env, options: &Options, why: &str) -> Result<Outcome> {
         let results = json!({"write": verdict, "why": why});
         return document(options.output, 0, results, None);
     }
-    writeln!(env.stdout, "{}: {}", verdict.as_str(), sanitize(why))?;
+    let why = env.redactor.redact_encoded(why);
+    writeln!(env.stdout, "{}: {}", verdict.as_str(), sanitize(&why))?;
     Ok(Outcome::finished(0, None))
 }
 
@@ -544,6 +547,26 @@ fn not_sent(
     }
     writeln!(env.stderr, "{}: {}", why.code(), why.message())?;
     Ok(Outcome::finished(why.exit_code(), None))
+}
+
+/// An approved plan that a reason of this computer or a failed read stopped.
+/// The plan was shown already.
+fn refused(
+    env: &mut Env,
+    options: &Options,
+    plan: &WritePlan,
+    error: &PaflowError,
+) -> Result<Outcome> {
+    let verdict = Verdict::NotSent;
+    let message = format!("nothing was changed: {error}");
+    if options.output.format == OutputFormat::Json {
+        let results = json!({"write": verdict, "plan": plan.document()});
+        let error = error_value(error, &message)["error"].take();
+        return document(options.output, verdict.exit_code(), results, Some(error));
+    }
+    let message = env.redactor.redact_encoded(&message);
+    writeln!(env.stderr, "{}: {}", error.metadata().0, sanitize(&message))?;
+    Ok(Outcome::finished(verdict.exit_code(), None))
 }
 
 fn report(
@@ -581,18 +604,20 @@ fn report(
         };
         return document(options.output, code, results, error);
     }
+    let redactor = env.redactor.clone();
+    let clean = |text: &str| sanitize(&redactor.redact_encoded(text));
     if code != 0 {
         let answered = match answer {
             Answer::Accepted(status) => format!("accepted, with HTTP {status}"),
             Answer::Refused(refusal) => refusal.to_string(),
             Answer::None(why) => format!("none that says so: {why}"),
         };
-        writeln!(env.stderr, "answer: {}", sanitize(&answered))?;
+        writeln!(env.stderr, "answer: {}", clean(&answered))?;
         let why = why.map_or(String::new(), |why| format!(": {why}"));
-        writeln!(env.stderr, "read after it: {read}{}", sanitize(&why))?;
+        writeln!(env.stderr, "read after it: {read}{}", clean(&why))?;
     }
     for effect in &plan.effects {
-        writeln!(env.stdout, "{}", sanitize(effect))?;
+        writeln!(env.stdout, "{}", clean(effect))?;
     }
     writeln!(env.stdout, "{}: {}", verdict.as_str(), verdict.sentence())?;
     Ok(Outcome::finished(code, None))

@@ -1163,7 +1163,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
-  Fields the service changes by itself (throttling and licence data) are left out, and so is the trigger's address, so
+  Fields the service changes by itself (`licenseData` and `throttleData`) are left out, and so is the trigger's address, so
   that a digest from `--dry-run` still matches a moment later. Every other field counts, also one that this version
   does not know.
 - **Each operation defines its own proof**: the statuses that mean accepted, the read that
@@ -1487,7 +1487,9 @@ not be dropped without editing this table.
 | `w24` | On the flow service, missing evidence is a refusal, an unknown field is part of the fingerprint, and a web page is no answer |
 | `w25` | A changed row is told from other refusals |
 | `w26` | A token without the write permission is not tried |
-| `w27` | A secret in the definition is not printed with the plan |
+| `w27` | A secret in the definition is not printed with the plan or the result |
+| `w28` | A suspension that only the flow service reports is a refusal |
+| `w29` | A success whose answer is too long to read is reconciled, and not called a failure |
 
 ### 9.3 Defects that look present in those projects today
 

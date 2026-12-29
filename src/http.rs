@@ -511,9 +511,13 @@ impl Transport {
     ///
     /// A 4xx is a refusal, but for 408. Whatever else is no success leaves
     /// open whether it was carried out.
-    pub async fn send(&self, write: ApprovedWrite) -> Result<(WritePlan, Answer)> {
+    pub async fn send(&self, write: ApprovedWrite) -> (WritePlan, Result<Answer>) {
         let plan = write.into_plan();
-        let request = plan.change();
+        let answer = self.deliver(plan.change()).await;
+        (plan, answer)
+    }
+
+    async fn deliver(&self, request: &WriteRequest) -> Result<Answer> {
         let (route, url) = (&request.route.at, request.url());
         self.admit(route, request.resource(), url)?;
         let host = host_of(url);
@@ -563,7 +567,7 @@ impl Transport {
                 }
             }
         };
-        Ok((plan, answer))
+        Ok(answer)
     }
 
     /// Only the exact origin of the route's service, and only the callers that
@@ -726,6 +730,10 @@ impl Transport {
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) if body.len() + chunk.len() > route.largest_answer => {
+                    // A change was carried out, or not, whatever its answer is.
+                    if success && change.is_some() {
+                        return Err(Failure::Transient("the answer was too long to read"));
+                    }
                     if success {
                         return Err(Failure::Final(PaflowError::message(format!(
                             "{} sent more than the {} bytes this tool reads as \
