@@ -33,11 +33,18 @@ const DEADLINE: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_secs(3);
 
 /// Refused before anything is asked of a service, a dry run too.
-pub fn allowed(options: &Options, access: Access) -> Result<()> {
+pub fn allowed(options: &Options, access: Access, administrator: bool) -> Result<()> {
     if options.no_write {
         return Err(PaflowError::NotSent(
             "--no-write, or PAFLOW_NO_WRITE, forbids it".to_owned(),
         ));
+    }
+    if administrator && access != Access::AdminWrite {
+        return Err(PaflowError::NotSent(format!(
+            "this sign-in has the access level {}. 'paflow auth login --access admin-write' raises \
+             it, with an app registration made with --with-writes and --with-admin",
+            access.as_str()
+        )));
     }
     if !access.writes() {
         return Err(PaflowError::NotSent(format!(

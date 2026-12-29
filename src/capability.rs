@@ -18,6 +18,8 @@ pub enum Need {
     Admin(&'static [&'static [ResourceName]]),
     /// The same, for a command that changes something.
     Change(&'static [&'static [ResourceName]]),
+    /// The same, for a command that changes what somebody else owns.
+    AdminChange(&'static [&'static [ResourceName]]),
 }
 
 /// "Unknown" is not "missing".
@@ -64,6 +66,15 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
+            Self::AdminChange(_)
+                if !(credential.access.writes() && credential.access.reads_as_administrator()) =>
+            {
+                let why = format!(
+                    "needs the access level admin-write, and this sign-in has {}",
+                    credential.access.as_str()
+                );
+                return (Status::Missing, why);
+            }
             Self::Admin(_) if !credential.access.reads_as_administrator() => {
                 let why = format!(
                     "needs the access level admin-read, and this sign-in has {}",
@@ -71,7 +82,10 @@ impl Need {
                 );
                 return (Status::Missing, why);
             }
-            Self::All(groups) | Self::Change(groups) | Self::Admin(groups) => groups,
+            Self::All(groups)
+            | Self::Change(groups)
+            | Self::Admin(groups)
+            | Self::AdminChange(groups) => groups,
         };
         let mut worst = Status::Have;
         let mut uses: Vec<String> = Vec::new();

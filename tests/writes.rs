@@ -1165,3 +1165,173 @@ async fn w33_the_plan_of_a_deletion_says_whether_a_run_is_going() {
         }
     }
 }
+
+/// Somebody else, as Entra knows them and as Dataverse does.
+const STRANGER: &str = "00000000-0000-4000-8000-0000000000e1";
+
+fn admin_path() -> String {
+    format!(
+        "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{ENVIRONMENT}/flows/{FLOW}"
+    )
+}
+
+/// A stranger's flow as the administrative route shows it: no definition.
+fn theirs(state: &str, row: bool) -> Value {
+    let mut found = record(state);
+    let inner = found["properties"].as_object_mut().unwrap();
+    inner.remove("definition");
+    inner.insert("creator".to_owned(), json!({"objectId": STRANGER}));
+    inner.insert("definitionSummary".to_owned(), json!({"triggers": []}));
+    if row {
+        inner.insert("workflowEntityId".to_owned(), json!(FLOW));
+    }
+    found
+}
+
+async fn administrator(database: bool) -> World {
+    let world = World::at_level_with_scope(&ALL, "admin-write", "User").await;
+    environment(&world, database).await;
+    let runs = format!("{}/runs", admin_path());
+    answer(&world.flow, &runs, &[], 200, json!({"value": []})).await;
+    world
+}
+
+async fn admin(world: &World, what: &str, more: &[&str], code: i32) -> Value {
+    let args = ["admin", "flow", what, ENVIRONMENT, FLOW, "--json"];
+    document(&world.run(&[&args[..], more].concat()).await, code)
+}
+
+#[tokio::test]
+async fn w34_an_administrators_change_needs_its_own_level_and_an_environment() {
+    for access in ["read", "write", "admin-read"] {
+        let world = World::at_level(&ALL, access).await;
+        for what in ["disable", "delete"] {
+            let told = admin(&world, what, &["--dry-run"], 1).await.to_string();
+            assert!(told.contains("--access admin-write"), "{told}");
+            let whole = format!("admin flow {what} Dev Alpha");
+            let args = ["doctor", "--for", whole.as_str(), "--json"];
+            let told = document(&world.run(&args).await, 0);
+            assert_eq!(told["results"][0]["status"], "missing");
+        }
+        assert!(sent(&world.flow).await.is_empty());
+        assert!(sent(&world.platform).await.is_empty());
+    }
+    let world = administrator(true).await;
+    let place = format!("org:{HOST}");
+    for what in ["disable", "delete"] {
+        let args = ["admin", "flow", what, &place, FLOW, "--dry-run", "--json"];
+        document(&world.run(&args).await, 1);
+    }
+    assert!(sent(&world.dataverse).await.is_empty());
+    let forbidden = admin(&world, "disable", &["--dry-run", "--no-write"], 1).await;
+    assert!(forbidden.to_string().contains("--no-write"), "{forbidden}");
+}
+
+#[tokio::test]
+async fn w35_a_strangers_row_is_changed_by_its_version_and_only_by_an_administrator() {
+    let world = administrator(true).await;
+    let there = json!(theirs("Started", true));
+    answer(&world.flow, &admin_path(), &[], 200, there).await;
+    let stranger = |state, version| {
+        let mut row = row(state, version);
+        row["_ownerid_value"] = json!(STRANGER);
+        Some(row)
+    };
+    // The administrative route finds it, so each plan costs one read here.
+    let rows = vec![stranger(1, 7), stranger(1, 7), stranger(0, 8)];
+    reads(&world.dataverse, &row_path(), rows).await;
+    takes(
+        &world.dataverse,
+        "PATCH",
+        &row_path(),
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let told = admin(&world, "disable", &["--yes"], 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    assert_eq!(told["plan"]["command"], "admin flow disable");
+    assert_eq!(told["plan"]["target"]["owner"], STRANGER);
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+    assert!(changes(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn w36_a_strangers_flow_without_a_database_goes_by_the_administrative_route() {
+    let world = administrator(false).await;
+    let turns = vec![Some(theirs("Started", false)); 4];
+    let turns = [turns, vec![Some(theirs("Stopped", false))]].concat();
+    reads(&world.flow, &admin_path(), turns).await;
+    let stop = format!("{}/stop", admin_path());
+    takes(&world.flow, "POST", &stop, ResponseTemplate::new(200)).await;
+    let told = admin(&world, "disable", &["--yes"], 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    // Who made it is not told as who has it.
+    assert_eq!(told["plan"]["target"]["creator"], STRANGER);
+    assert!(told["plan"]["target"]["owner"].is_null());
+    let made = changes(&world.flow).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].url.path(), stop);
+}
+
+#[tokio::test]
+async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
+    let world = administrator(false).await;
+    let count = AtomicUsize::new(0);
+    // A dry run, both plans of the change, and then nothing.
+    let next = move |_: &Request| match count.fetch_add(1, Ordering::SeqCst) {
+        turn if turn < 2 + BEFORE => {
+            ResponseTemplate::new(200).set_body_json(theirs("Stopped", false))
+        }
+        _ => gone("FlowNotFound"),
+    };
+    Mock::given(method("GET"))
+        .and(path(admin_path()))
+        .respond_with(next)
+        .mount(&world.flow)
+        .await;
+    takes(
+        &world.flow,
+        "DELETE",
+        &admin_path(),
+        ResponseTemplate::new(200),
+    )
+    .await;
+    let plan = admin(&world, "delete", &["--dry-run"], 0).await["results"]["plan"].clone();
+    let warnings = plan["warnings"].to_string();
+    assert!(
+        warnings.contains("does not give the flow's definition"),
+        "{warnings}"
+    );
+    assert!(warnings.contains("no run of it was seen"), "{warnings}");
+    let digest = plan["digest"].as_str().unwrap();
+    let approved = ["--yes", "--expect-digest", digest];
+    let refused = [&approved[..], &["--accept-unconditional"]].concat();
+    let told = admin(&world, "delete", &refused, 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    let copies = copies(&world);
+    assert_eq!(copies.len(), 1);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&copies[0]).unwrap()).unwrap();
+    assert_eq!(saved["definition"], Value::Null);
+    let answer: Value = serde_json::from_str(saved["answer"].as_str().unwrap()).unwrap();
+    assert_eq!(answer, theirs("Stopped", false));
+}
+
+#[tokio::test]
+async fn w38_an_administrator_deletes_only_what_is_off_and_not_managed_and_guesses_no_place() {
+    let mut managed = theirs("Stopped", false);
+    managed["properties"]["isManaged"] = json!(true);
+    for (database, found) in [
+        (false, theirs("Started", false)),
+        (false, managed),
+        // The environment has a database, and nothing says that the flow has no row there.
+        (true, theirs("Stopped", false)),
+    ] {
+        let world = administrator(database).await;
+        answer(&world.flow, &admin_path(), &[], 200, found).await;
+        let told = admin(&world, "delete", &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}

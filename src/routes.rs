@@ -980,9 +980,59 @@ pub static DELETE_FLOW: WriteRoute = WriteRoute {
     scope: Some("Flows.Manage.All"),
 };
 
+/// Turns off a flow that no database holds, whoever owns it.
+pub static ADMIN_STOP_FLOW: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.admin-flow-stop",
+        service: Service::FlowService,
+        path:
+            "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/stop",
+        api_version: Some("2016-11-01"),
+        form: Form::Admin,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("User"),
+};
+
+/// Deletes a flow that no database holds, whoever owns it. The service keeps it
+/// for a while.
+pub static ADMIN_DELETE_FLOW: WriteRoute = WriteRoute {
+    method: Method::Delete,
+    at: Route {
+        name: "flow-service.admin-flow-delete",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}",
+        api_version: Some("2016-11-01"),
+        form: Form::Admin,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("User"),
+};
+
 /// Every change that the tool can send.
-pub static ALL_WRITES: &[&WriteRoute] =
-    &[&CHANGE_WORKFLOW, &STOP_FLOW, &DELETE_WORKFLOW, &DELETE_FLOW];
+pub static ALL_WRITES: &[&WriteRoute] = &[
+    &CHANGE_WORKFLOW,
+    &STOP_FLOW,
+    &DELETE_WORKFLOW,
+    &DELETE_FLOW,
+    &ADMIN_STOP_FLOW,
+    &ADMIN_DELETE_FLOW,
+];
 
 /// A change with everything it is sent with: the bytes that are shown are the
 /// bytes that are digested and sent.

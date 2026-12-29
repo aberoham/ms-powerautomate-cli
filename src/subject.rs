@@ -8,6 +8,7 @@
 
 use serde_json::json;
 
+use crate::admin;
 use crate::commands::Session;
 use crate::definition::{self, Definition};
 use crate::environment::Database;
@@ -15,7 +16,7 @@ use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, State, Surface};
 use crate::http::Transport;
 use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
-use crate::routes::{is_one_version, Request, FLOW, WORKFLOW};
+use crate::routes::{is_one_version, Request, ADMIN_FLOW, FLOW, WORKFLOW};
 use crate::safety::digest;
 use crate::token::Resource;
 
@@ -34,6 +35,15 @@ pub struct At {
     pub organisation: Option<String>,
     /// Who the caller is there, by the id that an owner has.
     caller: Guid,
+    /// Asked by the administrative routes, whoever owns the flow.
+    pub administrator: bool,
+}
+
+impl At {
+    /// The administrative route gives a summary, and no definition.
+    pub fn has_definition(&self) -> bool {
+        !(self.administrator && self.surface == Surface::Service)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +66,7 @@ impl Subject {
         session: &Session,
         target: &EnvironmentRef,
         reference: &FlowRef,
+        administrator: bool,
     ) -> Result<Self> {
         let place = Place::find(session, target).await?;
         let source =
@@ -71,7 +82,10 @@ impl Subject {
                 )),
             };
         let transport = &session.transport;
-        let found = flow::find(session, &place, reference, source).await?;
+        let found = match administrator {
+            true => admin::find(session, &place, reference).await?.0,
+            false => flow::find(session, &place, reference, source).await?,
+        };
         // The row does not always say what the flow service says of it.
         let mut states = found.states.iter().map(|(_, state, _)| *state);
         if states.any(|state| state == State::Suspended) {
@@ -102,6 +116,7 @@ impl Subject {
                 resource: Resource::Dataverse(organisation.host),
                 environment,
                 organisation: Some(organisation.organisation_id.as_str().to_owned()),
+                administrator,
             }
         } else {
             At {
@@ -116,6 +131,7 @@ impl Subject {
                 resource: Resource::FlowService,
                 environment,
                 organisation: None,
+                administrator,
             }
         };
         let on = found.states.iter().any(|(_, state, _)| *state == State::On);
@@ -131,7 +147,11 @@ impl Subject {
         let request = match at.surface {
             Surface::Service => {
                 let environment = at.environment.as_deref().unwrap_or_default();
-                Request::new(cloud, &FLOW, resource, &[environment, &at.id], &[])?
+                let route = match at.administrator {
+                    true => &ADMIN_FLOW,
+                    false => &FLOW,
+                };
+                Request::new(cloud, route, resource, &[environment, &at.id], &[])?
             }
             _ => {
                 let columns = format!("{},clientdata", flow::COLUMNS);
@@ -175,7 +195,10 @@ impl Subject {
                 (found, Some(tag))
             }
         };
-        let mut content = definition::content(at.surface, &raw)?;
+        let mut content = match at.has_definition() {
+            true => definition::content(at.surface, &raw)?,
+            false => record["properties"].clone(),
+        };
         // What is in it is not printed, wherever else it stands.
         definition::secrets(&content, transport.redactor());
         if let (Surface::Service, Some(fields)) = (at.surface, content.as_object_mut()) {
@@ -208,6 +231,11 @@ impl Subject {
         })
     }
 
+    /// The service's answer, unchanged.
+    pub fn raw(&self) -> &[u8] {
+        &self.raw
+    }
+
     /// All that was read of it, to keep before it goes.
     pub fn definition(&self, tenant: Guid) -> Definition {
         let place = [
@@ -225,9 +253,9 @@ impl Subject {
     }
 
     /// Only the caller's own flow, whatever else their role allows
-    /// (`docs/SPEC.md` section 5.2).
+    /// (`docs/SPEC.md` section 5.2), except by an administrator's command.
     pub fn own(&self) -> Result<()> {
-        if owner(self.at.surface, &self.flow) == Some(&self.at.caller) {
+        if self.at.administrator || owner(self.at.surface, &self.flow) == Some(&self.at.caller) {
             return Ok(());
         }
         Err(PaflowError::NotSent(
@@ -264,13 +292,17 @@ impl Subject {
             _ => "dataverse, where its row was read",
         };
         let managed = self.flow.managed.map(|managed| managed.to_string());
+        // Whoever made it need not have it now.
+        let creator = self.at.surface == Surface::Service
+            && self.at.administrator
+            && self.flow.owner_in_entra.is_none();
         [
             ("environment", self.at.environment.clone()),
             ("organisation", self.at.organisation.clone()),
             ("flow", Some(self.at.id.clone())),
             ("name", self.flow.name.clone()),
             (
-                "owner",
+                if creator { "creator" } else { "owner" },
                 owner(self.at.surface, &self.flow).map(|id| id.as_str().to_owned()),
             ),
             ("managed", managed),
