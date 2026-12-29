@@ -13,6 +13,7 @@ use clap::{error::ErrorKind, Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 
 use crate::capability::Need;
+use crate::commands::admin::AdminCommand;
 use crate::commands::auth::AuthCommand;
 use crate::commands::connection::ConnectionCommand;
 use crate::commands::doctor::DoctorArgs;
@@ -155,6 +156,11 @@ enum Command {
     Run(RunCommand),
     #[command(subcommand, about = "What starts a flow, and whether it did")]
     Trigger(TriggerCommand),
+    #[command(
+        subcommand,
+        about = "What an administrator sees and does, on routes that ask for that role"
+    )]
+    Admin(AdminCommand),
     #[command(subcommand, about = "Connections to other services")]
     Connection(ConnectionCommand),
     #[command(subcommand, about = "Solutions, and the flows in them")]
@@ -316,6 +322,7 @@ impl Command {
             Self::Flow(command) => command.need(target),
             Self::Run(command) => command.need(target),
             Self::Trigger(command) => command.need(target),
+            Self::Admin(command) => command.need(target),
             Self::Connection(command) => command.need(target),
             Self::Solution(command) => command.need(target),
             Self::Connref(command) => command.need(target),
@@ -353,6 +360,14 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("trigger list", "contoso-dev contoso-flow"),
     ("trigger history", "contoso-dev contoso-flow manual"),
+    ("admin flow list", "contoso-dev"),
+    ("admin flow get", "contoso-dev contoso-flow"),
+    ("admin flow owners", "contoso-dev contoso-flow"),
+    (
+        "admin flow uses",
+        "contoso-dev --connector shared_office365",
+    ),
+    ("admin run list", "contoso-dev contoso-flow"),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),
     ("solution flows", "contoso-dev contoso_core"),
@@ -468,6 +483,7 @@ async fn dispatch(
         Command::Flow(command) => crate::commands::flow::run(env, &options, command).await,
         Command::Run(command) => crate::commands::run::run(env, &options, command).await,
         Command::Trigger(command) => crate::commands::trigger::run(env, &options, command).await,
+        Command::Admin(command) => crate::commands::admin::run(env, &options, command).await,
         Command::Connection(command) => {
             crate::commands::connection::run(env, &options, command).await
         }

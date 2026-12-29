@@ -13,7 +13,7 @@ use crate::commands::{finish, finish_as, finish_table, Options, Session, Table, 
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
-use crate::flow::Surface;
+use crate::flow::{Flow, Place, Surface};
 use crate::ids::{ActionName, RepetitionName, RunId};
 use crate::output::{Completeness, OutputFormat, Reason};
 use crate::routes::MAX_CONTENT_BYTES;
@@ -32,15 +32,9 @@ pub enum RunCommand {
     Content(ContentArgs),
 }
 
+/// Which runs are wanted.
 #[derive(Debug, Clone, Args)]
-pub struct ListArgs {
-    #[arg(
-        num_args = 1..=2,
-        required = true,
-        value_names = ["ENVIRONMENT", "FLOW"],
-        help = "The environment, which can be left out, and the flow as in 'flow get'"
-    )]
-    target: Vec<String>,
+pub struct Filter {
     #[arg(long, value_enum, help = "Only runs that ended, or stand, like this")]
     status: Option<Status>,
     #[arg(
@@ -54,6 +48,41 @@ pub struct ListArgs {
     #[arg(long, value_name = "N", help = "Stop after this many",
           value_parser = clap::value_parser!(u32).range(1..))]
     limit: Option<u32>,
+}
+
+impl Filter {
+    pub fn read(&self, now: jiff::Timestamp) -> Result<Wanted> {
+        let time =
+            |typed: &Option<String>| typed.as_deref().map(|text| moment(text, now)).transpose();
+        let (since, until) = (time(&self.since)?, time(&self.until)?);
+        if since
+            .zip(until)
+            .is_some_and(|(since, until)| since >= until)
+        {
+            return Err(PaflowError::message(
+                "--since is not before --until, so no run could match",
+            ));
+        }
+        Ok(Wanted {
+            status: self.status,
+            since,
+            until,
+            limit: self.limit.map(|limit| limit as usize),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ListArgs {
+    #[arg(
+        num_args = 1..=2,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW"],
+        help = "The environment, which can be left out, and the flow as in 'flow get'"
+    )]
+    target: Vec<String>,
+    #[command(flatten)]
+    filter: Filter,
     #[arg(
         long,
         value_enum,
@@ -216,33 +245,15 @@ pub async fn run(env: &mut Env, options: &Options, command: RunCommand) -> Resul
 
 async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
     let copy = args.copy()?;
-    let mut table = Table::new(
-        options,
-        &["STARTED", "STATUS", "TOOK", "TRIGGER", "RUN", "WHY"],
-    )?;
+    let mut table = table(options)?;
     let now = env.clock.now();
-    let time = |typed: &Option<String>| typed.as_deref().map(|text| moment(text, now)).transpose();
-    let wanted = Wanted {
-        status: args.status,
-        since: time(&args.since)?,
-        until: time(&args.until)?,
-        limit: args.limit.map(|limit| limit as usize),
-    };
-    if wanted
-        .since
-        .zip(wanted.until)
-        .is_some_and(|(since, until)| since >= until)
-    {
-        return Err(PaflowError::message(
-            "--since is not before --until, so no run could match",
-        ));
-    }
+    let wanted = args.filter.read(now)?;
     let session = Session::open(env, options)?;
     let (place, flow) = match copy {
         None => open_on_service(env, options, &session, &args.target).await?,
         Some(source) => open_on_copy(env, options, &session, &args.target, source).await?,
     };
-    let Rows { rows, outcome } = match copy {
+    let found = match copy {
         None => {
             let runs = Runs::of(&session, &place, &flow)?;
             runs.list(&wanted, now).await?
@@ -252,7 +263,35 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
             run_copy::list(&session, &place, &flow, source, &wanted, accepted, now).await?
         }
     };
-    for row in &rows {
+    show(
+        env,
+        options,
+        &mut table,
+        &place,
+        &flow,
+        &found,
+        copy.is_some(),
+    )
+}
+
+pub fn table(options: &Options) -> Result<Table> {
+    Table::new(
+        options,
+        &["STARTED", "STATUS", "TOOK", "TRIGGER", "RUN", "WHY"],
+    )
+}
+
+/// A list of runs, of the flow service or of a copy.
+pub fn show(
+    env: &mut Env,
+    options: &Options,
+    table: &mut Table,
+    place: &Place,
+    flow: &Flow,
+    Rows { rows, outcome }: &Rows<Run>,
+    is_copy: bool,
+) -> Result<Outcome> {
+    for row in rows {
         table.push(vec![
             row.course.started.clone().unwrap_or_default(),
             row.course.status.as_str().to_owned(),
@@ -268,12 +307,12 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     // The other forms can have an outcome on stderr, alone on its line (R-36).
     let human = options.output.format == OutputFormat::Human;
     if human && rows.is_empty() {
-        let note = match copy {
-            None => {
+        let note = match is_copy {
+            false => {
                 "The flow service keeps runs for 30 days, and 'paflow trigger history' shows \
                  whether a trigger looked and did not fire"
             }
-            Some(_) => {
+            true => {
                 "That proves nothing: the copy can lack runs, and gets one some minutes after it \
                  ended"
             }
@@ -289,12 +328,12 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     let title = format!(
         "{first} of {name} in {}, newest first. {}",
         place.title(),
-        match copy {
-            None => "The flow service keeps runs for 30 days",
-            Some(_) => "This is Dataverse's copy, which can lack runs",
+        match is_copy {
+            false => "The flow service keeps runs for 30 days",
+            true => "This is Dataverse's copy, which can lack runs",
         }
     );
-    finish_table(env, options, &title, &table, &json!(results), &outcome)
+    finish_table(env, options, &title, table, &json!(results), outcome)
 }
 
 async fn get(env: &mut Env, options: &Options, args: OneRun) -> Result<Outcome> {

@@ -337,6 +337,9 @@ target has** and this sign-in can reach, **and every one of them must answer**. 
 | a surface failed in any way but 404 | refused: the id cannot be shown to be unambiguous. Give a typed reference |
 | found on none | `NotFoundOrHidden` |
 
+The administrative commands ask one route alone, which takes each kind of id by itself. They refuse an answer in which the id does not
+stand, or stands as another kind than the one typed. Dataverse is not asked too, since an administrator may have no role there.
+
 ### 3.5 Commands
 
 "Surface" is where the request goes: **F** the flow service, **D** Dataverse, **P** the Power
@@ -470,14 +473,17 @@ an admin form for some calls and not for others).
 
 | Command | Class | Surface | From |
 |---|---|---|---|
-| `admin flow list <env> [--deleted] [--details]` | read | F (v2) | 4 |
-| `admin flow get <env> <flow>`, `admin flow owners <env> <flow>` | read | F | 4 |
+| `admin flow list <env> [--deleted] [--details] [--limit N]` | read | F (v2) | 4 |
+| `admin flow get <env> <flow>` | read | F | 4 |
+| `admin flow owners <env> <flow>` | read | F and D | 4 |
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
 | `admin run list <env> <flow>` | read | F | 4 |
 
-The v2 admin list returns less than a maker's list: Microsoft's connector reference says "only the
-identifying information", without the definition (Docs for the connector; Community for the route).
-`admin flow list` says what it left out. `--details` reads each flow in turn, after printing how
+The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
+does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
+It had every cloud flow that Dataverse had, and those without a row. The route ignores an option that it does not know.
+`--deleted` shows only flows without a row in Dataverse that an administrator deleted, since the service shows no other.
+`admin flow uses` never shows a parameter: the service sends what makers typed. `--details` reads each flow in turn, after printing, in the form for people, how
 many requests that is.
 
 **Writes** are listed in section 7.3, not here: `flow disable` and `flow delete` in phase W, the
@@ -527,6 +533,7 @@ src/
   run_copy.rs                 the runs that Dataverse has a copy of
   solution.rs                 solutions, connection references and environment variables
   connection.rs               connections, what a flow uses them for, and who has a flow
+  admin.rs                    what an administrator reads of other people's flows
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -790,7 +797,12 @@ their consent; that is their act, on the consent page.
 **Write permission is asked for separately.** By default the registration request names read
 permissions only. `--with-writes` adds `Flows.Manage.All` on the flow service (Community for the
 name, Q1). Dataverse needs nothing more: `user_impersonation` already carries whatever the user's
-roles allow. A registration without it still runs every read.
+roles allow. A registration without it still runs every read but those of an administrator.
+
+**So is the administrative permission.** The administrative routes refuse the permissions above with
+`UserImpersonationScopeMissing`, and take `User`, "Access Microsoft Flow as signed in user" (Observed 2026-12-29).
+It allows everything that the person can do on the flow service. `--with-admin` adds it, and a sign-in
+asks for it at the levels `admin-read` and `admin-write` alone.
 
 **The script checks the names.** A dry run looks up each permission in the tenant. If the flow service
 does not offer one, the script stops and prints the names it does offer, which answers that part of
@@ -819,7 +831,7 @@ service read is asked to prove identity: Dataverse's `WhoAmI` returns a Datavers
 business unit and an organisation id, and they are kept as what they are.
 
 1. **Choose.** `--resources` names any of `flow-service`, `power-platform-api`, `dataverse`. The
-   default is all three. `--access` is `read`, `admin-read` or `write`, and later `admin-write` (point 3 below).
+   default is all three. `--access` is `read`, `admin-read`, `write` or `admin-write` (point 3 below).
 2. **Sign in interactively** for the first chosen resource whose host is known, plus `openid`,
    `profile` and `offline_access`. Dataverse qualifies only if `--dataverse-org` was given. Device
    code is the default, as in `spo`. `--browser` signs in with the system browser and PKCE, is
@@ -885,9 +897,9 @@ list is refreshed silently and the same page asked for again. If it cannot be, t
    | Level | Flow service scopes asked for | The tool then |
    |---|---|---|
    | `read` | the read scopes | plans no write and uses no administrative route |
-   | `admin-read` | the same | also uses the administrative reads. It adds no permission: such a route answers by the caller's role |
+   | `admin-read` | also `User` | also uses the administrative reads. Such a route answers by the caller's role. The token could make changes as well, and the tool plans none |
    | `write` | also `Flows.Manage.All` | plans writes to flows the caller owns |
-   | `admin-write`, from phase 4 | the same as `write` | also plans the administrative writes |
+   | `admin-write` | those of `write`, and `User` | the administrative reads, and writes to flows the caller owns. The administrative writes are step 4.7 |
 
    Raising the level needs `auth login` again, and for `write` a registration made with
    `--with-writes` and consented to. On the flow service the level does decide which scopes the
@@ -1044,10 +1056,10 @@ but D.
 | Operation | Maker | Dataverse System Administrator | Power Platform administrator | Application user |
 |---|---|---|---|---|
 | Own and shared flows, flow service | yes C | yes C | yes C | no I |
-| Every flow in an environment | no I | Dataverse rows only I | admin v2 list C | Dataverse rows only I |
-| Flows outside solutions | own C | no I | admin routes C | no I |
-| A definition | owned C | solution flows I | admin get, less detail C | solution flows I |
-| Run history with action content | owned C | ? | run list only C | no I |
+| Every flow in an environment | no I | Dataverse rows only I | yes, Observed 2026-12-29 | Dataverse rows only I |
+| Flows outside solutions | own C | no I | yes, Observed 2026-12-29 | no I |
+| A definition | owned C | solution flows I | no: a summary, Observed 2026-12-29 | solution flows I |
+| Run history with action content | owned C | ? | run list only, Observed 2026-12-29 | no I |
 | Run history, Dataverse copy | rows they own D | by role I | by role I | by role I |
 | Solutions, references, variables | by role D | yes D | by role D | by role D |
 | The three documented flow reads | ? (Q8) | ? (Q8) | yes D | no I |
@@ -1705,11 +1717,11 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 ### Phase 4: administration
 
-- **4.1** `admin flow list`, with `--deleted` (R-06). Probe: `admin-flow-shape`.
+- **4.1** `admin flow list`, with `--deleted` (R-06). The probe `admin-flow-shape` was not needed.
 - **4.2 Live session D**, as a Power Platform administrator: what the v2 list returns and how it
   pages.
 - **4.3** `admin flow get`, `admin flow owners`, `--details`. **4.4** `admin flow uses`.
-  **4.5** `admin run list`. **4.6 Live.**
+  **4.5** `admin run list`. **4.6 Live.** 4.1 to 4.6 done 2026-12-29, on flows of the administrator's own and of the system.
 - **4.7** The access level `admin-write`; `admin flow disable`. **4.8** `admin flow delete`. Each
   live before it is merged, on flows the maintainer names.
 

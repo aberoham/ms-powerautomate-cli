@@ -49,6 +49,8 @@ paflow trigger history <environment> <flow> <trigger>    # did it look at all, a
 paflow solution flows <environment> <solution>
 paflow flow connections <environment> <flow>        # which connections it uses, and whether they work
 paflow flow owners <environment> <flow>
+paflow admin flow list <environment> --details         # everybody's flows, for an administrator
+paflow admin flow uses <environment> --connector shared_office365
 paflow connref list <environment>                  # which references no connection is bound to
 ```
 

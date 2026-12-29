@@ -45,6 +45,7 @@ ROLE=00000000-0000-0000-0000-000000000000
 FLOWS_READ=00000000-0000-4000-8000-000000000071
 ACTIVITY=00000000-0000-4000-8000-000000000072
 FLOWS_MANAGE=00000000-0000-4000-8000-000000000073
+FLOW_USER=00000000-0000-4000-8000-000000000085
 ENVIRONMENTS=00000000-0000-4000-8000-000000000074
 PP_FLOWS=00000000-0000-4000-8000-000000000075
 CONNECTIONS=00000000-0000-4000-8000-000000000076
@@ -65,7 +66,7 @@ GRAPH_SP_JSON="{\"id\":\"$GRAPH_SP\",\"appId\":\"$GRAPH_APP\",\"scopes\":[
   [\"User.Read\",\"00000000-0000-4000-8000-000000000084\"],
   [\"offline_access\",\"$OFFLINE\"],[\"openid\",\"$OPENID\"],[\"profile\",\"$PROFILE\"]]}"
 FLOW_SP_JSON="{\"id\":\"$FLOW_SP\",\"appId\":\"$FLOW_APP\",\"scopes\":[
-  [\"Flows.Read.All\",\"$FLOWS_READ\"],[\"Flows.Manage.All\",\"$FLOWS_MANAGE\"],[\"Activity.Read.All\",\"$ACTIVITY\"]]}"
+  [\"Flows.Read.All\",\"$FLOWS_READ\"],[\"Flows.Manage.All\",\"$FLOWS_MANAGE\"],[\"User\",\"$FLOW_USER\"],[\"Activity.Read.All\",\"$ACTIVITY\"]]}"
 PP_SP_JSON="{\"id\":\"$PP_SP\",\"appId\":\"$PP_APP\",\"scopes\":[
   [\"EnvironmentManagement.Environments.Read\",\"$ENVIRONMENTS\"],[\"PowerAutomate.Flows.Read\",\"$PP_FLOWS\"],
   [\"Connectivity.Connections.Read\",\"$CONNECTIONS\"],[\"Connectivity.Connectors.Read\",\"$CONNECTORS\"]]}"
@@ -385,6 +386,28 @@ EOF
   expect_status 0
   expect_out "it also holds Flows.Manage.All, which the plan does not ask for."
   expect_reads_only
+  end_case
+}
+
+test_with_admin_adds_one_permission() {
+  new_case with_admin_adds_one_permission
+  write_state
+  run "${restricted_vars[@]}" --with-admin
+  expect_status 0
+  expect_reads_only
+  expect_scope User "$FLOW_USER"
+  reject_out "Manage.All"
+  expect_out "Power Automate for alex@contoso.example: $FLOW_SCOPE User (will be granted)"
+  end_case
+  new_case with_admin_and_writes_extends_a_registration
+  done_state
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --with-admin --with-writes --apply
+  expect_status 0
+  expect_mutations <<END
+PATCH /applications/$APP_OBJ {"requiredResourceAccess":[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$ACTIVITY" "$FLOWS_MANAGE" "$FLOW_USER"),$RRA_REST]}
+PATCH /oauth2PermissionGrants/g2 {"scope":"$FLOW_SCOPE Flows.Manage.All User"}
+END
   end_case
 }
 
@@ -970,6 +993,10 @@ test_invalid_values_are_refused() {
   expect_status nonzero
   expect_err "--with-writes adds a permission on flow-service"
   [ ! -s "$FAKE_AZ_LOG" ] || problem "made an az call"
+  run "${restricted_vars[@]}" RESOURCES=dataverse --with-admin
+  expect_status nonzero
+  expect_err "--with-admin adds a permission on flow-service"
+  [ ! -s "$FAKE_AZ_LOG" ] || problem "made an az call"
   end_case
 }
 
@@ -982,7 +1009,7 @@ test_unknown_argument_is_refused() {
   [ ! -s "$FAKE_AZ_LOG" ] || problem "made an az call"
   run "${restricted_vars[@]}" --help
   expect_status 0
-  expect_out "Usage: create-paflow-app.sh [--with-writes] [--apply]"
+  expect_out "Usage: create-paflow-app.sh [--with-writes] [--with-admin] [--apply]"
   end_case
 }
 

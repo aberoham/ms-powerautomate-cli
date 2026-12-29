@@ -66,6 +66,9 @@ set -f
 #                        signed in, and staying signed in
 #   flow-service         Flows.Read.All, Activity.Read.All
 #                        with --with-writes also Flows.Manage.All
+#                        with --with-admin also User, which the routes for
+#                        administrators ask for. It allows everything that the
+#                        signed-in user can do there, changes too
 #   power-platform-api   EnvironmentManagement.Environments.Read,
 #                        PowerAutomate.Flows.Read,
 #                        Connectivity.Connections.Read,
@@ -76,8 +79,8 @@ set -f
 # projects. If the service does not offer one of them, the script stops and
 # prints the names it does offer.
 #
-# Existing words of a grant are kept, so leaving out a resource or --with-writes
-# does not take back consent given before.
+# Existing words of a grant are kept, so leaving out a resource, --with-writes or
+# --with-admin does not take back consent given before.
 #
 #   CONSENT          principal (default): one grant per assigned user.
 #                    tenant: one grant for all users; assignment still decides
@@ -132,12 +135,14 @@ readonly NEXT_LINK_RE='^[A-Za-z0-9/._~?&=%+$,:()'"'"'-]+$'
 
 usage() {
   cat <<'EOF'
-Usage: create-paflow-app.sh [--with-writes] [--apply]
+Usage: create-paflow-app.sh [--with-writes] [--with-admin] [--apply]
 
 Plans the app registration that paflow will sign in through.
 Without --apply it is a dry run: it only reads, and prints the plan.
 
   --with-writes  also ask for Flows.Manage.All, to change flows
+  --with-admin   also ask for User on the flow service, for 'paflow admin'. It
+                 allows all that the signed-in user can do there
   --apply        carry out the plan, which changes the tenant
   -h, --help     show this help
 
@@ -186,10 +191,12 @@ first_line() { sed -n 1p <<<"$1"; }
 
 apply=false
 with_writes=false
+with_admin=false
 for argument in "$@"; do
   case "$argument" in
     --apply) apply=true ;;
     --with-writes) with_writes=true ;;
+    --with-admin) with_admin=true ;;
     -h | --help)
       usage
       exit 0
@@ -293,6 +300,9 @@ for word in $RESOURCES; do
       if [ "$with_writes" = true ]; then
         scopes="$scopes Flows.Manage.All"
       fi
+      if [ "$with_admin" = true ]; then
+        scopes="$scopes User"
+      fi
       has_flow_service=true
       ;;
     power-platform-api)
@@ -318,6 +328,9 @@ resource_count=${#r_app[@]}
 [ "$resource_count" -gt 1 ] || fail "RESOURCES names no resource. Unset it to ask for all three."
 if [ "$with_writes" = true ] && [ "$has_flow_service" = false ]; then
   fail "--with-writes adds a permission on flow-service, which RESOURCES leaves out."
+fi
+if [ "$with_admin" = true ] && [ "$has_flow_service" = false ]; then
+  fail "--with-admin adds a permission on flow-service, which RESOURCES leaves out."
 fi
 
 err_file=$(mktemp "${TMPDIR:-/tmp}/create-paflow-app.XXXXXX")

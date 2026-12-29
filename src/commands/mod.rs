@@ -18,6 +18,7 @@ use crate::output::{sanitize, Completeness, OutputFormat, OutputOptions};
 use crate::redact::Redactor;
 use crate::token::TokenProvider;
 
+pub mod admin;
 pub mod auth;
 pub mod connection;
 pub mod doctor;

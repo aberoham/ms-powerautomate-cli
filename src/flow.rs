@@ -15,7 +15,7 @@ use crate::credential::{Credential, ResourceName, State as SignIn};
 use crate::environment::{self, Database, Environment, OrgBinding, Source as EnvironmentSource};
 use crate::error::{ErrorKind, PaflowError, Result};
 use crate::http::{Listing, Transport};
-use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
+use crate::ids::{EnvironmentId, EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
 use crate::output::{Completeness, Source, SourceStatus};
 use crate::routes::{Request, FLOW, FLOWS, PLATFORM_FLOWS, WORKFLOW, WORKFLOWS};
 use crate::token::Resource;
@@ -772,6 +772,17 @@ pub async fn on_platform(session: &Session, place: &Place, reference: &FlowRef) 
     only(rows)?.ok_or(PaflowError::FlowNotFound)
 }
 
+/// Whether an address of the portal is of `place`.
+pub fn same_environment(place: &Place, environment: &EnvironmentId) -> Result<()> {
+    let here = &place.environment(Surface::Service)?.id;
+    match here.as_str().eq_ignore_ascii_case(environment.as_str()) {
+        true => Ok(()),
+        false => Err(PaflowError::message(
+            "that address is of a flow in another environment than the one this command names",
+        )),
+    }
+}
+
 async fn find_there(
     session: &Session,
     place: &Place,
@@ -782,13 +793,7 @@ async fn find_there(
     match reference {
         FlowRef::Service(name) => on_service(transport, place, name.as_str()).await,
         FlowRef::Portal { environment, flow } => {
-            let here = &place.environment(Surface::Service)?.id;
-            if !here.as_str().eq_ignore_ascii_case(environment.as_str()) {
-                return Err(PaflowError::message(
-                    "that address is of a flow in another environment than the one this command \
-                     names",
-                ));
-            }
+            same_environment(place, environment)?;
             on_service(transport, place, flow.as_str()).await
         }
         FlowRef::Workflow(id) => on_dataverse(transport, place, id.as_str()).await,
@@ -883,7 +888,7 @@ pub fn cloud_flow(record: &Value) -> Result<Flow> {
     Flow::read(Surface::Dataverse, record)
 }
 
-fn cut_short() -> PaflowError {
+pub fn cut_short() -> PaflowError {
     PaflowError::message(
         "the list of flows could not be read to its end, so nothing in it proves which flow is \
          meant; give the flow's id",
@@ -891,7 +896,7 @@ fn cut_short() -> PaflowError {
 }
 
 /// Several flows are never answered with the first.
-fn only(mut rows: Vec<Flow>) -> Result<Option<Flow>> {
+pub fn only(mut rows: Vec<Flow>) -> Result<Option<Flow>> {
     if rows.len() > 1 {
         let all: Vec<String> = rows.iter().map(Flow::reference).collect();
         return Err(PaflowError::message(format!(

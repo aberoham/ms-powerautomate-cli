@@ -1,0 +1,301 @@
+//! `paflow admin …`: the commands that use an administrative route.
+
+use std::io::Write;
+
+use clap::{Args, Subcommand};
+use serde_json::{json, Value};
+
+use crate::admin::{self, Details, User, Which};
+use crate::capability::Need;
+use crate::cli::Outcome;
+use crate::commands::flow::{need_admin, open_admin, OnlyFlow, ENVIRONMENTS};
+use crate::commands::run::{self, Filter};
+use crate::commands::{
+    connection, default_environment, finish_table, Options, Session, Table, Target,
+};
+use crate::credential::ResourceName;
+use crate::env::Env;
+use crate::error::Result;
+use crate::flow::{Place, Surface};
+use crate::output::OutputFormat;
+use crate::run::{Rows, Runs};
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum AdminCommand {
+    #[command(subcommand, about = "Flows of other people")]
+    Flow(FlowCommand),
+    #[command(subcommand, about = "Runs of other people's flows")]
+    Run(RunCommand),
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum FlowCommand {
+    #[command(about = "List every flow of an environment, whoever owns it")]
+    List(ListArgs),
+    #[command(about = "Show one flow, whoever owns it")]
+    Get(OnlyFlow),
+    #[command(about = "List who has a flow, whoever owns it")]
+    Owners(OnlyFlow),
+    #[command(about = "List the flows that call a connector")]
+    Uses(UsesArgs),
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum RunCommand {
+    #[command(
+        about = "List the runs of a flow, whoever owns it. What a run did, only an owner can read"
+    )]
+    List(RunsArgs),
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ListArgs {
+    #[arg(
+        help = "The environment, by id or exact display name; --env and the default stand in for it"
+    )]
+    environment: Option<String>,
+    #[arg(
+        long,
+        help = "Only deleted flows that can still be restored, as far as the service shows them, and \
+                those whose state is not known"
+    )]
+    deleted: bool,
+    #[arg(
+        long,
+        conflicts_with = "deleted",
+        help = "Read each flow by itself too, for what starts it and which connectors it uses"
+    )]
+    details: bool,
+    #[arg(long, value_name = "N", help = "Stop after this many",
+          value_parser = clap::value_parser!(u32).range(1..))]
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct UsesArgs {
+    #[arg(
+        help = "The environment, by id or exact display name; --env and the default stand in for it"
+    )]
+    environment: Option<String>,
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "The connector, such as shared_office365, as 'connection list' names it"
+    )]
+    connector: String,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct RunsArgs {
+    #[command(flatten)]
+    flow: OnlyFlow,
+    #[command(flatten)]
+    filter: Filter,
+}
+
+const SERVICE: Need = Need::Admin(&[ENVIRONMENTS, &[ResourceName::FlowService]]);
+
+impl AdminCommand {
+    pub fn need(&self, target: Target) -> Result<Need> {
+        let place = |environment: &Option<String>| target.choose(environment.as_deref());
+        match self {
+            Self::Flow(FlowCommand::List(args)) => place(&args.environment).map(|_| SERVICE),
+            Self::Flow(FlowCommand::Uses(args)) => {
+                admin::connector(&args.connector)?;
+                place(&args.environment)?;
+                Ok(Need::Admin(&[&[ResourceName::PowerPlatformApi]]))
+            }
+            Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
+            Self::Run(RunCommand::List(args)) => need_admin(&args.flow, target).map(|()| SERVICE),
+            Self::Flow(FlowCommand::Owners(flow)) => {
+                need_admin(flow, target)?;
+                Ok(Need::Admin(&[
+                    ENVIRONMENTS,
+                    &[ResourceName::FlowService],
+                    &[ResourceName::Dataverse],
+                ]))
+            }
+        }
+    }
+}
+
+pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Result<Outcome> {
+    match command {
+        AdminCommand::Flow(FlowCommand::List(args)) => list(env, options, args).await,
+        AdminCommand::Flow(FlowCommand::Get(args)) => get(env, options, args).await,
+        AdminCommand::Flow(FlowCommand::Owners(args)) => {
+            connection::owners(env, options, args, true).await
+        }
+        AdminCommand::Flow(FlowCommand::Uses(args)) => uses(env, options, args).await,
+        AdminCommand::Run(RunCommand::List(args)) => runs(env, options, args).await,
+    }
+}
+
+/// A sign-in that may use these routes, and the environment.
+async fn open(
+    env: &mut Env,
+    options: &Options,
+    environment: Option<&str>,
+    surface: Surface,
+) -> Result<(Session, Place)> {
+    let session = Session::open(env, options)?;
+    admin::allowed(&session.credential)?;
+    surface.is_had(&session.credential)?;
+    let default = default_environment(env, &session.credential)?;
+    let target = options.target(default.as_deref());
+    target.choose(environment)?;
+    let target = options.target(default.as_deref()).place(environment)?;
+    let place = Place::find(&session, &target).await?;
+    Ok((session, place))
+}
+
+fn with_details(document: &mut Value, details: Option<&Details>) {
+    document["connectors"] = json!(details.and_then(|details| details.connectors.as_ref()));
+    if let Some(details) = details {
+        document["triggers"] = json!(details.triggers);
+        document["suspension_reason"] = json!(details.reason);
+    }
+}
+
+async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcome> {
+    let headers: &[&str] = match args.details {
+        true => &["NAME", "STATE", "TRIGGER", "CONNECTORS", "MODIFIED", "FLOW"],
+        false => &["NAME", "STATE", "CREATOR", "MODIFIED", "FLOW"],
+    };
+    let mut table = Table::new(options, headers)?;
+    let (session, place) =
+        open(env, options, args.environment.as_deref(), Surface::Service).await?;
+    let which = match args.deleted {
+        true => Which::Deleted,
+        false => Which::Present,
+    };
+    let limit = args.limit.map(|limit| limit as usize);
+    let mut flows = admin::list(&session, &place, which, limit).await?;
+    // The other forms can have an outcome on stderr, alone on its line (R-36).
+    let human = options.output.format == OutputFormat::Human;
+    let details = match args.details {
+        true => {
+            if human {
+                let count = flows.rows.len();
+                writeln!(env.stderr, "note: reading {count} flows, one request each")?;
+            }
+            admin::details(&session, &place, &mut flows).await?
+        }
+        false => vec![None; flows.rows.len()],
+    };
+    let mut results = Vec::new();
+    for (row, details) in flows.rows.iter().zip(&details) {
+        let mut document = row.document();
+        with_details(&mut document, details.as_ref());
+        results.push(document);
+        let name = row.name.clone().unwrap_or_default();
+        let state = row.state.as_str().to_owned();
+        let modified = row.modified.clone().unwrap_or_default();
+        table.push(match args.details {
+            true => {
+                let told = details.as_ref();
+                let triggers = told.and_then(|told| told.triggers.clone());
+                let connectors = told.and_then(|told| told.connectors.as_ref());
+                let connectors = connectors.map(|names| names.join(", "));
+                vec![
+                    name,
+                    state,
+                    triggers.unwrap_or_default().join(", "),
+                    connectors.unwrap_or_else(|| "unknown".to_owned()),
+                    modified,
+                    row.reference(),
+                ]
+            }
+            false => {
+                let creator = row.creator_in_entra.as_ref().map(|id| id.as_str());
+                let creator = creator.unwrap_or_default().to_owned();
+                vec![name, state, creator, modified, row.reference()]
+            }
+        });
+    }
+    if human && flows.rows.is_empty() {
+        let note = match which {
+            Which::Present => "no flow was found",
+            Which::Deleted => {
+                "no deleted flow was found. The service shows only those without a row in \
+                 Dataverse that an administrator deleted"
+            }
+        };
+        writeln!(env.stderr, "note: {note}")?;
+    }
+    let count = flows.rows.len();
+    let first = match (flows.outcome.limited, which) {
+        (true, Which::Present) => format!("The first {count} flows"),
+        (true, Which::Deleted) => format!("The first {count} deleted flows"),
+        (false, Which::Present) => "All flows".to_owned(),
+        (false, Which::Deleted) => "Deleted flows".to_owned(),
+    };
+    let title = format!(
+        "{first} in {}, as an administrator sees them",
+        place.title()
+    );
+    finish_table(
+        env,
+        options,
+        &title,
+        &table,
+        &json!(results),
+        &flows.outcome,
+    )
+}
+
+async fn get(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome> {
+    let session = Session::open(env, options)?;
+    let (place, reference) = open_admin(env, options, &session, &args).await?;
+    let (found, details) = admin::find(&session, &place, &reference).await?;
+    let connectors = match &details.connectors {
+        Some(names) => names.join(", "),
+        None => "unknown".to_owned(),
+    };
+    let more = (!connectors.is_empty()).then(|| ("connectors".to_owned(), connectors));
+    let mut document = found.document();
+    with_details(&mut document, Some(&details));
+    crate::commands::flow::show(env, options, &place, &found, document, more)
+}
+
+async fn uses(env: &mut Env, options: &Options, args: UsesArgs) -> Result<Outcome> {
+    let connector = admin::connector(&args.connector)?;
+    let mut table = Table::new(options, &["NAME", "STATE", "TRIGGER", "OPERATIONS", "FLOW"])?;
+    let (session, place) = open(env, options, args.environment.as_deref(), Surface::Ppapi).await?;
+    let Rows { rows, outcome } = admin::uses(&session, &place, &connector).await?;
+    for row in &rows {
+        table.push(vec![
+            row.name.clone().unwrap_or_default(),
+            row.state.as_str().to_owned(),
+            crate::commands::solution::yes(row.starts),
+            row.operations.join(", "),
+            row.reference(),
+        ]);
+    }
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.is_empty() {
+        writeln!(
+            env.stderr,
+            "note: no flow was found. The service says the same of a connector that does not \
+             exist, and flows without a row in Dataverse are not searched"
+        )?;
+    }
+    let results: Vec<Value> = rows.iter().map(User::document).collect();
+    let title = format!(
+        "Flows with a row in Dataverse that call {connector} in {}",
+        place.title()
+    );
+    finish_table(env, options, &title, &table, &json!(results), &outcome)
+}
+
+async fn runs(env: &mut Env, options: &Options, args: RunsArgs) -> Result<Outcome> {
+    let now = env.clock.now();
+    let wanted = args.filter.read(now)?;
+    let mut table = run::table(options)?;
+    let session = Session::open(env, options)?;
+    let (place, reference) = open_admin(env, options, &session, &args.flow).await?;
+    let (flow, _) = admin::find(&session, &place, &reference).await?;
+    let runs = Runs::of(&session, &place, &flow)?.as_administrator();
+    let found = runs.list(&wanted, now).await?;
+    run::show(env, options, &mut table, &place, &flow, &found, false)
+}

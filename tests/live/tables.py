@@ -143,6 +143,18 @@ FLOW = {
         "flowOpenAiData": {"isConsequential": "flag", "isConsequentialFlagOverwritten": "flag"},
     },
 }
+# As an administrator gets it. What the service tells of a connector is Microsoft's own, long, and not used.
+SUMMARY_ACTION = {"type": {"Compose", "Foreach", "If", "Scope", "Until", "OpenApiConnection"}, "swaggerOperationId": {"CurrentWeather"},
+                  "api": "left out"}
+ADMIN_FLOW = {**FLOW, "properties": {
+    **{name: table for name, table in FLOW["properties"].items() if name != "definition"},
+    "userType": {"Owner", "NotSpecified"}, "state": {"Started", "Stopped", "Deleted"},
+    "connectionReferences": {api: {**USED_ON_SERVICE, "apiDefinition": "left out"} for api in APIS},
+    "definitionSummary": {**SUMMARY, "actions": [SUMMARY_ACTION]},
+    "creator": {**FLOW["properties"]["creator"], "tenantId": "id or nothing"}}}
+# What a maker typed can hold a secret, and the service sends it with an action that has a parameter.
+SEARCHED = {"workflowId": "id", "ownerId": "id", "connector": {"msnweather"}, "isTrigger": "flag", "operationId": {"CurrentWeather"},
+            "operationType": {"OpenApiConnection"}, "owningBusinessUnit": "id", "processStageId": "id", "stageName": "name"}
 ROW = {
     "@odata.context": "context", "@odata.etag": "etag", "workflowid": "id", "workflowidunique": "id", "resourceid": "id",
     "name": "name", "category": "number", "type": "number", "statecode": "number", "statuscode": "number",
@@ -220,7 +232,7 @@ VARIABLE_COLUMNS = "environmentvariabledefinitionid,schemaname,displayname,type,
 VALUE_COLUMNS = "value,_environmentvariabledefinitionid_value"
 # Microsoft's own names that are as long as an encoded secret, one after an encoded comma.
 LONG_NAMES = ("_environmentvariabledefinitionid_value", "RetrieveSharedPrincipalsAndAccessResponse", "RetrieveSharedPrincipalsAndAccess",
-              "isProcessSimpleApiReferenceConversionAlreadyDone", "Microsoft.ProcessSimple/environments/flows/permissions",
+              "isProcessSimpleApiReferenceConversionAlreadyDone", "ProcessSimple/scopes/admin/environments", "Microsoft.ProcessSimple/environments/flows/permissions",
               *(f"Microsoft.PowerApps/apis/{name}/connections/" for name in sorted(APIS)))
 SOLUTION = {"@odata.etag": "etag", "solutionid": "id", "uniquename": "name", "friendlyname": "name", "version": "version",
             "ismanaged": "flag", "installedon": "time", "_publisherid_value": "id"}
@@ -298,6 +310,9 @@ ROUTES = [
     Route("dataverse", "/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)", SHARES),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/permissions", rows(PERMISSION)),
     Route("power-platform-api", "/connectivity/environments/{id}/connections", rows(CONNECTION)),
+    *(Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/" + path, answer) for path, answer in (
+        ("v2/flows", rows(ADMIN_FLOW)), ("flows/{id}", ADMIN_FLOW), ("flows/{id}/permissions", rows(PERMISSION)), ("flows/{id}/runs", rows(RUN)))),
+    Route("power-platform-api", "/powerautomate/environments/{id}/flowActions", rows(SEARCHED)),
     # Answers with nothing.
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
 ]
@@ -330,7 +345,7 @@ HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.po
 QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
-    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
+    "include": {"includeSolutionCloudFlows", "softDeletedFlows"}, "connector": {"msnweather"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
                                                            SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS},
     "$orderby": {"name,workflowid", "starttime desc", "uniquename", "connectionreferencelogicalname", "schemaname"}, "workflowId": "id",
     "$filter": "filter", "@flow": "target row",
@@ -381,7 +396,7 @@ ENVIRONMENT = {
 CHECK = {"section": "told", "check": "told", "status": {"have", "missing", "unknown"}, "evidence": "told"}
 KINDS_OF_ID = {"service": "id", "workflow": "id", "unique": "id", "resource": "id"}
 STATES = {"on", "off", "suspended", "deleted", "unknown"}
-RAW_STATES = {"Started", "Stopped", "Published", "Draft", "0", "1"}
+RAW_STATES = {"Started", "Stopped", "Deleted", "Published", "Draft", "0", "1"}
 STATE = {"state": STATES, "raw": RAW_STATES}
 JOINS = {"confirmed", "unreadable", "not-read", "not-applicable", "none-stated", "row-alone", "unresolved"}
 ONE_FLOW = {
@@ -429,11 +444,18 @@ OUTPUT = {
     ("flow", "delete"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
+    ("admin", "run", "list"): [ONE_RUN],
+    ("admin", "flow", "list"): [{**ONE_FLOW, "connectors": [APIS]}],
+    ("admin", "flow", "get"): {**ONE_FLOW, "connectors": [APIS], "environment": {"id": "id", "name": "name"}},
+    ("admin", "flow", "uses"): [{"reference": "reference", "name": "name", "state": STATES, "operations": [{"CurrentWeather"}], "is_trigger": "flag"}],
     ("connection", "list"): [{"id": "connection", "title": "name", "connector": APIS, "health": {"connected"}, "statuses": [{"Connected"}],
                               "why": "message", "owner": "id", "created_at": "time"}],
     ("flow", "connections"): [{"key": APIS, "connector": APIS, "reference": "name", "connection": "connection", "bound": "flag",
                                "health": {"connected", "none"}, "title": "name", "why": "message"}],
     ("flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
+                          "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",
+                          "seen_on": [{"flow-service", "dataverse"}]}],
+    ("admin", "flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
                           "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",
                           "seen_on": [{"flow-service", "dataverse"}]}],
     ("solution", "list"): [{"id": "id", "name": "name", "title": "name", "version": "version", "managed": "flag", "installed_at": "time"}],

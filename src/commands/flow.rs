@@ -210,7 +210,8 @@ impl From<OneSource> for Surface {
     }
 }
 
-const ENVIRONMENTS: &[ResourceName] = &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
+pub(crate) const ENVIRONMENTS: &[ResourceName] =
+    &[ResourceName::PowerPlatformApi, ResourceName::FlowService];
 
 /// What it takes to ask `source` about a place.
 fn need(place: &EnvironmentRef, source: Option<Surface>) -> Result<Need> {
@@ -431,6 +432,33 @@ pub async fn open_any(
     Ok((Place::find(session, &target).await?, reference))
 }
 
+/// Whether an administrative route can be asked about this flow at all.
+pub fn need_admin(args: &OnlyFlow, target: Target) -> Result<()> {
+    let (place, _) = read_flow(&args.target, target, Target::place)?;
+    match place {
+        EnvironmentRef::IdOrName(_) => Ok(()),
+        EnvironmentRef::Organisation(_) => Err(PaflowError::message(
+            "org:<host> has Dataverse alone, and an administrative route needs an environment",
+        )),
+    }
+}
+
+/// The place and the reference, for an administrative route.
+pub async fn open_admin(
+    env: &mut Env,
+    options: &Options,
+    session: &Session,
+    args: &OnlyFlow,
+) -> Result<(Place, FlowRef)> {
+    crate::admin::allowed(&session.credential)?;
+    Surface::Service.is_had(&session.credential)?;
+    let default = default_environment(env, &session.credential)?;
+    need_admin(args, options.target(default.as_deref()))?;
+    let target = options.target(default.as_deref());
+    let (target, reference) = read_flow(&args.target, target, Target::place)?;
+    Ok((Place::find(session, &target).await?, reference))
+}
+
 /// The place and the flow, as the flow service shows it.
 pub async fn open_on_service(
     env: &mut Env,
@@ -502,7 +530,9 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         FlowCommand::Connections(args) => {
             crate::commands::connection::of_flow(env, options, args).await
         }
-        FlowCommand::Owners(args) => crate::commands::connection::owners(env, options, args).await,
+        FlowCommand::Owners(args) => {
+            crate::commands::connection::owners(env, options, args, false).await
+        }
         FlowCommand::Disable(args) => disable(env, options, args).await,
         FlowCommand::Delete(args) => delete(env, options, args).await,
     }
@@ -892,6 +922,18 @@ async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome>
     let session = Session::open(env, options)?;
     let (place, reference) = args.open(env, options, &session, args.source()).await?;
     let found = flow::find(&session, &place, &reference, args.source()).await?;
+    show(env, options, &place, &found, found.document(), None)
+}
+
+/// One flow, with what else is known of it.
+pub fn show(
+    env: &mut Env,
+    options: &Options,
+    place: &Place,
+    found: &Flow,
+    mut document: Value,
+    more: Option<(String, String)>,
+) -> Result<Outcome> {
     let shown = |id: Option<&str>| id.map(str::to_owned);
     let seen: Vec<&str> = found.seen_on.iter().map(|on| on.name().as_str()).collect();
     let state = match &found.raw_state {
@@ -941,8 +983,8 @@ async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome>
     ]
     .into_iter()
     .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+    .chain(more)
     .collect();
-    let mut document = found.document();
     document["environment"] = match &place.environment {
         Some(environment) => json!({ "id": environment.id.as_str(), "name": environment.name }),
         None => Value::Null,

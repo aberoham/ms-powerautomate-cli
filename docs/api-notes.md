@@ -186,3 +186,24 @@ one without it can read runs was not tried (Q1).
   with a licence.
 - `modifyPermissions` with a service principal as `CanEdit` answered 200 and changed nothing.
 - `permissions` gives an id, a type and a role, and no name.
+
+## The routes for administrators (2026-12-29)
+
+- **They need another permission.** With `Flows.Read.All`, `Activity.Read.All` and `Flows.Manage.All` each is 401
+  `UserImpersonationScopeMissing`. With `User` besides them, "Access Microsoft Flow as signed in user", each answers. Only an
+  administrator can consent to `User`.
+- `scopes/admin/environments/<env>/flows` is 403 `CannotListFlowsAsAdminWithDefinition`, which names `v2/flows` instead.
+- `v2/flows` pages by `$top`, 250 at most. A last page can be empty. **It ignores `$filter` and any option that it does not know.**
+  Its rows were the same as the cloud flows in Dataverse, those of the system too. `definitionSummary` is absent or empty for a flow that
+  has a trigger.
+- **Deleted flows.** With `include=softDeletedFlows` the list also has flows in the state `Deleted`. A flow without a row in Dataverse that was
+  deleted by the administrative route was there at once. One that its owner had deleted was not, nor any with a row. A deleted
+  flow by itself is 404.
+- `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. It has no definition.
+  It has a summary, and the connections with what the service knows of each connector.
+- `flows/<id>/permissions` and `flows/<id>/runs` answer as for the owner. The signed addresses in a run name port 443. **One run, its actions and
+  the triggers have no administrative form:** 404, "No HTTP resource was found".
+- Another environment than there is: 403 `EnvironmentAccessDenied`.
+- `flowActions` of the Power Platform API needs no such permission. `connector` takes the name without `shared_`, in any case, and nothing found is 204.
+  **It sends each parameter with the value that a maker typed.** Without a database: 404 `DataverseInstanceNotFound`.
+- Not seen: any of it on a flow of another person who has a licence, since the tenant has none.

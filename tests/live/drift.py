@@ -27,6 +27,8 @@ def fields(table, value, show, at=""):
             value, table, at = json.loads(value), table.table, f"{at}(JSON)"
         except ValueError:
             pass
+    if table == "left out":
+        return
     if table == "inputs" and isinstance(value, dict):
         table = tables.API_INPUTS
     yield f"{at or 'the answer'}: {TYPES[type(value)]}"

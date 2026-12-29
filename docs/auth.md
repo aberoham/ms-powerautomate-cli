@@ -29,7 +29,8 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 | `ASSIGN_USERS` | The people who may sign in, separated by spaces |
 | `RESOURCES` | Which of `flow-service`, `power-platform-api` and `dataverse` to ask for. All three by default |
 | `--with-writes` | Also ask for `Flows.Manage.All`, for the commands that change flows |
-| `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES` and `--with-writes` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
+| `--with-admin` | Also ask for `User` on the flow service, for the commands of `paflow admin`. **It allows everything that you can do there, changes too.** Only an administrator can consent to it |
+| `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES`, `--with-writes` and `--with-admin` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
 | `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
 
 The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`
@@ -71,7 +72,7 @@ nothing else from your tenant.
 ## 2. What each resource gives
 
 `paflow` reads environments, flows, their definitions, runs and trigger history, what is in a solution, connections and
-owners. What an administrator sees of other people's flows comes in a later version.
+owners, and for an administrator other people's flows and their runs.
 
 | Resource | What it gives, now or later | Without it |
 |---|---|---|
@@ -90,12 +91,12 @@ other programs calling it** (Docs). It can change without notice.
 2. **Dataverse has no read-only permission.** `user_impersonation` gives the tool everything your security
    roles allow in that environment (Docs).
 3. **An access level limits the tool, not whoever holds the credential.** `--access` of `auth login` sets
-   it: `read`, which is the default, `admin-read` or `write`. `paflow` refuses to change anything below `write`. On the flow service the level also decides which permissions the token
+   it: `read`, which is the default, `admin-read`, `write` or `admin-write`. `paflow` changes nothing at `read` and `admin-read`. On the flow service the level also decides which permissions the token
    holds. On Dataverse it limits nothing. **It is not containment:** any program running as you can read the
    same credential.
 
-**To give an agent read-only access,** give it a new registration that never had `Flows.Manage.All`, and an
-account whose Dataverse role only reads. Running the script again without `--with-writes` is not enough,
+**To give an agent read-only access,** give it a new registration that never had `Flows.Manage.All` or `User`, and an
+account whose Dataverse role only reads. Running the script again without `--with-writes` and `--with-admin` is not enough,
 because earlier consent stays.
 
 ## 4. Sign in
@@ -114,6 +115,11 @@ if a service still needs consent. `paflow auth status` then shows which services
   organisation, at sign-in or later: `--dataverse-org https://contoso.crm.dynamics.com`.
 - `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). It needs
   a registration made with `--with-writes`. The default is `read`.
+- `--access admin-read` lets `paflow admin` read other people's flows, and needs a registration made with
+  `--with-admin`. Your own role decides what you then see. The token could change flows too: the level limits
+  this tool alone. `--access admin-write` is `write` and `admin-read` together. A sign-in at
+  `admin-read` by a version before this one never gets the permission by itself: sign in again.
+  `paflow admin flow uses` asks the Power Platform API alone, and needs the level and not that permission.
 - Only `auth login` and `auth add-resource` ever ask you to sign in. Under `--no-input`, `auth login` refuses, and
   `auth add-resource` does what it can without a person and refuses when one is needed.
 
