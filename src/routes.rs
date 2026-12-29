@@ -19,12 +19,17 @@ pub const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// The same where the answer holds a definition, which is escaped once more
 /// inside a string.
 pub const MAX_DEFINITION_BYTES: usize = 64 * 1024 * 1024;
+/// The largest content of an action that is saved.
+pub const MAX_CONTENT_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Service {
     FlowService,
     PowerPlatformApi,
     Dataverse,
+    /// The host of one environment that serves the contents of its runs. A
+    /// signed address leads there, and no token (R-10).
+    RunContent,
 }
 
 /// Which form of a call a route is. The administrative one answers by the
@@ -324,6 +329,39 @@ pub static SCOPE_REPETITIONS: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// One time that an action in a loop ran.
+pub static REPETITION: Route = Route {
+    name: "flow-service.repetition",
+    service: Service::FlowService,
+    path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/actions/{action}/repetitions/{repetition}",
+    api_version: Some("2016-11-01"),
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
+/// What went into an action or came out of it. The service gives the whole
+/// address, so this path only stands for one, in a trace and in messages.
+pub static RUN_CONTENT: Route = Route {
+    name: "run-content.content",
+    service: Service::RunContent,
+    path: "/{signed}",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Single,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_CONTENT_BYTES,
+    support: Support::Unsupported,
+    evidence: Evidence::Observed("2026-12-29"),
+};
+
 /// None while the flow is off.
 pub static TRIGGERS: Route = Route {
     name: "flow-service.triggers",
@@ -442,6 +480,8 @@ pub static ALL: &[&Route] = &[
     &RUN_ACTION,
     &REPETITIONS,
     &SCOPE_REPETITIONS,
+    &REPETITION,
+    &RUN_CONTENT,
     &TRIGGERS,
     &TRIGGER_HISTORY,
     &PLATFORM_FLOWS,

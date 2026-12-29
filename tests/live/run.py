@@ -22,7 +22,7 @@ import time
 import addon
 import scenarios
 import tenant
-from clean import LIVE, ROOT, UNKNOWN
+from clean import LIVE, ROOT, SAVED_CONTENT, UNKNOWN
 
 
 class Run:
@@ -34,7 +34,7 @@ class Run:
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
-                     "{run_flow}": settings.run_flow_id, "{run}": settings.run_id}
+                     "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{out}": str(raw / SAVED_CONTENT)}
         self.steps, self.good = [], True
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
@@ -51,6 +51,7 @@ class Run:
         number = len(self.steps) + 1
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
+        (self.raw / SAVED_CONTENT).unlink(missing_ok=True)
         if self.writes and "--yes" in args and expect == 0 and args[:4] in self.checked:
             (self.raw / addon.PERMIT).write_text(addon.permit_text(args[1], SURFACES[args[3].partition(":")[0]]))
         args = [*args, "--json"]

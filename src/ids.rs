@@ -85,6 +85,11 @@ opaque_id!(
     "the action's name"
 );
 opaque_id!(
+    /// `000001-000000`: one time that an action in a loop ran.
+    RepetitionName,
+    "the repetition's name"
+);
+opaque_id!(
     /// A trigger, by its name in the definition.
     TriggerName,
     "the trigger's name"

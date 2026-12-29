@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 17,
+    "count": 18,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -324,6 +324,12 @@
      },
      {
       "check": "run actions",
+      "evidence": "would use power-platform-api and flow-service",
+      "section": "Commands",
+      "status": "have"
+     },
+     {
+      "check": "run content",
       "evidence": "would use power-platform-api and flow-service",
       "section": "Commands",
       "status": "have"

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
-use world::{sent, World, ENVIRONMENT, HOST, OTHER_HOST};
+use world::{content_host, sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
 const PLACEHOLDERS: [(&str, &str); 9] = [
@@ -61,18 +61,21 @@ fn server<'a>(world: &'a World, host: &str) -> &'a MockServer {
         "api.powerplatform.com" => &world.platform,
         HOST => &world.dataverse,
         OTHER_HOST => &world.other,
+        host if host == content_host() => &world.content,
         _ => panic!("no mock server stands for {host}"),
     }
 }
 
-/// The token that `World` holds for a host (R-03).
-fn token(host: &str) -> &'static str {
-    match host {
+/// The token that `World` holds for a host (R-03). A signed address gets none (R-10).
+fn token(host: &str) -> Option<&'static str> {
+    let token = match host {
+        host if host == content_host() => return None,
         "api.flow.microsoft.com" => "Bearer canary-access-flow-service",
         "api.powerplatform.com" => "Bearer canary-access-power-platform-api",
         HOST => "Bearer canary-access-contoso",
         _ => "Bearer canary-access-second",
-    }
+    };
+    Some(token)
 }
 
 /// `GET <host><path and query>`.
@@ -107,7 +110,7 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
                 let found = request.headers.get_all(name).iter();
                 found.eq(headers[name].as_str())
             };
-            let own = request.headers.get_all("authorization").iter().eq([token]);
+            let own = request.headers.get_all("authorization").iter().eq(token);
             asked == target
                 && own
                 && match &body {
@@ -142,6 +145,7 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
     for (index, exchange) in exchanges.iter().enumerate() {
         mount(&world, index, exchange, &log).await;
     }
+    let out = world.config_dir().join("saved.out");
     let args: Vec<String> = step["args"]
         .as_array()
         .unwrap()
@@ -153,6 +157,7 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
                 .iter()
                 .fold(arg, fill)
                 .replace("{digest}", digest)
+                .replace("{out}", out.to_str().unwrap())
         })
         .collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -162,6 +167,7 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         &world.platform,
         &world.dataverse,
         &world.other,
+        &world.content,
         &world.identity,
     ];
     let mut received = 0;
@@ -213,6 +219,16 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         let path = path.as_str().unwrap();
         assert!(Path::new(path).is_file(), "no copy was saved");
         told = told.replace(path, SAVED);
+    }
+    let saved = printed.pointer_mut("/results/file");
+    assert_eq!(
+        saved.is_some(),
+        out.is_file(),
+        "a file, and only when it is told"
+    );
+    if let Some(saved) = saved {
+        assert_eq!(*saved, out.to_str().unwrap());
+        *saved = SAVED.into();
     }
     Ok((run.outcome.exit_code, printed, told))
 }

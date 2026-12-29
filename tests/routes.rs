@@ -57,6 +57,7 @@ fn r29_only_the_transport_sends_and_changes_have_one_way_in() {
             assert!(!code.contains(method), "{name} has {method}");
         }
         assert_eq!(code.matches(".send()").count(), 1);
+        assert_eq!(code.matches(".bearer_auth(").count(), 1);
     }
     // Only `safety.rs` makes an approved write, and it sends it in one place.
     for (name, code) in sources() {
@@ -96,6 +97,7 @@ fn r05_hosts_and_versions_are_written_in_one_place() {
                 "microsoft.com",
                 "microsoftonline.com",
                 "powerplatform.com",
+                "powerplatformusercontent.com",
                 "powerautomate.com",
                 "dynamics.com",
             ] {
@@ -121,9 +123,10 @@ fn every_route_is_listed_once_and_whole() {
         assert!(route.path.starts_with('/'), "{}", route.name);
         assert!(!route.path.contains(['?', '#']), "{}", route.name);
         assert!(!route.callers.is_empty(), "{}", route.name);
-        // Dataverse has its version in the path.
+        // Dataverse has its version in the path, and a signed address in itself.
         let versioned = route.api_version.is_some();
-        assert_eq!(versioned, route.service != Service::Dataverse);
+        let own = matches!(route.service, Service::Dataverse | Service::RunContent);
+        assert_eq!(versioned, !own);
     }
     let declared: usize = sources()
         .iter()

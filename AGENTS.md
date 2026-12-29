@@ -5,7 +5,7 @@
 how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an app
 registration, the transport, signing in, environments, `doctor`, the `flow`
 commands that read, `flow disable` and `flow delete`. **Phase 2 has begun:** runs and triggers are read
-from the flow service; the content of an action and the other two sources of runs are not built.
+from the flow service; the other two sources of runs are not built.
 
 ## Rules that hold now
 

@@ -12,6 +12,7 @@
 - `paflow run list`, `run get` and `run actions` show the runs of a flow, why one failed and what each action did, in the
   order they started. `--repetitions` shows each time that an action in a loop ran. `run list` takes `--status`, `--since`
   and `--until`. The flow service keeps runs for 30 days, and the output says so.
+- `paflow run content` saves what went into one action, or what came out of it. It prints nothing of it.
 - `paflow trigger list` and `trigger history` show what starts a flow, and each time that it looked.
 - The plan of `flow delete` says whether a run is still going.
 - `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`.

@@ -5,7 +5,7 @@ mod support;
 mod world;
 
 use serde_json::{json, Value};
-use wiremock::matchers::path;
+use wiremock::matchers::{path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON};
 
@@ -439,6 +439,8 @@ async fn a_list_of_nothing_but_repeats_ends() {
     let args = ["run", "list", ENVIRONMENT, SERVICE, "--limit", "2"];
     let listed = run(&world, &args, 0).await;
     assert_eq!(column(&listed, "id"), [RUN]);
+    // It was read to its end.
+    assert_eq!(listed["outcome"]["complete"], true);
     let asked = sent(&world.flow).await.len();
     assert!(asked < 120, "{asked}");
 }
@@ -512,4 +514,232 @@ async fn a_probe_of_one_run_asks_for_the_run_first() {
         assert!(told.to_string().contains("this probe looks at"), "{told}");
     }
     assert!(sent(&world.flow).await.is_empty());
+}
+
+/// The signed address of one content. `sig` stands apart from its value, which
+/// the lint would take for a real one.
+fn address(host: &str, signature: &str) -> String {
+    format!(
+        "https://{host}/powerautomate/contents/ActionOutputs?se=1&{}={signature}",
+        "sig"
+    )
+}
+
+/// One action `Alpha` of `RUN` whose output is at `address`.
+async fn with_output(world: &World, link: Value) {
+    let more = json!({ "outputsLink": link });
+    let one = action("Alpha", json!("2026-01-01T00:00:05Z"), more);
+    let route = at(&format!("/runs/{RUN}/actions/Alpha"));
+    answer(&world.flow, &route, &[], 200, one).await;
+}
+
+/// `run content` for that action, saving to a file in a folder of its own.
+async fn save(world: &World, more: &[&str]) -> (support::Run, std::path::PathBuf) {
+    let out = world.config_dir().join("content.bin");
+    let file = out.to_str().unwrap().to_owned();
+    let args = [
+        "run",
+        "content",
+        ENVIRONMENT,
+        SERVICE,
+        RUN,
+        "Alpha",
+        "--out",
+        &file,
+    ];
+    (world.run(&[&args[..], more].concat()).await, out)
+}
+
+const OUTPUT: &[&str] = &["--output", "--json"];
+
+#[tokio::test]
+async fn r10_a_content_is_fetched_without_a_token_and_only_saved() {
+    let world = world().await;
+    let link = address(&world::content_host(), "canary%2Bsignature");
+    with_output(
+        &world,
+        json!({"uri": link, "contentSize": 19, "contentVersion": "\"0x8D\""}),
+    )
+    .await;
+    let body = b"canary\0\xff content".to_vec();
+    Mock::given(path("/powerautomate/contents/ActionOutputs"))
+        .and(query_param("sig", "canary+signature"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body.clone(), "image/png"))
+        .mount(&world.content)
+        .await;
+    let (shown, out) = save(&world, OUTPUT).await;
+    let told = document(&shown, 0);
+    assert_eq!(std::fs::read(&out).unwrap(), body);
+    assert_eq!(told["results"]["bytes"], body.len());
+    assert_eq!(told["results"]["content_type"], "image/png");
+    // Three bytes more is how the service counts some contents.
+    assert_eq!(told["results"]["size_agrees"], true);
+    let asked = sent(&world.content).await;
+    assert_eq!(asked.len(), 1);
+    assert!(!asked[0].headers.contains_key("authorization"));
+    let printed = [shown.captured.stdout.text(), shown.captured.stderr.text()].concat();
+    assert!(!printed.contains("canary"), "{printed}");
+
+    // The file is there now, which costs no request.
+    let before = sent(&world.flow).await.len();
+    assert_eq!(save(&world, OUTPUT).await.0.outcome.exit_code, 1);
+    assert_eq!(sent(&world.flow).await.len(), before);
+}
+
+#[tokio::test]
+async fn r10_an_address_on_another_host_is_refused_and_named() {
+    let known = world::content_host();
+    for (link, named) in [
+        (
+            address("files.contoso.example", "canary"),
+            "files.contoso.example",
+        ),
+        (
+            address(&format!("{known}.contoso.example"), "canary"),
+            "contoso.example",
+        ),
+        (
+            address(&format!("{known}:8443"), "canary"),
+            "environment.api",
+        ),
+        (
+            address(&known, "canary").replace("https", "http"),
+            "environment.api",
+        ),
+        // Another environment's.
+        (
+            address(&known.replacen("0000", "0001", 1), "canary"),
+            "environment.api",
+        ),
+        (
+            address(&known.replacen('.', "", 1), "canary"),
+            "environment.api",
+        ),
+    ] {
+        let world = world().await;
+        with_output(&world, json!({ "uri": link })).await;
+        let (shown, out) = save(&world, OUTPUT).await;
+        let told = document(&shown, 1).to_string();
+        assert!(
+            told.contains(named) && told.contains("Nothing was sent"),
+            "{told}"
+        );
+        assert!(!told.contains("canary"), "{told}");
+        assert!(!out.exists());
+        assert!(sent(&world.content).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_content_that_does_not_come_whole_leaves_no_file() {
+    for (status, why) in [
+        (401, "good for some hours"),
+        (404, "HTTP 404"),
+        (302, "HTTP 302"),
+        (204, "HTTP 204"),
+        (206, "HTTP 206"),
+    ] {
+        let world = world().await;
+        let link = address(&world::content_host(), "canary");
+        with_output(&world, json!({ "uri": link })).await;
+        let elsewhere = address("files.contoso.example", "canary");
+        Mock::given(path("/powerautomate/contents/ActionOutputs"))
+            .respond_with({
+                let said = json!({"error": {"code": "canary", "message": "canary"}});
+                let answer = ResponseTemplate::new(status).set_body_json(said);
+                answer.insert_header("location", &*elsewhere)
+            })
+            .mount(&world.content)
+            .await;
+        let (shown, out) = save(&world, OUTPUT).await;
+        let told = document(&shown, 1).to_string();
+        assert!(told.contains(why) && !told.contains("canary"), "{told}");
+        assert!(!out.exists());
+        // No new token could help, so it is asked once.
+        assert_eq!(sent(&world.content).await.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_content_that_is_hidden_or_not_there_is_told_apart() {
+    let hidden = json!({"contentSize": 8, "secureData": {"properties": ["outputs"]}});
+    for (link, why) in [(hidden, "maker hid it"), (Value::Null, "--repetition")] {
+        let world = world().await;
+        with_output(&world, link).await;
+        let told = document(&save(&world, OUTPUT).await.0, 1).to_string();
+        assert!(told.contains(why), "{told}");
+    }
+    // Which of the two has to be said.
+    let world = World::new().await;
+    for sides in [&[][..], &["--input", "--output"]] {
+        assert_eq!(save(&world, sides).await.0.outcome.exit_code, 1);
+    }
+    assert!(sent(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn one_time_in_a_loop_has_a_content_of_its_own() {
+    let world = world().await;
+    let link = address(&world::content_host(), "canary");
+    let mut one = action(
+        "000001",
+        json!("2026-01-01T00:00:05Z"),
+        json!({ "outputsLink": { "uri": link, "contentSize": 6 } }),
+    );
+    one["actionName"] = json!("Alpha");
+    let route = at(&format!("/runs/{RUN}/actions/Alpha/repetitions/000001"));
+    answer(&world.flow, &route, &[], 200, one).await;
+    Mock::given(path("/powerautomate/contents/ActionOutputs"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("two"))
+        .mount(&world.content)
+        .await;
+    let (shown, out) = save(&world, &["--output", "--json", "--repetition", "000001"]).await;
+    // What may be cut never passes for whole.
+    let told = document(&shown, 4);
+    assert_eq!(told["outcome"]["reasons"], json!(["stopped-early"]));
+    assert_eq!(told["results"]["repetition"], "000001");
+    assert_eq!(std::fs::read(out).unwrap(), b"two");
+    assert_eq!(told["results"]["size_agrees"], false);
+    assert!(shown.captured.stderr.text().contains("another size"));
+}
+
+#[tokio::test]
+async fn neither_a_trace_nor_what_is_printed_has_the_address_of_a_content() {
+    let world = world().await;
+    let link = address(&world::content_host(), "canary");
+    let one = action(
+        "Alpha",
+        json!("2026-01-01T00:00:05Z"),
+        json!({ "inputsLink": { "uri": link, "contentSize": 13 } }),
+    );
+    let route = at(&format!("/runs/{RUN}/actions/Alpha"));
+    answer(&world.flow, &route, &[], 200, one).await;
+    Mock::given(path("/powerautomate/contents/ActionOutputs"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("canary inside"))
+        .mount(&world.content)
+        .await;
+    let folder = world.config_dir().join("trace");
+    let trace = ["--verbose", "--trace", folder.to_str().unwrap()];
+    for (more, code) in [
+        (&[][..], 0),
+        (&[], 1),
+        (&["--force"], 0),
+        (&["--force", "--plain"], 0),
+    ] {
+        let args = [&["--input"], more, &trace].concat();
+        let (shown, out) = save(&world, &args).await;
+        let printed = [shown.captured.stdout.text(), shown.captured.stderr.text()].concat();
+        assert_eq!(shown.outcome.exit_code, code, "{printed}");
+        assert!(!printed.contains("canary"), "{printed}");
+        assert_eq!(std::fs::read(&out).unwrap(), b"canary inside");
+    }
+    let mut traced = String::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        traced += &std::fs::read_to_string(entry.unwrap().path()).unwrap();
+    }
+    assert!(traced.contains("{signed}"), "{traced}");
+    assert!(
+        !traced.contains("canary") && !traced.contains("ActionOutputs"),
+        "{traced}"
+    );
 }

@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -76,6 +76,15 @@ def run_actions(paflow):
     paflow("run", "actions", *flow, "--repetitions", "Inner_fails_on_two")
     paflow("run", "actions", *flow, "--repetitions", "Big", expect=1)
     paflow("run", "actions", *flow, "--repetitions", "nothing", expect=1)
+
+
+@scenario(writes=False)
+def run_content(paflow):
+    flow = ("{env}", "workflow:{run_flow}", "{run}")
+    paflow("run", "content", *flow, "Zebra_first", "--output", "--out", "{out}")
+    paflow("run", "content", *flow, "Inner", "--output", "--repetition", "000001", "--out", "{out}")
+    paflow("run", "content", *flow, "Inner", "--output", "--out", "{out}", expect=1)
+    paflow("run", "content", *flow, "Secure", "--output", "--out", "{out}", expect=1)
 
 
 @scenario(writes=True)

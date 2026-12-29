@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import clean
 
-SERVICES = r"(?:api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
+SERVICES = r"(?:" + clean.CONTENT_HOST + r"|api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
 # Stands beside the recording while a step may change something, once.
 PERMIT = "may-change"
 REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]

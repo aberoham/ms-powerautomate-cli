@@ -331,6 +331,10 @@ const SAMPLES: &[(&str, &str)] = &[
     ("run list", "contoso-dev contoso-flow"),
     ("run get", "contoso-dev contoso-flow run-1"),
     ("run actions", "contoso-dev contoso-flow run-1"),
+    (
+        "run content",
+        "contoso-dev contoso-flow run-1 Compose --output --out output.json",
+    ),
     ("trigger list", "contoso-dev contoso-flow"),
     ("trigger history", "contoso-dev contoso-flow manual"),
 ];
