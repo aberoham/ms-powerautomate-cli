@@ -5,6 +5,8 @@ mod support;
 mod world;
 
 use serde_json::{json, Value};
+use wiremock::matchers::path;
+use wiremock::{Mock, ResponseTemplate};
 use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON};
 
 const FLOW: &str = "00000000-0000-4000-8000-00000000004a";
@@ -393,7 +395,7 @@ async fn what_is_there_twice_does_not_count_for_the_limit() {
     let newer = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
     let older = a_run(OLDER, "2026-01-01T00:00:00Z", "Failed");
     let first = json!({"value": [newer.clone()], "nextLink": next});
-    for size in ["2", "3"] {
+    for size in ["2", "4"] {
         answer(
             &world.flow,
             &at("/runs"),
@@ -411,22 +413,78 @@ async fn what_is_there_twice_does_not_count_for_the_limit() {
 }
 
 #[tokio::test]
+async fn a_list_of_nothing_but_repeats_ends() {
+    let world = world().await;
+    let page = |number: u32| {
+        let next = format!(
+            "https://api.flow.microsoft.com{}?page={}",
+            at("/runs"),
+            number + 1
+        );
+        // Each page differs, and has the one run.
+        let ended = format!("2026-01-01T00:01:{number:02}Z");
+        let mut one = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
+        one["properties"]["endTime"] = json!(ended);
+        match number {
+            40 => json!({ "value": [one] }),
+            _ => json!({ "value": [one], "nextLink": next }),
+        }
+    };
+    for number in 2..=40 {
+        let number_text = number.to_string();
+        let query = [("page", &*number_text)];
+        answer(&world.flow, &at("/runs"), &query, 200, page(number)).await;
+    }
+    answer(&world.flow, &at("/runs"), &[], 200, page(1)).await;
+    let args = ["run", "list", ENVIRONMENT, SERVICE, "--limit", "2"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(column(&listed, "id"), [RUN]);
+    let asked = sent(&world.flow).await.len();
+    assert!(asked < 120, "{asked}");
+}
+
+#[tokio::test]
 async fn a_signature_is_printed_nowhere() {
     let world = world().await;
     let mut failed = a_run(RUN, "2026-01-01T00:00:05Z", "Failed");
     // Its own link, one of the other record, and one that no record has.
     failed["properties"]["error"] = json!({
         "code": "canary-signature",
-        "message": format!("not {LINK} nor canary%252Dsignature nor https://contoso.example/?code=canary-other"),
+        "message": format!(
+            "not {LINK} nor canary%252Dsignature nor canary%252Dsecond nor canary-second nor \
+             https://contoso.example/?code=canary-other"
+        ),
     });
-    let listed = json!({"value": [failed, a_run(OLDER, "2026-01-01T00:00:00Z", "Failed")]});
+    let mut older = a_run(OLDER, "2026-01-01T00:00:00Z", "Failed");
+    let link = LINK.replace("canary-signature", "canary-second");
+    older["properties"]["trigger"]["outputsLink"]["uri"] = json!(link);
+    // Without words, the code is shown.
+    older["properties"]["error"] = json!({ "code": "nor-canary%2Dsecond" });
+    let listed = json!({ "value": [failed.clone(), older] });
     answer(&world.flow, &at("/runs"), &[], 200, listed).await;
+    failed["properties"]["error"]["message"] = json!("nor canary%252Dsignature");
+    answer(&world.flow, &at(&format!("/runs/{RUN}")), &[], 200, failed).await;
+    // The name of the flow is in the title.
+    let flow = json!({"name": FLOW, "properties": {
+        "displayName": "nor canary%2Dsignature", "state": "Started", "workflowEntityId": FLOW,
+    }});
+    let named =
+        format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows/{FLOW}");
+    Mock::given(path(named))
+        .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
     for format in [&["--json"][..], &["--plain"], &[]] {
-        let shown = world
-            .run(&[&["run", "list", ENVIRONMENT, SERVICE], format].concat())
-            .await;
-        let told = [shown.captured.stdout.text(), shown.captured.stderr.text()].concat();
-        assert!(told.contains("nor") && !told.contains("canary"), "{told}");
+        for command in [
+            &["run", "list", ENVIRONMENT, SERVICE][..],
+            &["run", "get", ENVIRONMENT, SERVICE, RUN],
+        ] {
+            let shown = world.run(&[command, format].concat()).await;
+            let told = [shown.captured.stdout.text(), shown.captured.stderr.text()].concat();
+            assert_eq!(shown.outcome.exit_code, 0, "{told}");
+            assert!(told.contains("nor") && !told.contains("canary"), "{told}");
+        }
     }
 }
 

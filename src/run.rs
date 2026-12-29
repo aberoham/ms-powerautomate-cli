@@ -546,7 +546,9 @@ impl<'a> Runs<'a> {
     }
 
     /// `all`, with each record once, by its name. Two pages can overlap while
-    /// runs start, and what is there twice does not count for the limit.
+    /// runs start, and what is there twice does not count for the limit. When
+    /// too few are left, twice as many are asked for, so that a list of nothing
+    /// but repeats ends soon.
     async fn once(
         &self,
         route: &'static Route,
@@ -567,12 +569,14 @@ impl<'a> Runs<'a> {
                 return Ok(listing);
             };
             if listing.limited && listing.rows.len() < limit {
-                asked = Some(limit + read - listing.rows.len());
+                asked = Some(read.max(limit) * 2);
                 continue;
             }
             if listing.rows.len() > limit {
                 listing.rows.truncate(limit);
                 listing.limited = true;
+                // What failed came after all that was wanted.
+                listing.stopped = None;
             }
             return Ok(listing);
         }

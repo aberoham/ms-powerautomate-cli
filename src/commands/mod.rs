@@ -259,7 +259,7 @@ pub fn finish(
         .unwrap_or(0);
     for (name, value) in lines {
         let value = env.redactor.redact_encoded(&sanitize(value));
-        let name = sanitize(name);
+        let name = env.redactor.redact_encoded(&sanitize(name));
         match plain {
             true => writeln!(env.stdout, "{name}\t{value}")?,
             false => writeln!(env.stdout, "{name:width$}  {value}")?,
@@ -380,7 +380,8 @@ pub fn finish_table(
     }
     let plain = options.output.format == OutputFormat::Plain;
     if !plain {
-        writeln!(env.stdout, "{}", sanitize(title))?;
+        let title = env.redactor.redact_encoded(&sanitize(title));
+        writeln!(env.stdout, "{title}")?;
     }
     table.write(&mut env.stdout, plain, &env.redactor)?;
     Ok(Outcome::finished(code, None))

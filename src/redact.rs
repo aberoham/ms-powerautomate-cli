@@ -97,9 +97,12 @@ impl Redactor {
     /// Registers each signature in the query of a signed address, as it is
     /// written there and decoded. The rest of an address gives nobody access.
     pub fn register_signatures(&self, address: &str) {
+        let address = address.split('#').next().unwrap_or_default();
         let query = address.split_once('?').map_or("", |(_, query)| query);
         for pair in query.split('&') {
-            if let Some(written) = pair.strip_prefix("sig=") {
+            let signature = pair.split_once('=');
+            let signature = signature.filter(|(name, _)| name.eq_ignore_ascii_case("sig"));
+            if let Some((_, written)) = signature {
                 self.register(written);
                 for (_, plain) in ::url::form_urlencoded::parse(pair.as_bytes()) {
                     self.register(&plain);
@@ -180,15 +183,12 @@ impl Redactor {
         if bytes.contains(&b'%') {
             let secrets = self.read_secrets();
             for (start, first) in bytes.iter().enumerate() {
-                let mut add = |secret: &[u8]| {
-                    spans.extend(encoded_match(bytes, start, secret).map(|end| (start, end)));
-                };
-                match first {
-                    b'%' => secrets.iter().for_each(add),
-                    first => secrets
-                        .starting_with(*first)
-                        .iter()
-                        .for_each(|secret| add(secret)),
+                let escaped = escape(bytes, start).map(|(byte, _)| byte);
+                let other = escaped.filter(|byte| byte != first);
+                for first in [Some(*first), other].into_iter().flatten() {
+                    for secret in secrets.starting_with(first) {
+                        spans.extend(encoded_match(bytes, start, secret).map(|end| (start, end)));
+                    }
                 }
             }
         }
@@ -302,6 +302,12 @@ fn encoded_match(text: &[u8], start: usize, secret: &[u8]) -> Option<usize> {
 
 /// Where the escape at `at` ends, if there is one and it stands for `wanted`.
 fn escape_of(wanted: u8, text: &[u8], at: usize) -> Option<usize> {
+    let (byte, end) = escape(text, at)?;
+    (byte == wanted).then_some(end)
+}
+
+/// The byte that the escape at `at` stands for, and where the escape ends.
+fn escape(text: &[u8], at: usize) -> Option<(u8, usize)> {
     if text.get(at) != Some(&b'%') {
         return None;
     }
@@ -314,7 +320,7 @@ fn escape_of(wanted: u8, text: &[u8], at: usize) -> Option<usize> {
             .and_then(|byte| (*byte as char).to_digit(16))
     };
     let byte = hex(digits)? * 16 + hex(digits + 1)?;
-    (byte == u32::from(wanted)).then_some(digits + 2)
+    Some((u8::try_from(byte).ok()?, digits + 2))
 }
 
 fn is_jwt_byte(byte: u8) -> bool {
@@ -788,11 +794,14 @@ mod tests {
     fn a_signature_is_known_as_it_is_written_and_decoded() {
         let redactor = Redactor::new();
         let address = format!(
-            "https://content.contoso.example/a?se=1&{}=canary%2Bone",
-            "sig"
+            "https://content.contoso.example/a?se=1&{}=canary%2Bone#part",
+            "Sig"
         );
         redactor.register_signatures(&address);
-        for told in ["canary%2Bone", "canary+one", "canary%252Bone"] {
+        for told in ["canary%2Bone", "canary+one"] {
+            assert_eq!(redactor.redact(told), REDACTED, "{told}");
+        }
+        for told in ["canary%252Bone", "%63anary+one", "%2563anary%2bone"] {
             assert_eq!(redactor.redact_encoded(told), REDACTED, "{told}");
         }
         assert_eq!(redactor.redact_encoded("se=1"), "se=1");
