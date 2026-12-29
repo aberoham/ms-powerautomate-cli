@@ -157,13 +157,18 @@ class Change:
     method: str
     service: str
     path: str
-    # None is no body.
+    # The form of the body, for the recording. None is no body.
     body: object
+    # The body itself: nothing else is let through.
+    sends: object
+    # With `If-Match` and one version.
+    guarded: bool
 
 
 CHANGES = [
-    Change("PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"}),
-    Change("POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", None),
+    Change("PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
+           {"statecode": 0, "statuscode": 1}, True),
+    Change("POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {

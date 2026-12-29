@@ -48,6 +48,10 @@ cargo test --test recordings --test fixture_lint
 are not written, and an answer that repeats one is refused. The proxy does not open connections to the identity platform, and in a scenario that only reads it
 drops every request that is not a `GET`.
 
+In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
+flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES`, with that body, that kind of
+`If-Match`, and one of the two flows of the variables. The first step that does not end as expected ends the scenario.
+
 `clean.py` knows what a recording may hold, from `tests/live/tables.py`. Anything else stops it, and it says where. Then
 look at the field with `--show`, in your own terminal, because a name can be private too. Add the field to its table
 with the kind that replaces its value. If you are not sure that a word is the same in every tenant, do not add it as a word.

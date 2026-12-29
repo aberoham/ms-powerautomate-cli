@@ -35,6 +35,8 @@ class Run:
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id}
         self.steps, self.good = [], True
+        # The commands whose plan was seen to be about a flow made for tests.
+        self.checked = set()
 
     def filled(self, arg):
         """A placeholder can stand after a word, as in `service:{flow}`."""
@@ -45,6 +47,9 @@ class Run:
     def __call__(self, *args, expect=0):
         number = len(self.steps) + 1
         (self.raw / "step").write_text(f"{number:03}")
+        (self.raw / addon.PERMIT).unlink(missing_ok=True)
+        if self.writes and "--yes" in args and args[:4] in self.checked:
+            (self.raw / addon.PERMIT).touch()
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)
@@ -64,6 +69,7 @@ class Run:
             raise Stopped
         if self.writes and "--dry-run" in args:
             self.made_for_tests(shown)
+            self.checked.add(tuple(args[:4]))
         return shown
 
     def made_for_tests(self, shown):

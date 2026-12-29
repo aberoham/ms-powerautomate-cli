@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 import addon
 import clean
 import drift
+import run
 import scenarios
 import tables
 import tenant
@@ -430,27 +431,62 @@ class Recording(Folder):
         with mock.patch.dict(os.environ, named):
             home, off = f"Default-{SETTINGS.tenant_id}", {"statecode": 0, "statuscode": 1}
             stop, own = flows + "/stop", row.format(SETTINGS.flow_id)
-            for host, method, path, body, passes in [
-                    (HOST, "PATCH", own, off, True),
-                    (HOST, "PATCH", own, {**off, "name": "x"}, False),
-                    (HOST, "PATCH", own, None, False),
-                    (HOST, "PATCH", row.format(SETTINGS.bare_flow_id), off, False),
-                    (HOST, "PATCH", row.format(STRANGER), off, False),
-                    ("contoso.crm4.dynamics.com", "PATCH", own, off, False),
-                    (HOST, "DELETE", own, None, False),
-                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, True),
-                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, False),
-                    (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, False),
-                    (FLOW, "POST", stop.format(home, STRANGER), None, False),
-                    (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, False),
-                    (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, False),
-                    (PLATFORM, "PATCH", LIST, None, False)]:
-                request = self.flow(host, method)
-                request.request.path = path + "?x=1"
-                request.request.content = json.dumps(body).encode() if body else b""
-                addon.Recorder(self.folder, True).request(request)
-                self.assertEqual([] if passes else [method], self.killed, path)
-                self.killed.clear()
+            one = 'W/"7"'
+            for host, method, path, body, tag, passes in [
+                    (HOST, "PATCH", own, off, one, True),
+                    (HOST, "PATCH", own, off, "", False),
+                    (HOST, "PATCH", own, off, "*", False),
+                    (HOST, "PATCH", own, {"statecode": 1, "statuscode": 2}, one, False),
+                    (HOST, "PATCH", own, {**off, "name": "x"}, one, False),
+                    (HOST, "PATCH", own, None, one, False),
+                    (HOST, "PATCH", row.format(SETTINGS.bare_flow_id), off, one, False),
+                    (HOST, "PATCH", row.format(STRANGER), off, one, False),
+                    ("contoso.crm4.dynamics.com", "PATCH", own, off, one, False),
+                    (HOST, "DELETE", own, None, one, False),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", True),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, "", False),
+                    (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "POST", stop.format(home, STRANGER), None, "", False),
+                    (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, "", False),
+                    (PLATFORM, "PATCH", LIST, None, "", False)]:
+                def send():
+                    request = self.flow(host, method)
+                    request.request.path = path + "?x=1"
+                    request.request.content = json.dumps(body).encode() if body else b""
+                    if tag:
+                        request.request.headers["if-match"] = tag
+                    self.killed.clear()
+                    addon.Recorder(self.folder, True).request(request)
+                    return not self.killed
+                permit = self.folder / addon.PERMIT
+                # Nothing without the permit, and one change with it.
+                self.assertFalse(send(), path)
+                permit.touch()
+                self.assertEqual(passes, send(), (path, body, tag))
+                self.assertFalse(send(), path)
+                permit.unlink(missing_ok=True)
+
+    def test_only_an_approved_step_after_a_checked_plan_may_change(self):
+        seen = []
+
+        def program(command, **_):
+            seen.append((self.folder / addon.PERMIT).exists())
+            (self.folder / f"{len(seen):03}-1.json").write_text("{}")
+            plan = {"results": {"plan": {"target": {"name": self.name}}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        change = ("flow", "disable", "{env}", "workflow:{flow}")
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            self.name = "paflow-01"
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            for more in (["--yes"], ["--dry-run"], [], ["--yes"], ["--dry-run"]):
+                paflow(*change, *more)
+            paflow("flow", "disable", "{env}", "workflow:{unknown}", "--yes")
+            self.assertEqual([False, False, False, True, False, False], seen)
+            self.name = "Payroll"
+            with self.assertRaises(run.Stopped):
+                paflow(*change, "--dry-run")
 
     def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
         made_up = clean.MADE_UP + "02"

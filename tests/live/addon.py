@@ -19,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clean
 
 SERVICES = r"(?:api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
+# Stands beside the recording while a step may change something, once.
+PERMIT = "may-change"
 REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]
 RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
                     "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
@@ -184,21 +186,35 @@ class Recorder:
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
             if path == change.path.lower().replace("{id}", "{}").format(*ids):
-                return self.fields(flow.request.content) == set(change.body or {})
+                return self.as_known(change, flow.request)
         return False
 
     @staticmethod
-    def fields(content):
-        """The names in a JSON object. No content has none, and what is no object gives None."""
+    def as_known(change, request):
+        """The body that the change has, and one version where it is for one."""
+        tag = request.headers.get("if-match", "")
+        if not (re.fullmatch(r'W/"[0-9]+"', tag) if change.guarded else tag == ""):
+            return False
+        if change.sends is None:
+            return not request.content
         try:
-            body = json.loads(content or b"{}")
+            return json.loads(request.content) == change.sends
         except ValueError:
-            return None
-        return set(body) if isinstance(body, dict) else None
+            return False
+
+    def permitted(self, flow):
+        """One change in a step that approves one. `run.py` makes the file, and the first change takes it."""
+        if not (self.writes and self.known_change(flow)):
+            return False
+        try:
+            (self.out / PERMIT).unlink()
+        except FileNotFoundError:
+            return False
+        return True
 
     def request(self, flow):
         """A scenario that only reads cannot send anything else, whatever `paflow` does."""
-        if not self.ours(flow) or (flow.request.method != "GET" and not (self.writes and self.known_change(flow))):
+        if not self.ours(flow) or (flow.request.method != "GET" and not self.permitted(flow)):
             # First: whatever fails after this, nothing is sent.
             flow.kill()
             (self.out / "refused").write_text("a request that is not a GET or a known change to what was made for tests, or not to a service\n")

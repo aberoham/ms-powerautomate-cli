@@ -553,6 +553,7 @@ async fn w25_the_service_refuses_an_old_version() {
     let world = with_row(vec![Some(row(1, 7))], duplicate).await;
     let told = yes(&world, &[], 1).await;
     assert_ne!(told["error"]["code"], "VersionChanged");
+    assert_eq!(changes(&world.dataverse).await.len(), 1);
     assert_eq!(told["results"]["write"], "rejected_unchanged");
 }
 
@@ -786,6 +787,7 @@ async fn w29_an_answer_too_long_to_read_is_no_proof_of_nothing() {
     let told = yes(&world, &[], 0).await;
     assert_eq!(told["results"]["write"], "applied");
     assert_eq!(told["results"]["delivered"], "not-known");
+    assert_eq!(changes(&world.flow).await.len(), 1);
 }
 
 #[tokio::test]
