@@ -20,6 +20,10 @@
 - `paflow solution list` and `solution flows` show the solutions of an environment and the flows in one. `paflow connref list`
   shows the connection references, and which are not bound to a connection. `paflow envvar list` shows the environment
   variables and where each value comes from. It prints the values only with `--show-values`.
+- `paflow connection list` shows your connections and whether each works. `paflow flow connections` shows which ones a flow
+  uses, by which reference, and whether each is bound and works. `paflow flow owners` shows who has a flow. It asks the flow
+  service and Dataverse, since a share that was made in Dataverse is not seen on the flow service.
+- `run list` and `run actions` show less than a second in milliseconds.
 - The plan of `flow delete` says whether a run is still going.
 - `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`, and `flowrun-shape` and `ppapi-runs`.
 - `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.

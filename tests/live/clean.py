@@ -111,7 +111,7 @@ class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
                     settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33",
-                    settings.run_flow_id: "34"}
+                    settings.run_flow_id: "34", settings.bound_flow_id: "35"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.
@@ -149,6 +149,8 @@ class Cleaner:
             return None
         if table is tables.DEFINITION and value == tables.RUN_FLOW:
             return {}
+        if table == "inputs":
+            table = "name" if isinstance(value, str) else tables.API_INPUTS
         if isinstance(table, dict):
             if not isinstance(value, dict):
                 return self.stop(at, "not an object")
@@ -237,6 +239,35 @@ class Cleaner:
         if text.casefold() not in self.replaced:
             self.note(text, f"Made-up name {self.number('name', text.casefold())}")
         return self.replaced[text.casefold()]
+
+    def kind_connection(self, text, at):
+        """The id of a connection, alone or below its connector."""
+        found = re.fullmatch(r"(/providers/Microsoft\.PowerApps/apis/(\w+)/connections/)?([0-9a-f]{32})", text)
+        if not found or found[2] and found[2] not in tables.APIS:
+            return self.stop(at, "an id of a connection that is not known")
+        made = self.kind_id(found[3], at)
+        return made and (found[1] or "") + made
+
+    def kind_icon(self, text, at):
+        """A picture on Microsoft's own host. The path has numbers of versions."""
+        known = text.startswith("https://static.powerapps.com/resource/")
+        return self.note(text, "https://static.contoso.example/icon.png") if known else self.stop(at, "a picture from elsewhere")
+
+    def kind_environment(self, text, at):
+        before, mark, one = text.partition("/providers/Microsoft.PowerApps/environments/")
+        made = self.kind_id(one, at) if mark and not before else self.stop(at, "not an environment")
+        return made and mark + made
+
+    def kind_permission(self, text, at):
+        flow, mark, one = text.partition("/permissions/")
+        made = mark and self.kind_resource(flow, at)
+        return self.stop(at, "not a permission of a flow") if not made else made + mark + (self.kind_id(one, at) or "")
+
+    def kind_target_row(self, text, at):
+        """The row that a function of Dataverse is about, as JSON."""
+        found = re.fullmatch(r'\{"@odata\.id":"workflows\(([^()]+)\)"\}', text)
+        made = self.kind_id(found[1], at) if found else self.stop(at, "not one flow")
+        return made and '{"@odata.id":"workflows(' + made + ')"}'
 
     def kind_setting(self, text, at):
         """The value of a variable. One such as `no` is a word of every sentence, so it is replaced only here."""
@@ -473,7 +504,7 @@ class Cleaner:
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")
-            if column != "workflowid":
+            if column not in ("workflowid", "systemuserid", "teamid"):
                 return self.stop(at, "a filter that is not in FILTERS", text)
             made.append(f"{column} eq {self.kind_id(one, at)}")
         return " or ".join(made)
@@ -643,6 +674,9 @@ def strings(value, at="recording"):
 SCHEMA = re.compile(r"(?<![\w+/=-])(?:" + "|".join(map(re.escape, tables.DEFINITION["$schema"])) + r")(?![\w+/=-])")
 
 
+LONG_NAMES = re.compile("|".join(map(re.escape, tables.LONG_NAMES)))
+
+
 def left(document, settings, replaced=()):
     """Where something private is, in any string of a finished recording. Gives places and no values."""
     public = tables.words([tables.TYPES, *(route.answer for route in tables.ROUTES), *tables.OUTPUT.values(), tables.ERROR])
@@ -672,7 +706,7 @@ def left(document, settings, replaced=()):
             elif re.search(r"eyJ[\w-]{8,}|[^\s@\"]+@(?!odata\.(?:context|etag|nextLink|bind|count)\b)[\w-]+\.[\w.-]+|"
                            r"[\w-]+\.(?:crm\d*\.dynamics|onmicrosoft|sharepoint)\.com|environment\.api\.powerplatform", rest):
                 yield f"{at}: a token, an address or a host"
-            elif re.search(r"[A-Za-z0-9+/_=-]{40,}", rest.replace(tables.LONG_COLUMN, " ")):
+            elif re.search(r"[A-Za-z0-9+/_=-]{40,}", LONG_NAMES.sub(" ", rest)):
                 yield f"{at}: a long encoded text"
             else:
                 continue

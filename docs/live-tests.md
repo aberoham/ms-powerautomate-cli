@@ -30,6 +30,7 @@ A file whose name starts with `synthetic` was written by hand. It tests the play
 | `PAFLOW_LIVE_BARE_FLOW_ID` | a flow that somebody made for tests in the default environment, which has no database | id with dashes |
 | `PAFLOW_LIVE_RUN_FLOW_ID` | a flow in the environment of `PAFLOW_LIVE_ENV_ID` with the definition in `tests/live/run-flow.json`: its `workflowid` | id with dashes |
 | `PAFLOW_LIVE_RUN_ID` | a run of it that ended. It fails, on purpose, and is no older than 30 days | as `run list` shows it |
+| `PAFLOW_LIVE_BOUND_FLOW_ID` | a flow that somebody made for tests in the environment of `PAFLOW_LIVE_ENV_ID`. It names one connection by a reference, and is shared with a team in Dataverse that can read and write it: its `workflowid` | id with dashes |
 | `PAFLOW_LIVE_ORG_ID` | its Dataverse organisation | id with dashes |
 | `PAFLOW_LIVE_ORG_HOST` | the host of that organisation | `contoso.crm4.dynamics.com`, in small letters |
 | `PAFLOW_LIVE_PRIVATE` | words that must never be left: the names of the organisation and of each person, first and last apart | separated by `;`, each 3 characters or more |

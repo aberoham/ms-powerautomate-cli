@@ -367,8 +367,8 @@ the phase in section 11.
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
 | `solution list <env>`, `solution flows <env> <solution>` | read | D | 3 |
 | `connref list <env>`, `envvar list <env> [--show-values]` | read | D | 3 |
-| `connection list <env>` | read | P, else A | 3 |
-| `flow connections <env> <flow>` (references, and whether each is bound and healthy) | read | F, D, P or A | 3 |
+| `connection list <env>` | read | P | 3 |
+| `flow connections <env> <flow>` (references, and whether each is bound and healthy) | read | F or D, and P | 3 |
 | `flow owners <env> <flow>` | read | F, D | 3 |
 
 **`doctor --for "<command>"`** takes the words of a command as they would be typed, parses them
@@ -521,11 +521,11 @@ src/
     flow.rs                   api.flow.microsoft.com, maker and admin forms
     dataverse.rs              the org host: workflows, flowruns, solutions, references, variables
     ppapi.rs                  api.powerplatform.com
-    powerapps.rs              connections, only if needed
   model/  wire.rs definition.rs inventory.rs
   run.rs                      runs, actions and triggers of the flow service
   run_copy.rs                 the runs that Dataverse has a copy of
   solution.rs                 solutions, connection references and environment variables
+  connection.rs               connections, what a flow uses them for, and who has a flow
   commands/                   one file per noun; doctor.rs
 contrib/                      create-paflow-app.sh, install.sh, fetch-research.sh
 tests/                        scripts/ for contrib/, cli.rs, flows/, regressions.rs, routes.rs, fixtures/, support/, fixture_lint.rs
@@ -784,7 +784,7 @@ their consent; that is their act, on the consent page.
 | Power Platform API | `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read`, `PowerAutomate.Flows.Read`, `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | Docs |
 | Dataverse ("Dynamics CRM") | `00000007-0000-0000-c000-000000000000` | `user_impersonation` | Docs for the permission; Community for the id |
 | Microsoft Graph | `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access`: section 5.2 asks for them at sign-in, and Graph hosts them. No Graph request is ever sent | Docs |
-| PowerApps Service | `475226c6-020e-4fb2-8a90-7a972cbfc1d4` | `User`. Deferred: added only if the live session shows `connection list` cannot be served by the Power Platform API | Docs |
+| PowerApps Service | `475226c6-020e-4fb2-8a90-7a972cbfc1d4` | Not needed: the Power Platform API serves `connection list` (Observed 2026-12-29) | Docs |
 
 **Write permission is asked for separately.** By default the registration request names read
 permissions only. `--with-writes` adds `Flows.Manage.All` on the flow service (Community for the
@@ -1407,7 +1407,11 @@ someone else.
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
   whether that user is disabled. For a flow outside a solution the tool has no directory to ask,
-  so whether a principal still exists is `unknown`, always, and the output says why.
+  so whether a principal still exists is unknown, and `disabled` is null.
+  A share in Dataverse has rights (`access`) and no role, and the flow service does not show it (Observed 2026-12-29). So
+  `flow owners` needs both services, and is not complete with one. One principal is one row where both state the same Entra id.
+- **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says anything else,
+  `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and
   a missing trigger status as `Succeeded` (Community).
 
@@ -1691,9 +1695,10 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 ### Phase 3: what a flow depends on
 
 - **3.1** `solution list`, `solution flows` (R-33). **3.2** `connref list`, `envvar list` (R-34).
-  Probes: `connections` and `sharing`.
-- **3.3 Live session C:** the plain reads, how a maker reads connections, and Q19.
-- **3.4** `connection list`, `flow connections`. **3.5** `flow owners`. **3.6 Live:** those three.
+- **3.3 Live session C:** the plain reads, connections, and Q19. Done 2026-12-29 as an administrator. How an ordinary maker
+  reads connections is not known.
+- **3.4** `connection list`, `flow connections`. **3.5** `flow owners`. **3.6 Live:** those three. Done 2026-12-29. The probes
+  `connections` and `sharing` were not needed: the answers were seen before the commands were written.
 
 **Release v0.4.0.**
 
@@ -1792,7 +1797,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | **Answered** in `api-notes.md`: yes, for four flows with few runs |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
-| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | `sharing` | C | `flow owners` reads the flow service for roles |
+| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | live | C | **Answered** in `api-notes.md` for a share with a team. A share made in the portal is open. `flow owners` reads both services |
 | Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | `workflow-kinds` | A | Mark anything not 0 |
 
 Questions that need a write (the statuses of start, stop and cancel; whether a `PATCH` of an

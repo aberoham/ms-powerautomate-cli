@@ -165,3 +165,24 @@ one without it can read runs was not tried (Q1).
   `/providers/Microsoft.PowerApps/apis/<connector>`.
 - `environmentvariabledefinitions`: `type` was 100000000 for a string, 100000001 for a number and 100000002 for a boolean, all
   three with a default. `environmentvariablevalues` has a row only for a definition that somebody set here.
+
+## Connections and owners (2026-12-29)
+
+- The Power Platform API's `connections` gives the connections of one environment, with `Connectivity.Connections.Read`. Without
+  that permission it is 403 `InsufficientDelegatedPermissions`. **`$top` and `$filter` are ignored, and nothing says so.** The flow
+  service has no such list.
+- In the default environment, which has no database, each ordinary flow is in that list too, as a connection of
+  `shared_logicflows` with the flow's own id.
+- A connection has `statuses`, a list, each with a `status`. `Connected` was seen. `connectionParameters` can hold what the
+  connection was given, so the tool does not show it.
+- **What a flow uses.** The flow service gives `connectionName`, looked up already, and `connectionReferenceLogicalName`. For a
+  reference that nobody bound there is no `connectionName`. In `clientdata` there is only the name of the reference, or, for a
+  flow made with a connection, also its `name`. The flow service added a reference to such a flow by itself.
+- `flows/<id>/connections` gives the same connections, and nothing for a flow that is off.
+- A flow with an unbound reference cannot be turned on: 400 `0x80060467`.
+- **Q19.** `RetrieveSharedPrincipalsAndAccess` gives `AccessMask`, such as `ReadAccess, WriteAccess`, and a `Principal` with a type
+  and `ownerid`. The owner is not among them. **A flow that was shared with a team in Dataverse showed nothing of it in the flow
+  service's `permissions`.** A share made in the portal, as co-owner or run-only, was not seen: the tenant has no second person
+  with a licence.
+- `modifyPermissions` with a service principal as `CanEdit` answered 200 and changed nothing.
+- `permissions` gives an id, a type and a role, and no name.

@@ -143,6 +143,7 @@ pub struct Use {
     pub connection: Option<String>,
     pub bound: Option<bool>,
     /// As this account sees it. `not-visible` is one of somebody else, or gone.
+    /// `none` is where there is no connection.
     pub health: &'static str,
     pub title: Option<String>,
     pub why: Option<String>,
@@ -260,6 +261,9 @@ pub async fn of_flow(
             one.bound = binding.and_then(|binding| binding.bound);
             one.connection = binding.and_then(|binding| binding.connection.clone());
         }
+    }
+    for one in uses.iter_mut().filter(|one| one.bound == Some(false)) {
+        one.health = "none";
     }
     let mut sources = BTreeMap::from([(own.to_owned(), source)]);
     let mut required = vec![own];

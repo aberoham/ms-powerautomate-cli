@@ -68,6 +68,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `run.rs` | runs, actions, repetitions and triggers, from the flow service |
 | `run_copy.rs` | the copy of the runs that Dataverse keeps |
 | `solution.rs` | solutions, connection references and environment variables |
+| `connection.rs` | connections, what a flow uses them for, and who has a flow |
 | `commands/` | one file for each noun, tables, and what the commands share |
 
 ## Tests

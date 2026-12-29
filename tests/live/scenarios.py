@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -96,6 +96,16 @@ def solutions(paflow):
     paflow("connref", "list", "{env}")
     paflow("envvar", "list", "{env}")
     paflow("envvar", "list", "{env}", "--show-values")
+
+
+@scenario(writes=False)
+def connections(paflow):
+    paflow("connection", "list", "{env}")
+    for flow in ("service:{bound_flow}", "workflow:{bound_flow}"):
+        paflow("flow", "connections", "{env}", flow)
+        paflow("flow", "owners", "{env}", flow)
+    paflow("flow", "connections", "{env}", "service:{flow}")
+    paflow("flow", "owners", "{default_env}", "service:{bare_flow}")
 
 
 @scenario(writes=False)

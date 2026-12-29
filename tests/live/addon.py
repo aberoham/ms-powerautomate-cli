@@ -134,7 +134,7 @@ class Recorder:
 
     def made_for_tests(self, row):
         inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
-        names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), inner.get("displayName")]
+        names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), row.get("connectionreferencedisplayname"), inner.get("displayName")]
         own = self.environment and self.environment in (str(row.get("id")).lower(), str(row.get("name")).lower())
         return bool(own) or any(isinstance(name, str) and name.startswith("paflow-") for name in names)
 

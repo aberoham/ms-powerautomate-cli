@@ -458,7 +458,7 @@ impl<'a> Organisation<'a> {
                 let filter = each.join(" or ");
                 let query = [("$select", select), ("$filter", &*filter)];
                 let listing = self.all(route, &query).await;
-                for record in &Self::or_stopped(&mut parts, listing).rows {
+                for record in &Self::or_stopped(&mut parts, listing)?.rows {
                     let id = id(record, column)?;
                     let Some(known) = all.iter_mut().find(|one| one.id == id) else {
                         continue;
