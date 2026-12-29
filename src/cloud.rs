@@ -1,0 +1,188 @@
+//! The hosts a request may go to: the only source of origins
+//! (`docs/SPEC.md` sections 4.5 and 5.3).
+//!
+//! Two hosts are the same for everybody. A Dataverse organisation has a host
+//! of its own, which is read from a service's answer or typed by a person,
+//! and is checked here before anything is sent to it. No host is ever built
+//! from an identifier (R-07).
+//!
+//! Only the public cloud has a row. The research has values for the others,
+//! which nobody has checked.
+
+use std::fmt;
+
+use url::Url;
+
+use crate::error::{PaflowError, Result};
+use crate::origin::Origin;
+
+/// One cloud: where people sign in, and where each service answers.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Cloud {
+    pub name: &'static str,
+    /// The sign-in service. The tenant follows as the first path segment.
+    pub authority: &'static str,
+    pub flow_service: &'static str,
+    /// It ends in a slash: Microsoft says that it must match exactly.
+    pub flow_service_audience: &'static str,
+    pub power_platform_api: &'static str,
+    pub power_platform_api_audience: &'static str,
+    /// Where Dataverse organisations live, one per region (Docs, "New
+    /// datacenter regions"). `crm9` is the government's and is left out.
+    dataverse_suffixes: &'static [&'static str],
+    /// The portals whose addresses name a flow.
+    portals: &'static [&'static str],
+}
+
+pub const PUBLIC: Cloud = Cloud {
+    name: "public",
+    authority: "https://login.microsoftonline.com",
+    flow_service: "https://api.flow.microsoft.com",
+    flow_service_audience: "https://service.flow.microsoft.com/",
+    power_platform_api: "https://api.powerplatform.com",
+    power_platform_api_audience: "https://api.powerplatform.com/",
+    dataverse_suffixes: &[
+        "crm.dynamics.com",
+        "crm2.dynamics.com",
+        "crm3.dynamics.com",
+        "crm4.dynamics.com",
+        "crm5.dynamics.com",
+        "crm6.dynamics.com",
+        "crm7.dynamics.com",
+        "crm8.dynamics.com",
+        "crm11.dynamics.com",
+        "crm12.dynamics.com",
+        "crm14.dynamics.com",
+        "crm15.dynamics.com",
+        "crm16.dynamics.com",
+        "crm17.dynamics.com",
+        "crm19.dynamics.com",
+        "crm20.dynamics.com",
+        "crm21.dynamics.com",
+        "crm22.dynamics.com",
+    ],
+    portals: &["make.powerautomate.com", "flow.microsoft.com"],
+};
+
+impl Cloud {
+    /// Whether `url` is an address in one of this cloud's portals.
+    pub fn is_portal(&self, url: &Url) -> bool {
+        is_https(url)
+            && url
+                .host_str()
+                .is_some_and(|host| self.portals.contains(&host))
+    }
+}
+
+/// `https` on port 443, and no user name or password in the address.
+fn is_https(url: &Url) -> bool {
+    url.scheme() == "https" && url.port_or_known_default() == Some(443) && Origin::of(url).is_some()
+}
+
+/// The host of one Dataverse organisation, `contoso.crm4.dynamics.com`,
+/// known to be one of this cloud's. That says it is Microsoft's. It does not
+/// say whose organisation it is, or which environment it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OrgHost(String);
+
+impl OrgHost {
+    /// From a host, or from an address with nothing after the host. The
+    /// form with `api`, `contoso.api.crm4.dynamics.com`, is another host with
+    /// a token of its own, and is kept as it is.
+    pub fn parse(cloud: &Cloud, text: &str) -> Result<Self> {
+        let refuse = || {
+            Err(PaflowError::message(
+                "that is not the address of a Dataverse organisation in the public cloud. It \
+                 looks like contoso.crm4.dynamics.com, with nothing after it",
+            ))
+        };
+        let text = text.trim();
+        let address = if text.contains("://") {
+            text.to_owned()
+        } else {
+            format!("https://{text}")
+        };
+        let Ok(url) = Url::parse(&address) else {
+            return refuse();
+        };
+        if !is_https(&url) || url.path() != "/" || url.query().is_some() || url.fragment().is_some()
+        {
+            return refuse();
+        }
+        let host = url.host_str().unwrap_or_default();
+        let organisation = cloud.dataverse_suffixes.iter().find_map(|suffix| {
+            // The dot is part of the comparison: a name that only ends in the
+            // same letters is not below `crm.dynamics.com`.
+            host.strip_suffix(suffix)?.strip_suffix('.')
+        });
+        let name = organisation.map(|name| name.strip_suffix(".api").unwrap_or(name));
+        let plain = name.is_some_and(|name| {
+            !name.is_empty()
+                && !name.starts_with('-')
+                && !name.ends_with('-')
+                && !matches!(name, "api" | "globaldisco")
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        });
+        if !plain {
+            return refuse();
+        }
+        Ok(Self(host.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for OrgHost {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_fixed_host_is_https_on_443_with_nothing_after_it() {
+        for text in [
+            PUBLIC.authority,
+            PUBLIC.flow_service,
+            PUBLIC.power_platform_api,
+        ] {
+            let url = Url::parse(text).unwrap();
+            assert!(is_https(&url) && url.path() == "/", "{text}");
+        }
+        assert!(PUBLIC.flow_service_audience.ends_with('/'));
+        assert!(PUBLIC.power_platform_api_audience.ends_with('/'));
+    }
+
+    #[test]
+    fn an_organisation_is_read_from_a_host_or_a_bare_address() {
+        for (text, host) in [
+            ("contoso.crm.dynamics.com", "contoso.crm.dynamics.com"),
+            (
+                " https://Contoso.CRM4.dynamics.com/ ",
+                "contoso.crm4.dynamics.com",
+            ),
+            (
+                "https://contoso.api.crm.dynamics.com:443",
+                "contoso.api.crm.dynamics.com",
+            ),
+        ] {
+            assert_eq!(OrgHost::parse(&PUBLIC, text).unwrap().as_str(), host);
+        }
+    }
+
+    #[test]
+    fn a_portal_is_an_exact_host() {
+        let portal = |text: &str| PUBLIC.is_portal(&Url::parse(text).unwrap());
+        assert!(portal("https://make.powerautomate.com/environments/x"));
+        assert!(!portal("http://make.powerautomate.com/environments/x"));
+        assert!(!portal("https://make.powerautomate.com.evil.example/"));
+        assert!(!portal("https://api.flow.microsoft.com/"));
+    }
+}
