@@ -637,18 +637,29 @@ pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> 
     Ok((rows, Source { items, ..source }, false))
 }
 
-/// Whether `surface` lets this caller list flows here. One row is enough.
-pub async fn answers(transport: &Transport, place: &Place, surface: Surface) -> Result<()> {
+/// Whether this caller sees any flow here on `surface`. `None` when the list broke
+/// off before the first, and an error when the caller may not list them. One row
+/// is enough.
+pub async fn answers(
+    transport: &Transport,
+    place: &Place,
+    surface: Surface,
+) -> Result<Option<bool>> {
+    let any = |found: Listing| match (found.rows.is_empty(), found.stopped) {
+        (true, Some(_)) => None,
+        (empty, _) => Some(!empty),
+    };
     if surface == Surface::Dataverse {
         let host = place.organisation(transport).await?.host;
         let filter = format!("category eq {CLOUD_FLOW}");
-        workflows(transport, host, &filter, Some(1)).await?;
-        return Ok(());
+        let found = workflows(transport, host, &filter, Some(1)).await?;
+        return Ok(any(found));
     }
     let id = place.environment(surface)?.id.as_str();
     let resource = Resource::FlowService;
     let request = Request::new(transport.cloud(), &FLOWS, resource, &[id], &[])?;
-    transport.list(&request, None, Some(1)).await.map(drop)
+    let found = transport.list(&request, None, Some(1)).await?;
+    Ok(any(found))
 }
 
 pub async fn workflows(

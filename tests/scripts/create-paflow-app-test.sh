@@ -394,6 +394,7 @@ test_resources_can_be_left_out() {
   run "TENANT_ID=$T" ASSIGN_USERS=alex@contoso.example RESOURCES=dataverse --apply
   expect_status 0
   reject_out "Flows."
+  expect_line "Sign in with: paflow auth login --client-id $NEW2 --tenant-id $T --resources dataverse --dataverse-org <host of the organisation>"
   local principal="{\"clientId\":\"$NEW3\",\"consentType\":\"Principal\",\"principalId\":\"$ALEX\""
   expect_mutations <<EOF
 POST /applications {"displayName":"Power Automate CLI (paflow)","signInAudience":"AzureADMyOrg","isFallbackPublicClient":true,"publicClient":{"redirectUris":["http://localhost/callback"]},"requiredResourceAccess":[$RRA_GRAPH,$(rra_entry "$DV_APP" "$DV_USER")]}
@@ -413,6 +414,14 @@ EOF
   expect_out "another resource ($DV_SP), alex@contoso.example (Principal), grant g4: user_impersonation"
   expect_out "it also holds user_impersonation, which the plan does not ask for."
   expect_reads_only
+  end_case
+  new_case the_sign_in_names_the_resources_that_were_kept
+  done_state
+  write_state
+  run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example \
+    "RESOURCES=flow-service power-platform-api" --apply
+  expect_status 0
+  expect_line "Sign in with: paflow auth login --client-id $APP_ID --tenant-id $T --resources flow-service,power-platform-api"
   end_case
 }
 
@@ -475,6 +484,7 @@ test_restricted_apply() {
   expect_status 0
   expect_out "Plan"
   expect_line "    application (client) id: $NEW2"
+  expect_line "Sign in with: paflow auth login --client-id $NEW2 --tenant-id $T"
   expect_line "    directory (tenant) id:   $T"
   local principal="{\"clientId\":\"$NEW3\",\"consentType\":\"Principal\",\"principalId\""
   expect_mutations <<EOF

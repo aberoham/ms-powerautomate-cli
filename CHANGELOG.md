@@ -15,6 +15,10 @@
 - `paflow trigger list` and `trigger history` show what starts a flow, and each time that it looked.
 - The plan of `flow delete` says whether a run is still going.
 - `doctor --probe` has `run-shape`, `action-shape` and `content-link-hosts`, with `--run`.
+- `auth add-resource --no-input` does what needs no person, and refuses only when one has to sign in.
+- An empty `flow list` says that it proves nothing. `doctor --env` says when a service answered with no flow. `auth status` says how
+  to add Dataverse. The column `KIND` says `not stated` where the flow service was the only source.
+- The registration script ends with the command that signs in.
 
 ## 0.1.0-rc.2
 
