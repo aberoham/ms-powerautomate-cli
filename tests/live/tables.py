@@ -76,7 +76,9 @@ FLOW_ENVIRONMENT = {
 # After `$metadata#`.
 COLUMNS = ("workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,"
            "createdon,modifiedon,_ownerid_value")
-CONTEXTS = {"Microsoft.Dynamics.CRM.WhoAmIResponse", f"workflows({COLUMNS})", f"workflows({COLUMNS})/$entity"}
+# What a change is planned from.
+EVERYTHING = COLUMNS + ",clientdata"
+CONTEXTS = {f"workflows({EVERYTHING})/$entity", "Microsoft.Dynamics.CRM.WhoAmIResponse", f"workflows({COLUMNS})", f"workflows({COLUMNS})/$entity"}
 WHO_AM_I = {"@odata.context": "context", "BusinessUnitId": "id", "UserId": "id", "OrganizationId": "id"}
 
 # --- Flows. All Observed 2026-12-29, with the flow made for tests.
@@ -98,7 +100,7 @@ FLOW = {
         "definition": DEFINITION, "triggerSchema": {"type": {"object"}, "properties": {}, "required": []},
         "connectionReferences": {}, "referencedResources": [], "machineDescriptionData": {},
         "state": {"Started", "Stopped"}, "sharingType": {"CommonDataService"}, "createdTime": "time",
-        "lastModifiedTime": "time", "flowSuspensionReason": {"None"}, "flowSuspensionTime": "time",
+        "lastModifiedTime": "time", "flowSuspensionReason": {"None"}, "flowSuspensionReasonDetails": {""}, "flowSuspensionTime": "time",
         "environment": {"name": "id", "type": {"Microsoft.ProcessSimple/environments"}, "id": "resource"},
         "definitionSummary": SUMMARY,
         "creator": {"tenantId": "id", "objectId": "id", "userId": "id", "userType": {"ActiveDirectory"}},
@@ -115,6 +117,7 @@ ROW = {
     "@odata.context": "context", "@odata.etag": "etag", "workflowid": "id", "workflowidunique": "id", "resourceid": "id",
     "name": "name", "category": "number", "type": "number", "statecode": "number", "statuscode": "number",
     "ismanaged": "flag", "modernflowtype": "number", "createdon": "time", "modifiedon": "time", "_ownerid_value": "id",
+    "clientdata": Nested({"schemaVersion": {"1.0.0.0"}, "properties": {"connectionReferences": {}, "definition": DEFINITION}}),
 }
 PLATFORM_FLOW = {
     "name": "name", "description": "name", "createdOn": "time", "modifiedOn": "time", "workflowId": "id",
@@ -143,12 +146,35 @@ ROUTES = [
     Route("power-platform-api", "/powerautomate/environments/{id}/cloudFlows", rows(PLATFORM_FLOW)),
     Route("dataverse", "/api/data/v9.2/workflows", rows(ROW)),
     Route("dataverse", "/api/data/v9.2/workflows({id})", ROW),
+    # Answers with nothing.
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
+]
+
+
+@dataclass(frozen=True)
+class Change:
+    """What a scenario that writes may send to one of the ROUTES."""
+    method: str
+    service: str
+    path: str
+    # The form of the body, for the recording. None is no body.
+    body: object
+    # The body itself: nothing else is let through.
+    sends: object
+    # With `If-Match` and one version.
+    guarded: bool
+
+
+CHANGES = [
+    Change("PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
+           {"statecode": 0, "statuscode": 1}, True),
+    Change("POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token",
-    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS}, "$orderby": {"name,workflowid"},
+    "include": {"includeSolutionCloudFlows"}, "$select": {COLUMNS, EVERYTHING}, "$orderby": {"name,workflowid"},
     "$filter": "filter",
 }
 FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1"}
@@ -156,7 +182,7 @@ FILTERS = {"search('personal')", "search('team')", "category eq 5", "category eq
 # --- Headers.
 
 REQUEST_HEADERS = {
-    "accept": {"application/json"}, "odata-version": {"4.0"}, "odata-maxversion": {"4.0"},
+    "accept": {"application/json"}, "content-type": {"application/json"}, "if-match": "etag", "odata-version": {"4.0"}, "odata-maxversion": {"4.0"},
     "prefer": {"odata.maxpagesize=500"},
 }
 RESPONSE_HEADERS = {
@@ -169,7 +195,7 @@ LEFT_OUT = {
     "accept-encoding", "accept-ranges", "age", "allow", "alt-svc", "authactivityid", "cache-control", "connection",
     "content-encoding", "content-language", "content-length", "content-security-policy", "cross-origin-opener-policy",
     "cross-origin-resource-policy", "date", "etag", "expires", "host", "keep-alive", "last-modified", "location",
-    "mise-correlation-id", "nel", "odata-version", "p3p", "permissions-policy", "pragma", "preference-applied",
+    "mise-correlation-id", "nel", "odata-entityid", "odata-version", "p3p", "permissions-policy", "pragma", "preference-applied",
     "public", "referrer-policy", "report-to", "request-context", "server", "server-timing", "strict-transport-security",
     "timing-allow-origin", "transfer-encoding", "user-agent", "vary", "via", "x-cache", "x-aspnet-version",
     "x-azure-ref", "x-content-type-options", "x-frame-options", "x-powered-by", "x-servicefabric",
@@ -206,7 +232,20 @@ ONE_FLOW = {
     "owner": "id", "owner_in_entra": "id", "creator_in_entra": "id", "created_at": "time", "modified_at": "time",
     "managed": "flag", "triggers": [{"Request/Button", "Recurrence"}], "modern_flow_type": {"0", "PowerAutomateFlow"},
 }
+# A plan, and what became of it.
+WRITE = {
+    "write": {"planned", "not_needed", "not_sent", "applied"}, "why": "told", "delivered": {"yes"}, "read": {"as-intended"},
+    "answer": {"kind": {"accepted"}, "status": "number"},
+    "plan": {
+        "command": {"flow disable"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST"},
+        "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
+        "effects": ["told"], "warnings": ["told"],
+        "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id",
+                   "managed": {"true", "false"}, "state": STATES, "changed on": "told"},
+    },
+}
 OUTPUT = {
+    ("flow", "disable"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("env", "list"): [ENVIRONMENT],

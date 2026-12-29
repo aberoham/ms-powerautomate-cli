@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ms_powerautomate_cli::credential::{store_key, StateLock};
-use ms_powerautomate_cli::env::test_epoch;
+use ms_powerautomate_cli::env::{test_epoch, Env};
 use ms_powerautomate_cli::ids::Guid;
 use ms_powerautomate_cli::secrets::{store_value_repairing, MemoryStore};
 use serde_json::{json, Value};
@@ -48,6 +48,15 @@ impl World {
 
     /// Signed in to these services alone.
     pub async fn with(services: &[&str]) -> Self {
+        Self::at_level(services, "read").await
+    }
+
+    pub async fn at_level(services: &[&str], access: &str) -> Self {
+        Self::at_level_with_scope(services, access, "Flows.Manage.All").await
+    }
+
+    /// `scope` is the permission that the token of the flow service has.
+    pub async fn at_level_with_scope(services: &[&str], access: &str, scope: &str) -> Self {
         let world = Self {
             harness: Harness::new(),
             store: Arc::new(MemoryStore::default()),
@@ -57,11 +66,11 @@ impl World {
             other: refusing().await,
             identity: refusing().await,
         };
-        world.sign_in(services);
+        world.sign_in(services, access, scope);
         world
     }
 
-    fn sign_in(&self, services: &[&str]) {
+    fn sign_in(&self, services: &[&str], access: &str, scope: &str) {
         let id = |text: &str| Guid::parse(text).unwrap();
         let state = |name: &str| match services.contains(&name) {
             true => json!({"state": "have"}),
@@ -71,7 +80,7 @@ impl World {
             json!({
                 "secret": format!("canary-access-{name}"),
                 "expires_at": test_epoch().as_second() + 86_400,
-                "scope": "",
+                "scope": format!("https://service.flow.example/{scope}"),
             })
         };
         let mut tokens = json!({});
@@ -91,7 +100,7 @@ impl World {
             "tenant_id": TENANT,
             "oid": PERSON,
             "client_id": CLIENT,
-            "access": "read",
+            "access": access,
             "sign_in": "one",
             "refresh_token": "canary-refresh",
             "resources": {
@@ -122,6 +131,10 @@ impl World {
     }
 
     pub async fn run(&self, args: &[&str]) -> Run {
+        self.run_with(args, |_| ()).await
+    }
+
+    pub async fn run_with(&self, args: &[&str], change: impl FnOnce(&mut Env)) -> Run {
         let run = self
             .harness
             .run_with(args, |env| {
@@ -135,6 +148,7 @@ impl World {
                 ]));
                 env.credentials = self.store.clone();
                 env.state_lock = Some(StateLock::at(self.harness.root().join("state.lock")));
+                change(env);
             })
             .await;
         for text in [run.captured.stdout.text(), run.captured.stderr.text()] {

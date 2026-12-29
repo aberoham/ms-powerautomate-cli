@@ -7,10 +7,10 @@
 //!
 //! Adapted from `ms-spo-cli` (`src/env.rs`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
 use std::fmt;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -173,6 +173,64 @@ impl BrowserOpener for NoBrowser {
     }
 }
 
+/// Where the answer to a change's `Apply? [y/N]` is read from.
+#[async_trait]
+pub trait Input: Send + Sync {
+    /// One line, or `None` at the end of input.
+    async fn read_line(&self) -> io::Result<Option<String>>;
+}
+
+/// The process's standard input, read on a thread that may block.
+#[derive(Debug, Default)]
+pub struct Stdin;
+
+#[async_trait]
+impl Input for Stdin {
+    async fn read_line(&self) -> io::Result<Option<String>> {
+        tokio::task::spawn_blocking(|| {
+            let mut line = String::new();
+            Ok((io::stdin().read_line(&mut line)? > 0).then_some(line))
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+}
+
+/// Answers for tests, in order, then the end of input.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct ScriptedInput {
+    answers: Mutex<VecDeque<String>>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+#[doc(hidden)]
+impl ScriptedInput {
+    pub fn new(answers: &[&str]) -> Self {
+        Self {
+            answers: Mutex::new(answers.iter().map(|answer| (*answer).to_owned()).collect()),
+            ..Self::default()
+        }
+    }
+
+    /// How many lines were asked for.
+    pub fn reads(&self) -> usize {
+        self.reads.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl Input for ScriptedInput {
+    async fn read_line(&self) -> io::Result<Option<String>> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(self
+            .answers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pop_front())
+    }
+}
+
 /// Wall-clock time and waiting, injected so that tests control expiry and
 /// polling without sleeping.
 #[async_trait]
@@ -321,6 +379,13 @@ pub struct Env {
     /// What stops a command: the process's signals in production, a
     /// `ManualInterrupt` that never fires in `in_memory()`.
     pub interrupt: Arc<dyn Interrupt>,
+    /// Where a person answers. Nobody is asked unless this and standard error
+    /// are both a terminal.
+    pub input: Arc<dyn Input>,
+    pub stdin_is_terminal: bool,
+    pub stderr_is_terminal: bool,
+    /// A change was sent, and what became of it is not reported yet.
+    pub sent_write: bool,
 }
 
 /// The environment variables that give flags their defaults.
@@ -334,6 +399,7 @@ pub const FLAG_VARIABLES: &[&str] = &[
     "PAFLOW_VERBOSE",
     "PAFLOW_TIMEOUT",
     "PAFLOW_NO_INPUT",
+    "PAFLOW_NO_WRITE",
     "PAFLOW_TRACE",
     "PAFLOW_CA_BUNDLE",
     TOKEN_STORE,
@@ -385,6 +451,10 @@ impl Env {
             exchanges: Arc::default(),
             host_map: None,
             interrupt: Arc::new(Signals),
+            input: Arc::new(Stdin),
+            stdin_is_terminal: io::stdin().is_terminal(),
+            stderr_is_terminal: io::stderr().is_terminal(),
+            sent_write: false,
         }
     }
 
@@ -419,6 +489,10 @@ impl Env {
             // Empty and not `None`: a test reaches no host by accident.
             host_map: Some(BTreeMap::new()),
             interrupt: Arc::new(ManualInterrupt::default()),
+            input: Arc::new(ScriptedInput::default()),
+            stdin_is_terminal: false,
+            stderr_is_terminal: false,
+            sent_write: false,
         }
     }
 }

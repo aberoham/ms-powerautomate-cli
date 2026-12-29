@@ -4,7 +4,7 @@
 commands, what the services answered to every request, and what `paflow` printed. You need no tenant for that.
 
 You need one to make a recording, or to see whether the services' answers have changed since. Use only the tenant made
-for tests. All scenarios today only read.
+for tests. `flow_disable` changes something there, and the others only read.
 
 A file whose name starts with `synthetic` was written by hand. It tests the player, and says nothing about a service.
 
@@ -26,6 +26,7 @@ A file whose name starts with `synthetic` was written by hand. It tests the play
 | `PAFLOW_LIVE_ENV_NAME` | its exact display name | 6 characters or more, and no ordinary word |
 | `PAFLOW_LIVE_FLOW_ID` | a flow there that somebody made for tests: its `workflowid` | id with dashes |
 | `PAFLOW_LIVE_FLOW_NAME` | its exact display name, which no other flow has | starts with `paflow-` |
+| `PAFLOW_LIVE_BARE_FLOW_ID` | a flow that somebody made for tests in the default environment, which has no database | id with dashes |
 | `PAFLOW_LIVE_ORG_ID` | its Dataverse organisation | id with dashes |
 | `PAFLOW_LIVE_ORG_HOST` | the host of that organisation | `contoso.crm4.dynamics.com`, in small letters |
 | `PAFLOW_LIVE_PRIVATE` | words that must never be left: the names of the organisation and of each person, first and last apart | separated by `;`, each 3 characters or more |
@@ -46,6 +47,10 @@ cargo test --test recordings --test fixture_lint
 `target/live/recorded`, which git ignores. **Those files hold the tenant's data. Do not share them.** Tokens and cookies
 are not written, and an answer that repeats one is refused. The proxy does not open connections to the identity platform, and in a scenario that only reads it
 drops every request that is not a `GET`.
+
+In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
+flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES`, with that body, that kind of
+`If-Match`, and one of the two flows of the variables. The first step that does not end as expected ends the scenario.
 
 `clean.py` knows what a recording may hold, from `tests/live/tables.py`. Anything else stops it, and it says where. Then
 look at the field with `--show`, in your own terminal, because a name can be private too. Add the field to its table
@@ -81,5 +86,6 @@ def env_get(paflow):
 ```
 
 A new command also needs its output in `OUTPUT`, and a new route its row in `ROUTES`, both in `tests/live/tables.py`.
-The player finds the new file by itself. A scenario that writes says `writes=True`, and runs only when it is named.
+The player finds the new file by itself. A scenario that writes says `writes=True`, and runs only when it is named. What it may send is in `CHANGES`, in
+`tests/live/tables.py`. It needs a sign-in at the level `write`, and its flows as its own text says.
 A new placeholder is filled in `run.py` and in `tests/recordings.rs`.

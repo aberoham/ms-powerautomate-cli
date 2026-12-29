@@ -1,0 +1,286 @@
+//! The one flow that a change is about: which service it is changed on, how
+//! that is known, and a fingerprint of all that is stored of it
+//! (`docs/SPEC.md` sections 7.2 and 7.3).
+//!
+//! The service is never guessed, and there is no second choice. A flow with a
+//! row in Dataverse is changed there. The flow service is used only where the
+//! environment has no database.
+
+use serde_json::json;
+
+use crate::commands::Session;
+use crate::definition;
+use crate::environment::Database;
+use crate::error::{PaflowError, Result};
+use crate::flow::{self, Flow, Place, State, Surface};
+use crate::http::Transport;
+use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
+use crate::routes::{is_one_version, Request, FLOW, WORKFLOW};
+use crate::safety::digest;
+use crate::token::Resource;
+
+/// What of a record of the flow service is left out of the fingerprint: an
+/// address that can hold a signature, and what the service counts and judges by
+/// itself. Everything else is in it, known to this version or not.
+const PASSING: [&str; 3] = ["flowTriggerUri", "licenseData", "throttleData"];
+
+/// Where a flow is and what it is called there.
+#[derive(Debug, Clone)]
+pub struct At {
+    pub surface: Surface,
+    pub resource: Resource,
+    pub id: String,
+    pub environment: Option<String>,
+    pub organisation: Option<String>,
+    /// Who the caller is there, by the id that an owner has.
+    caller: Guid,
+}
+
+#[derive(Debug, Clone)]
+pub struct Subject {
+    pub at: At,
+    pub flow: Flow,
+    /// The version of the row. The flow service gives none.
+    pub e_tag: Option<String>,
+    pub fingerprint: String,
+}
+
+impl Subject {
+    /// Everything read anew: the environment, the organisation, the flow that
+    /// the reference stands for and what is stored of it, which comes last.
+    pub async fn find(
+        session: &Session,
+        target: &EnvironmentRef,
+        reference: &FlowRef,
+    ) -> Result<Self> {
+        let place = Place::find(session, target).await?;
+        let source =
+            match place.environment.as_ref().map(|found| &found.database) {
+                // The reference means what it means to `flow get`. Only then is
+                // the row looked for that this flow states.
+                None | Some(Database::Organisation { .. }) => None,
+                Some(Database::None) => Some(Surface::Service),
+                Some(Database::Unreadable) => return Err(PaflowError::NotSent(
+                    "the environment's record does not say clearly whether it has a database, so \
+                     it is not known where the flow is stored"
+                        .to_owned(),
+                )),
+            };
+        let transport = &session.transport;
+        let found = flow::find(session, &place, reference, source).await?;
+        // The row does not always say what the flow service says of it.
+        let mut states = found.states.iter().map(|(_, state, _)| *state);
+        if states.any(|state| state == State::Suspended) {
+            return Err(PaflowError::NotSent(
+                "the service suspended the flow, and a change could hide why".to_owned(),
+            ));
+        }
+        let mut states = found.states.iter().map(|(_, state, _)| *state);
+        if states.any(|state| matches!(state, State::Deleted | State::Unknown)) {
+            return Err(PaflowError::NotSent(
+                "a service did not say in words that this version knows whether the flow is on"
+                    .to_owned(),
+            ));
+        }
+        let environment = place.environment.as_ref();
+        let environment = environment.map(|found| found.id.as_str().to_owned());
+        let at = if source.is_none() {
+            let organisation = place.organisation(transport).await?;
+            At {
+                surface: Surface::Dataverse,
+                id: found
+                    .workflow
+                    .as_ref()
+                    .map(WorkflowId::as_str)
+                    .ok_or_else(|| missing("which row in Dataverse is that flow"))?
+                    .to_owned(),
+                caller: organisation.user_id.clone(),
+                resource: Resource::Dataverse(organisation.host),
+                environment,
+                organisation: Some(organisation.organisation_id.as_str().to_owned()),
+            }
+        } else {
+            At {
+                surface: Surface::Service,
+                caller: session.credential.oid.clone(),
+                id: found
+                    .service
+                    .as_ref()
+                    .map(FlowName::as_str)
+                    .ok_or_else(row_without_database)?
+                    .to_owned(),
+                resource: Resource::FlowService,
+                environment,
+                organisation: None,
+            }
+        };
+        Self::read(transport, at).await
+    }
+
+    /// What is stored now.
+    pub async fn read(transport: &Transport, at: At) -> Result<Self> {
+        let cloud = transport.cloud();
+        let resource = at.resource.clone();
+        let request = match at.surface {
+            Surface::Service => {
+                let environment = at.environment.as_deref().unwrap_or_default();
+                Request::new(cloud, &FLOW, resource, &[environment, &at.id], &[])?
+            }
+            _ => {
+                let columns = format!("{},clientdata", flow::COLUMNS);
+                let query = [("$select", columns.as_str())];
+                Request::new(cloud, &WORKFLOW, resource, &[&at.id], &query)?
+            }
+        };
+        let (record, raw) = transport.get_with_bytes(&request).await?;
+        flow::hide(transport, &record);
+        let (flow, version) = match at.surface {
+            Surface::Service => {
+                let found = Flow::read(at.surface, &record)?;
+                if found.workflow.is_some() {
+                    return Err(row_without_database());
+                }
+                let name = found.service.as_ref().map(FlowName::as_str);
+                if !name.is_some_and(|name| name.eq_ignore_ascii_case(&at.id)) {
+                    return Err(another());
+                }
+                // An owner that cannot be read is not the creator.
+                let stated = record.pointer("/properties/owningUser");
+                if stated.is_some_and(|owner| !owner.is_null()) && found.owner_in_entra.is_none() {
+                    return Err(missing("its owner"));
+                }
+                // This service guards nothing, so the time is all there is.
+                if found.modified.is_none() {
+                    return Err(missing("when it was last changed"));
+                }
+                (found, None)
+            }
+            _ => {
+                let found = flow::cloud_flow(&record)?;
+                if found.workflow.as_ref().map(WorkflowId::as_str) != Some(at.id.as_str()) {
+                    return Err(another());
+                }
+                let tag = record["@odata.etag"].as_str();
+                let tag = tag.ok_or_else(|| missing("its version"))?.to_owned();
+                if !is_one_version(&tag) {
+                    return Err(missing("its version in a form that names one"));
+                }
+                (found, Some(tag))
+            }
+        };
+        let mut content = definition::content(at.surface, &raw)?;
+        // What is in it is not printed, wherever else it stands.
+        definition::secrets(&content, transport.redactor());
+        if let (Surface::Service, Some(fields)) = (at.surface, content.as_object_mut()) {
+            fields.retain(|name, _| !PASSING.contains(&name.as_str()));
+        }
+        let owner = owner(at.surface, &flow).ok_or_else(|| missing("its owner"))?;
+        let whole = json!({
+            "surface": at.surface.name(),
+            "id": at.id,
+            "environment": at.environment,
+            "organisation": at.organisation,
+            "unique": flow.unique,
+            "resource": flow.resource,
+            "owner": owner,
+            "managed": flow.managed.ok_or_else(|| missing("whether it is managed"))?,
+            "kind": flow.modern_flow_type,
+            "name": flow.name,
+            "state": flow.raw_state.as_deref().ok_or_else(|| missing("its state"))?,
+            "modified": flow.modified,
+            "version": version,
+        });
+        let fingerprint = digest(&[whole.to_string().as_bytes(), content.to_string().as_bytes()]);
+        Ok(Self {
+            at,
+            flow,
+            e_tag: version,
+            fingerprint,
+        })
+    }
+
+    /// Only the caller's own flow, whatever else their role allows
+    /// (`docs/SPEC.md` section 5.2).
+    pub fn own(&self) -> Result<()> {
+        if owner(self.at.surface, &self.flow) == Some(&self.at.caller) {
+            return Ok(());
+        }
+        Err(PaflowError::NotSent(
+            "somebody else owns the flow, and only your own are changed".to_owned(),
+        ))
+    }
+
+    /// Only an ordinary cloud flow is changed, and one that says so where its
+    /// record can.
+    pub fn ordinary(&self) -> Result<()> {
+        let kind = self.flow.modern_flow_type.as_deref();
+        match (self.at.surface, kind) {
+            (Surface::Service, None) | (_, Some("0")) => Ok(()),
+            (_, None) => Err(missing("what kind of flow it is")),
+            (_, Some(_)) => Err(PaflowError::NotSent(
+                "that is not an ordinary cloud flow but one of another kind, such as Copilot \
+                 Studio's"
+                    .to_owned(),
+            )),
+        }
+    }
+
+    pub fn title(&self) -> String {
+        match &self.flow.name {
+            Some(name) => format!("\"{name}\""),
+            None => format!("the flow {}", self.at.id),
+        }
+    }
+
+    /// Which flow it is, for the plan.
+    pub fn target(&self) -> Vec<(&'static str, String)> {
+        let evidence = match self.at.surface {
+            Surface::Service => "flow-service, because the environment has no database",
+            _ => "dataverse, where its row was read",
+        };
+        let managed = self.flow.managed.map(|managed| managed.to_string());
+        [
+            ("environment", self.at.environment.clone()),
+            ("organisation", self.at.organisation.clone()),
+            ("flow", Some(self.at.id.clone())),
+            ("name", self.flow.name.clone()),
+            (
+                "owner",
+                owner(self.at.surface, &self.flow).map(|id| id.as_str().to_owned()),
+            ),
+            ("managed", managed),
+            ("state", Some(self.flow.state.as_str().to_owned())),
+            ("changed on", Some(evidence.to_owned())),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| Some((name, value?)))
+        .collect()
+    }
+}
+
+/// The flow service names an owner beside the creator in some records only.
+fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
+    match surface {
+        Surface::Service => flow
+            .owner_in_entra
+            .as_ref()
+            .or(flow.creator_in_entra.as_ref()),
+        _ => flow.owner.as_ref(),
+    }
+}
+
+fn missing(what: &str) -> PaflowError {
+    PaflowError::NotSent(format!("the service did not say {what}"))
+}
+
+fn another() -> PaflowError {
+    PaflowError::NotSent("the service answered with another flow than the one asked for".to_owned())
+}
+
+fn row_without_database() -> PaflowError {
+    PaflowError::NotSent(
+        "the flow states a row in Dataverse, though the environment's record says that it has no \
+         database"
+            .to_owned(),
+    )
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `paflow flow disable` turns one flow off. It shows a plan, asks, sends one request and reads the flow
+  again. `--dry-run`, `--yes` and `--expect-digest` go with it, and `--no-write` or `PAFLOW_NO_WRITE=1` forbids it.
+  It needs `auth login --access write`. `docs/safety.md` says what it checks and what each result means.
+
 ## 0.1.0-rc.2
 
 The first release. It only reads. `0.1.0-rc.1` was never published.

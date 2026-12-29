@@ -35,6 +35,7 @@ pub struct Options {
     pub select: String,
     pub timeout: Duration,
     pub no_input: bool,
+    pub no_write: bool,
     pub ca_bundle: Option<PathBuf>,
 }
 
@@ -58,6 +59,17 @@ impl Target<'_> {
     /// `org:<host>` too.
     pub fn place(&self, named: Option<&str>) -> Result<EnvironmentRef> {
         EnvironmentRef::parse(&crate::cloud::PUBLIC, &self.text(named)?)
+    }
+
+    /// The same for a change, which no stored default and no variable may aim.
+    pub fn typed(&self, named: Option<&str>) -> Result<EnvironmentRef> {
+        if named.is_none() && !self.env_is_flag {
+            return Err(PaflowError::NotSent(
+                "a change needs the environment typed with it, as an argument or with --env"
+                    .to_owned(),
+            ));
+        }
+        self.place(named)
     }
 
     fn text(&self, named: Option<&str>) -> Result<String> {

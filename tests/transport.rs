@@ -92,6 +92,7 @@ impl TokenProvider for Tokens {
     }
     async fn token(&self, resource: &Resource, _: Duration) -> Result<AccessToken, PaflowError> {
         Ok(AccessToken {
+            scope: String::new(),
             resource: if self.confused {
                 Resource::PowerPlatformApi
             } else {

@@ -19,7 +19,9 @@ use crate::flow::{self, Flow, Flows, Join, Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef};
 use crate::inventory;
 use crate::output::{sanitize, Completeness, Source, SourceStatus};
-use crate::routes::MAX_DEFINITION_BYTES;
+use crate::routes::{WriteRequest, CHANGE_WORKFLOW, MAX_DEFINITION_BYTES, STOP_FLOW};
+use crate::safety::{self, Approval, Found, PlanInput, Planned, WritePlan};
+use crate::subject::Subject;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum FlowCommand {
@@ -31,6 +33,8 @@ pub enum FlowCommand {
     Definition(DefinitionArgs),
     #[command(about = "Compare a saved definition with the flow as it is now")]
     Diff(DiffArgs),
+    #[command(about = "Turn a flow off, once its plan is approved")]
+    Disable(ChangeArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -89,6 +93,19 @@ pub struct DefinitionArgs {
         help = "Save the service's answer byte for byte. 'flow diff' does not read that"
     )]
     raw: bool,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct ChangeArgs {
+    #[arg(
+        num_args = 1..=2,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW"],
+        help = "The environment, which no default stands in for, and the flow as in 'flow get'"
+    )]
+    target: Vec<String>,
+    #[command(flatten)]
+    approval: Approval,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -231,24 +248,38 @@ impl DiffArgs {
     }
 }
 
-impl OneFlow {
-    /// The place and the flow. An address of the portal names both, and is
-    /// checked against an environment that was typed.
+impl ChangeArgs {
     fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef)> {
-        let (environment, flow) = match self.target.as_slice() {
-            [flow] => (None, flow),
-            [environment, flow] => (Some(environment.as_str()), flow),
-            _ => return Err(PaflowError::message("name one flow")),
-        };
-        let flow = FlowRef::parse(&PUBLIC, flow)?;
-        let typed = environment.is_some() || target.env_is_flag;
-        let place = match &flow {
-            FlowRef::Portal { environment, .. } if !typed => {
-                EnvironmentRef::IdOrName(environment.as_str().to_owned())
-            }
-            _ => target.place(environment)?,
-        };
-        Ok((place, flow))
+        read_flow(&self.target, target, Target::typed)
+    }
+}
+
+/// The place and the flow. An address of the portal names both, and is
+/// checked against an environment that was typed.
+fn read_flow<'t>(
+    words: &[String],
+    target: Target<'t>,
+    choose: impl Fn(&Target<'t>, Option<&str>) -> Result<EnvironmentRef>,
+) -> Result<(EnvironmentRef, FlowRef)> {
+    let (environment, flow) = match words {
+        [flow] => (None, flow),
+        [environment, flow] => (Some(environment.as_str()), flow),
+        _ => return Err(PaflowError::message("name one flow")),
+    };
+    let flow = FlowRef::parse(&PUBLIC, flow)?;
+    let typed = environment.is_some() || target.env_is_flag;
+    let place = match &flow {
+        FlowRef::Portal { environment, .. } if !typed => {
+            EnvironmentRef::IdOrName(environment.as_str().to_owned())
+        }
+        _ => choose(&target, environment)?,
+    };
+    Ok((place, flow))
+}
+
+impl OneFlow {
+    fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef)> {
+        read_flow(&self.target, target, Target::place)
     }
 
     fn source(&self) -> Option<Surface> {
@@ -303,6 +334,7 @@ impl FlowCommand {
                 let source = saved_file(file).ok().map(|saved| saved.surface);
                 flow.need(target, source, false)
             }
+            Self::Disable(args) => need_to_change(&args.read(target)?),
         }
     }
 }
@@ -313,6 +345,7 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         FlowCommand::Get(args) => get(env, options, args).await,
         FlowCommand::Definition(args) => definition(env, options, args).await,
         FlowCommand::Diff(args) => diff(env, options, args).await,
+        FlowCommand::Disable(args) => disable(env, options, args).await,
     }
 }
 
@@ -374,6 +407,108 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
     };
     let title = format!("{first} in {}, from {}", place.title(), from.join("; "));
     finish_table(env, options, &title, &table, &json!(results), &outcome)
+}
+
+/// What it takes to change one flow. Which of the two services holds it is
+/// known once the environment is read.
+fn need_to_change((place, flow): &(EnvironmentRef, FlowRef)) -> Result<Need> {
+    if let EnvironmentRef::Organisation(_) = place {
+        need_of_one(place, flow, Some(Surface::Dataverse))?;
+        return Ok(Need::Change(&[&[ResourceName::Dataverse]]));
+    }
+    match flow::native(flow) {
+        Some(Surface::Service) => {
+            return Ok(Need::Change(&[ENVIRONMENTS, &[ResourceName::FlowService]]))
+        }
+        Some(_) => return Ok(Need::Change(&[ENVIRONMENTS, &[ResourceName::Dataverse]])),
+        None => {}
+    }
+    Ok(Need::Change(&[
+        ENVIRONMENTS,
+        &[ResourceName::Dataverse, ResourceName::FlowService],
+    ]))
+}
+
+async fn disable(env: &mut Env, options: &Options, args: ChangeArgs) -> Result<Outcome> {
+    let session = Session::open(env, options)?;
+    safety::allowed(options, session.credential.access)?;
+    let typed = args.read(options.target(None))?;
+    need_to_change(&typed)?;
+    let (target, reference) = typed;
+    let plan = async || {
+        let subject = Subject::find(&session, &target, &reference).await?;
+        subject.ordinary()?;
+        subject.own()?;
+        match subject.flow.state {
+            State::On => {}
+            State::Off => {
+                let title = subject.title();
+                return Ok(Planned::NotNeeded(format!("{title} is off already")));
+            }
+            State::Suspended => {
+                return Err(PaflowError::NotSent(
+                    "the service suspended the flow, and turning it off could hide why".to_owned(),
+                ))
+            }
+            State::Deleted | State::Unknown => {
+                return Err(PaflowError::NotSent(
+                    "the service did not say in words that this version knows whether the flow is \
+                     on"
+                    .to_owned(),
+                ))
+            }
+        }
+        let at = &subject.at;
+        let cloud = session.transport.cloud();
+        let resource = at.resource.clone();
+        let mut warnings = Vec::new();
+        let request = match at.surface {
+            Surface::Service => {
+                warnings.push(
+                    "this request carries no precondition; a change made after the last read is \
+                     not detected"
+                        .to_owned(),
+                );
+                let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+                WriteRequest::new(cloud, &STOP_FLOW, resource, &ids, None, None)?
+            }
+            _ => {
+                let off = json!({"statecode": 0, "statuscode": 1});
+                let tag = subject.e_tag.clone();
+                let ids = [at.id.as_str()];
+                WriteRequest::new(cloud, &CHANGE_WORKFLOW, resource, &ids, Some(&off), tag)?
+            }
+        };
+        let plan = WritePlan::new(
+            &session,
+            PlanInput {
+                command: "flow disable",
+                request,
+                target: subject.target(),
+                fingerprint: subject.fingerprint.clone(),
+                effects: vec![format!(
+                    "Turns off {}. Its triggers start no more runs. Runs that have started go on.",
+                    subject.title()
+                )],
+                warnings,
+            },
+        );
+        Ok(Planned::Change(Box::new(plan), subject))
+    };
+    let look = async |before: &Subject| {
+        let now = match Subject::read(&session.transport, before.at.clone()).await {
+            Ok(now) => now,
+            Err(error) => return Found::Unreadable(error.to_string()),
+        };
+        // A row that was written has another version.
+        let moved = before.at.surface == Surface::Service || now.e_tag != before.e_tag;
+        match now.flow.state {
+            State::Off if moved => Found::AsIntended,
+            _ if now.fingerprint == before.fingerprint => Found::AsBefore,
+            _ => Found::SomethingElse { ours: false },
+        }
+    };
+    safety::run(env, options, &session, &args.approval, plan, look).await
 }
 
 async fn get(env: &mut Env, options: &Options, args: OneFlow) -> Result<Outcome> {

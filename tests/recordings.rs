@@ -19,26 +19,33 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 5] = [
+const PLACEHOLDERS: [(&str, &str); 7] = [
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
     ("{flow}", "00000000-0000-4000-8000-000000000032"),
     ("{flow_name}", "Contoso Flow"),
+    ("{bare_flow}", "00000000-0000-4000-8000-000000000033"),
+    (
+        "{default_env}",
+        "Default-00000000-0000-4000-8000-000000000002",
+    ),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
 ];
 /// The headers that a request must have as recorded, or not at all.
-const HEADERS: [&str; 5] = [
+const HEADERS: [&str; 6] = [
     "accept",
     "content-type",
+    "if-match",
     "odata-maxversion",
     "odata-version",
     "prefer",
 ];
 
 /// The other headers that a request can have. Their values differ from run to run, or `World` checks them.
-const OTHERS: [&str; 5] = [
+const OTHERS: [&str; 6] = [
     "accept-encoding",
     "authorization",
+    "content-length",
     "host",
     "user-agent",
     "x-ms-client-request-id",
@@ -85,6 +92,7 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
     }
     let target = exchange["target"].as_str().unwrap().to_owned();
     let headers = exchange["requestHeaders"].clone();
+    let body = exchange.get("request").cloned();
     let token = token(exchange["host"].as_str().unwrap());
     let (name, log) = (format!("{index}: {}", name(exchange)), Arc::clone(log));
     Mock::given(method(exchange["method"].as_str().unwrap()))
@@ -98,7 +106,11 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
             let own = request.headers.get_all("authorization").iter().eq([token]);
             asked == target
                 && own
-                && request.body.is_empty()
+                && match &body {
+                    None => request.body.is_empty(),
+                    Some(body) => serde_json::from_slice::<Value>(&request.body)
+                        .is_ok_and(|sent| sent == *body),
+                }
                 && HEADERS.iter().all(|name| same(name))
                 && request
                     .headers
@@ -117,7 +129,10 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
 /// Runs one step. Gives the exit code, standard output and standard error, or what was wrong with
 /// the requests.
 async fn play(step: &Value) -> Result<(i32, Value, String), String> {
-    let world = World::new().await;
+    let changes = step["stdout"]["results"].get("write").is_some();
+    let level = if changes { "write" } else { "read" };
+    let services = ["flow-service", "power-platform-api", "dataverse"];
+    let world = World::at_level(&services, level).await;
     let log = Arc::default();
     let exchanges = step["exchanges"].as_array().unwrap();
     for (index, exchange) in exchanges.iter().enumerate() {
@@ -163,10 +178,17 @@ async fn play(step: &Value) -> Result<(i32, Value, String), String> {
         return Err(format!("sent {took_place:#?}, recorded {recorded:#?}"));
     }
     let printed = run.captured.stdout.text();
-    let printed = match printed.trim() {
+    let mut printed = match printed.trim() {
         "" => Value::Null,
         text => serde_json::from_str(text).map_err(|error| error.to_string())?,
     };
+    // They are made from the tenant's values, so a recording cannot have them.
+    if let Some(plan) = printed.pointer_mut("/results/plan") {
+        for name in ["digest", "fingerprint"] {
+            assert_eq!(plan[name].as_str().map(str::len), Some(64), "{name}");
+            plan[name] = "(hash)".into();
+        }
+    }
     let told = run.captured.stderr.text().trim().to_owned();
     Ok((run.outcome.exit_code, printed, told))
 }

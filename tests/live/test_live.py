@@ -8,6 +8,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import sys
 import tempfile
 import types
@@ -22,6 +23,7 @@ sys.dont_write_bytecode = True
 import addon
 import clean
 import drift
+import run
 import scenarios
 import tables
 import tenant
@@ -38,7 +40,7 @@ DOMAIN = NAME + "tests." + "onmicrosoft.com"
 VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
-    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted",
+    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "BARE_FLOW_ID": planted("bare flow"),
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -177,7 +179,8 @@ class Cleaning(Folder):
         self.stopped(lambda one: answer(one).update(nextLink=f"https://{PLATFORM}{LIST}?canary=1"), "query parameter 1")
         self.stopped(lambda one: one[1][0].update(host="canary.crm.evil.example"), "exchange 1 host: a host")
         self.stopped(lambda one: one[1][0].update(target="/canary"), "exchange 1 address: a path")
-        self.stopped(lambda one: one[1][0].update(method="POST"), "not a plain GET")
+        self.stopped(lambda one: one[1][0].update(method="POST"), "not in CHANGES")
+        self.stopped(lambda one: one[1][0].update(request={"json": {"canary": 1}}), "another body")
         self.stopped(lambda one: one[1][0].update(otherHeaders=["canary"]), "a header")
         self.stopped(lambda one: one[1][0]["headers"].update({"canary": "x"}), "headers: field 3")
         self.stopped(lambda one: one[1][0].update(response={"notJson": 7}), "not JSON")
@@ -316,7 +319,7 @@ class Recording(Folder):
     def flow(self, host, method="GET", answer=b"{}", port=443, query="?sig=canary-signature"):
         token = "canary-token-0001"
         request = types.SimpleNamespace(
-            pretty_host=host, port=port, method=method, path=LIST + query, content=b"",
+            pretty_host=host, host=host, port=port, method=method, path=LIST + query, content=b"",
             headers=Headers({"accept": "application/json", "authorization": f"Bearer {token}", "cookie": "a=canary+cookie"}))
         response = types.SimpleNamespace(
             status_code=200, content=answer, headers=Headers({"set-cookie": "b=canary/setting; path=/", "date": "canary-date"}))
@@ -324,7 +327,7 @@ class Recording(Folder):
 
     def setUp(self):
         super().setUp()
-        self.killed = []
+        self.killed, self.elsewhere = [], False
         (self.folder / "step").write_text("001")
 
     def test_no_secret_reaches_the_disk(self):
@@ -420,8 +423,87 @@ class Recording(Folder):
         self.assertEqual([], self.killed)
         addon.Recorder(self.folder, False).request(self.flow(PLATFORM, "PATCH"))
         self.assertEqual(["PATCH"], self.killed)
-        addon.Recorder(self.folder, True).request(self.flow(PLATFORM, "PATCH"))
-        self.assertEqual(["PATCH"], self.killed)
+        # One that writes sends only the CHANGES, and only to the flows of the variables.
+        self.killed.clear()
+        named = {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}
+        row = "/api/data/v9.2/workflows({})"
+        flows = "/providers/Microsoft.ProcessSimple/environments/{}/flows/{}"
+        with mock.patch.dict(os.environ, named):
+            home, off = f"Default-{SETTINGS.tenant_id}", {"statecode": 0, "statuscode": 1}
+            stop, own = flows + "/stop", row.format(SETTINGS.flow_id)
+            one = 'W/"7"'
+            for host, method, path, body, tag, passes in [
+                    (HOST, "PATCH", own, off, one, True),
+                    (HOST, "PATCH", own, off, "", False),
+                    (HOST, "PATCH", own, off, "*", False),
+                    (HOST, "PATCH", own, {"statecode": 1, "statuscode": 2}, one, False),
+                    (HOST, "PATCH", own, {**off, "name": "x"}, one, False),
+                    (HOST, "PATCH", own, None, one, False),
+                    (HOST, "PATCH", row.format(SETTINGS.bare_flow_id), off, one, False),
+                    (HOST, "PATCH", row.format(STRANGER), off, one, False),
+                    ("contoso.crm4.dynamics.com", "PATCH", own, off, one, False),
+                    (HOST, "DELETE", own, None, one, False),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", True),
+                    (FLOW, "POST", stop.format(home, SETTINGS.bare_flow_id), {"a": 1}, "", False),
+                    (FLOW, "POST", stop.format(SETTINGS.env_id, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "POST", stop.format(home, STRANGER), None, "", False),
+                    (HOST, "POST", stop.format(home, SETTINGS.bare_flow_id), None, "", False),
+                    (FLOW, "POST", flows.format(home, SETTINGS.bare_flow_id) + "/start", None, "", False),
+                    (PLATFORM, "PATCH", LIST, None, "", False)]:
+                def send():
+                    request = self.flow(host, method)
+                    request.request.path = path + "?x=1"
+                    request.request.content = json.dumps(body).encode() if body else b""
+                    if self.elsewhere:
+                        request.request.host = "contoso.crm4.dynamics.com"
+                    if tag:
+                        request.request.headers["if-match"] = tag
+                    self.killed.clear()
+                    addon.Recorder(self.folder, True).request(request)
+                    return not self.killed
+                permit = self.folder / addon.PERMIT
+                # A request that goes elsewhere than it says is not one of them.
+                permit.touch()
+                self.elsewhere = True
+                self.assertFalse(send(), path)
+                self.elsewhere = False
+                permit.unlink()
+                # Nothing without the permit, and one change with it.
+                self.assertFalse(send(), path)
+                permit.touch()
+                self.assertEqual(passes, send(), (path, body, tag))
+                self.assertFalse(send(), path)
+                permit.unlink(missing_ok=True)
+
+    def test_only_an_approved_step_after_a_checked_plan_may_change(self):
+        seen = []
+
+        def program(command, **_):
+            seen.append((self.folder / addon.PERMIT).exists())
+            (self.folder / f"{len(seen):03}-1.json").write_text("{}")
+            plan = {"results": {"plan": {"target": {"name": self.name}}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        change = ("flow", "disable", "{env}", "workflow:{flow}")
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            self.name = "paflow-01"
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            for more in (["--yes"], ["--dry-run"], [], ["--yes"], ["--dry-run"]):
+                paflow(*change, *more)
+            paflow("flow", "disable", "{env}", "workflow:{unknown}", "--yes")
+            self.assertEqual([False, False, False, True, False, False], seen)
+            self.name = "Payroll"
+            with self.assertRaises(run.Stopped):
+                paflow(*change, "--dry-run")
+
+    def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
+        made_up = clean.MADE_UP + "02"
+        schema = next(iter(tables.DEFINITION["$schema"]))
+        settings = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in
+                                {**VARIABLES, "PRIVATE": "AlphaDefault"}.items()})
+        for text, clear in [(f"Default-{made_up}", True), (f"/environments/Default-{made_up}", True), (schema, True),
+                            (f"AlphaDefault-{made_up}", False), ("a" * 36 + schema, False), (schema + "a" * 40, False)]:
+            self.assertEqual(clear, not list(clean.left({"x": text}, settings)), text)
 
 
 class Sentences(unittest.TestCase):

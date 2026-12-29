@@ -19,7 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clean
 
 SERVICES = r"(?:api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
-REQUEST_HEADERS = ["accept", "content-type", "odata-maxversion", "odata-version", "prefer"]
+# Stands beside the recording while a step may change something, once.
+PERMIT = "may-change"
+REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]
 RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
                     "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
 SECRET_HEADERS = {"authorization", "proxy-authorization", "cookie", "set-cookie"}
@@ -168,12 +170,59 @@ class Recorder:
         if self.ours(flow) and not (self.out / "refused").exists():
             (self.out / "refused").write_text("nothing, but a request had no answer: record it again\n")
 
+    def known_change(self, flow):
+        """A route of CHANGES on the host, in the environment and for the flow that the variables name."""
+        def named(name):
+            return os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower()
+
+        # The header `Host` is only what the request says of itself.
+        if flow.request.host.lower() != flow.request.pretty_host.lower():
+            return False
+        if not all(map(named, ("ORG_HOST", "FLOW_ID", "TENANT_ID", "BARE_FLOW_ID"))):
+            return False
+
+        # The flow without a row is in the default environment, which is named after the tenant.
+        places = {"dataverse": (named("ORG_HOST"), [named("FLOW_ID")]),
+                  "flow-service": (clean.tables.HOSTS["flow-service"],
+                                   [f"default-{named('TENANT_ID')}", named("BARE_FLOW_ID")])}
+        path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
+        for change in clean.tables.CHANGES:
+            host, ids = places[change.service]
+            if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
+                continue
+            if path == change.path.lower().replace("{id}", "{}").format(*ids):
+                return self.as_known(change, flow.request)
+        return False
+
+    @staticmethod
+    def as_known(change, request):
+        """The body that the change has, and one version where it is for one."""
+        tag = request.headers.get("if-match", "")
+        if not (re.fullmatch(r'W/"[0-9]+"', tag) if change.guarded else tag == ""):
+            return False
+        if change.sends is None:
+            return not request.content
+        try:
+            return json.loads(request.content) == change.sends
+        except ValueError:
+            return False
+
+    def permitted(self, flow):
+        """One change in a step that approves one. `run.py` makes the file, and the first change takes it."""
+        if not (self.writes and self.known_change(flow)):
+            return False
+        try:
+            (self.out / PERMIT).unlink()
+        except FileNotFoundError:
+            return False
+        return True
+
     def request(self, flow):
         """A scenario that only reads cannot send anything else, whatever `paflow` does."""
-        if not self.ours(flow) or (not self.writes and flow.request.method != "GET"):
+        if not self.ours(flow) or (flow.request.method != "GET" and not self.permitted(flow)):
             # First: whatever fails after this, nothing is sent.
             flow.kill()
-            (self.out / "refused").write_text("a request that is not a GET, or not to a service\n")
+            (self.out / "refused").write_text("a request that is not a GET or a known change to what was made for tests, or not to a service\n")
 
     def response(self, flow):
         if not self.ours(flow):

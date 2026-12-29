@@ -46,7 +46,7 @@ FLOW_NAME = "Contoso Flow"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
-    re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
+    r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+",
     r"Made-up name \d+", r"A message of the service, number \d+\."]), re.I)
@@ -95,7 +95,7 @@ def id_in(part, segment):
 class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
-                    settings.env_id: "31", settings.flow_id: "32"}
+                    settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.
@@ -324,6 +324,10 @@ class Cleaner:
             return self.stop(at, "an ETag in a form that is not known")
         return f'W/"{self.number("etag", text)}"'
 
+    def kind_hash(self, text, at):
+        """It is made from the tenant's values. `tests/recordings.rs` does the same to what is printed."""
+        return "(hash)" if re.fullmatch(r"[0-9a-f]{64}", text) else self.stop(at, "not a hash")
+
     def kind_definition(self, text, at):
         """The definition as text, in a list. `paflow` does not read it there."""
         return "{}"
@@ -412,21 +416,29 @@ class Cleaner:
         for name in raw["otherRequestHeaders"] + raw["otherHeaders"]:
             if name not in tables.LEFT_OUT and not name.startswith(tables.LEFT_OUT_PREFIXES):
                 self.stop(at, "a header that is not in LEFT_OUT", name)
-        if raw["method"] != "GET" or raw["request"]:
-            self.stop(at, "a request that is not a plain GET")
+        path = urllib.parse.unquote(raw["target"].partition("?")[0])
+        route = route_of(raw["host"], path)
+        change = next((one for one in tables.CHANGES if route and (one.service, one.path) == (route.service, route.path)
+                       and one.method == raw["method"]), None)
+        if raw["method"] != "GET" and not change:
+            self.stop(at, "a change that is not in CHANGES")
+        sent = raw["request"]
+        if (sent is None) != (change is None or change.body is None) or sent and "json" not in sent:
+            self.stop(at, "a request with another body than its route has")
         made = {
-            "method": "GET",
+            "method": change.method if change else "GET",
             "host": self.host(raw["host"], f"{at} host"),
             "target": self.target(raw["host"], raw["target"], f"{at} address"),
             "requestHeaders": self.object(tables.REQUEST_HEADERS, raw["requestHeaders"], f"{at} request headers"),
             "status": raw["status"],
             "headers": self.object(tables.RESPONSE_HEADERS, raw["headers"], f"{at} headers"),
         }
+        if change and change.body and sent and "json" in sent:
+            made["request"] = self.value(change.body, sent["json"], f"{at} request")
         answer = raw["response"]
         if answer and "json" not in answer:
             self.stop(at, "a body that is not JSON")
         elif answer:
-            route = route_of(raw["host"], urllib.parse.unquote(raw["target"].partition("?")[0]))
             table = tables.ERROR if raw["status"] >= 400 else route and route.answer
             if table:
                 made["response"] = self.value(table, answer["json"], f"{at} answer")
@@ -435,12 +447,15 @@ class Cleaner:
     def output(self, args, shown, at):
         if shown is None:
             return None
-        if isinstance(shown, dict) and "error" in shown:
+        # A plan that nobody approved is printed with its error.
+        planned = isinstance(shown, dict) and "error" in shown and "results" in shown
+        if isinstance(shown, dict) and "error" in shown and not planned:
             return self.value(tables.FAILURE, shown, at)
         results = next((table for start, table in tables.OUTPUT.items() if tuple(args[:len(start)]) == start), None)
         if results is None:
             return self.stop(at, "the output of a command that is not in OUTPUT")
-        return self.value({"results": results, "count": "number", "outcome": tables.OUTCOME}, shown, at)
+        return self.value({"results": results, "count": "number", "outcome": tables.OUTCOME,
+                           **(tables.FAILURE if planned else {})}, shown, at)
 
 
 # The search for what is left.
@@ -519,7 +534,8 @@ def strings(value, at="recording"):
 
 
 # A long public address, which looks like encoded text.
-SCHEMA = tables.DEFINITION["$schema"]
+# The same words in every definition, which can also be in a string of JSON.
+SCHEMA = re.compile(r"(?<![\w+/=-])(?:" + "|".join(map(re.escape, tables.DEFINITION["$schema"])) + r")(?![\w+/=-])")
 
 
 def left(document, settings, replaced=()):
@@ -538,10 +554,10 @@ def left(document, settings, replaced=()):
         else:
             needles |= set(spellings(word))
     for at, text in strings(document):
-        if STAND_INS.fullmatch(text) or text in SCHEMA:
+        if STAND_INS.fullmatch(text) or SCHEMA.fullmatch(text):
             continue
         for layer in layers(text):
-            rest = STAND_INS.sub(" ", layer)
+            rest = STAND_INS.sub(" ", SCHEMA.sub(" ", layer))
             folded = rest.casefold()
             if any(needle in folded for needle in needles) or any(
                     re.search(rf"(?<![^\W\d_]){re.escape(word)}(?![^\W\d_])", folded) for word in short):

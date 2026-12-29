@@ -2,8 +2,9 @@
 
 **Power Automate cloud flows from the terminal. See which flows there are, whose they are and what they do.**
 
-> **Early days, and read-only.** `paflow` has run against one small tenant made for tests, with an
-> administrator's account. No command changes anything in a tenant.
+> **Early days.** `paflow` has run against one small tenant made for tests, with an
+> administrator's account. One command changes something: `flow disable` turns off a flow of your own,
+> after showing a plan and asking.
 > [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on
 > something nobody has confirmed, [the specification](docs/SPEC.md) labels it an Assumption.
 
@@ -15,7 +16,7 @@ app registration, and can then do no more than you can.
 
 ## Install
 
-With Homebrew, on macOS or Linux, once the first release is out:
+With Homebrew, on macOS or Linux:
 
 ```bash
 brew install aberoham/tap/paflow
@@ -33,14 +34,16 @@ administrator, and [docs/auth.md](docs/auth.md) explains each permission.
 ```bash
 paflow auth login --client-id <client id> --tenant-id <tenant id>
 paflow env list
+paflow auth add-resource dataverse --env <environment>    # in an environment that has a database
 paflow doctor --env <environment>          # what this sign-in can do there, and how that is known
 paflow flow list <environment>
 paflow flow get <environment> <flow>
 paflow flow definition <environment> <flow> --out flow.json
+paflow flow diff <environment> <flow> flow.json    # what has changed since
 ```
 
 `--json` prints a result for a program. A list that could not be read to its end says so, and that exits
-with code 4 unless you set the limit yourself. What you see is what your account may see: **an empty list does not prove that a tenant has no
+with code 4 unless you asked for fewer with `--limit`. What you see is what your account may see: **an empty list does not prove that a tenant has no
 flows.**
 
 ## Why another client?
@@ -95,7 +98,7 @@ cargo test --all-targets
 
 ## What comes next
 
-1. The two writes a clean-up needs: turn a flow off, delete one. Every write is planned, approved, sent
+1. Deleting a flow. Every write is planned, approved, sent
    once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
 2. Runs, then connections and owners, then the administrator's view of a whole tenant.
 

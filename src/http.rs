@@ -3,8 +3,10 @@
 //!
 //! - A request goes only to the exact origin of its route's service, with a
 //!   token for that service. Redirects are disabled.
-//! - Everything it sends is a `GET`, made at most `MAX_ATTEMPTS` times: again
+//! - A read is a `GET`, made at most `MAX_ATTEMPTS` times: again
 //!   after a connection error, a cut-off body, or HTTP 429, 502, 503 or 504.
+//! - A change is sent once, whatever comes back, and only from a plan that
+//!   `safety.rs` had approved (R-29).
 //! - The first 401 gets a new token, silently, unless it carries a claims
 //!   challenge, which only a new sign-in can answer.
 //! - A success is checked for its content type before it is parsed.
@@ -19,7 +21,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
+use reqwest::header::{
+    HeaderMap, ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, IF_MATCH, RETRY_AFTER, WWW_AUTHENTICATE,
+};
 use serde_json::{json, Value};
 use url::Url;
 
@@ -30,7 +34,8 @@ use crate::origin::Origin;
 use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
 use crate::redact::{message_for_people, Redactor};
-use crate::routes::{Paging, Request, Route, Service, SizeParameter};
+use crate::routes::{Method, Paging, Request, Route, Service, SizeParameter, WriteRequest};
+use crate::safety::{Answer, ApprovedWrite, WritePlan};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
 
 /// Attempts for one read, the first included.
@@ -119,6 +124,7 @@ impl Settings {
 /// address, an identifier, a value or a body, so none can get in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exchange {
+    pub method: &'static str,
     pub route: &'static Route,
     pub attempt: u32,
     pub started: jiff::Timestamp,
@@ -156,7 +162,7 @@ impl Exchange {
     pub fn record(&self) -> Value {
         let mut record = json!({
             "started": self.started.to_string(),
-            "method": "GET",
+            "method": self.method,
             "route": self.route.name,
             "path": self.route.path,
             "attempt": self.attempt,
@@ -187,8 +193,8 @@ impl fmt::Display for Exchange {
         let route = self.route;
         write!(
             formatter,
-            "GET {} [{}, {:?}, {:?}, attempt {}]: ",
-            route.path, route.name, route.support, route.evidence, self.attempt
+            "{} {} [{}, {:?}, {:?}, attempt {}]: ",
+            self.method, route.path, route.name, route.support, route.evidence, self.attempt
         )?;
         match &self.outcome {
             ExchangeOutcome::Answered { status, bytes, .. } => {
@@ -254,6 +260,8 @@ struct Reply {
 }
 
 enum Failure {
+    /// No connection, so nothing arrived. Tried again.
+    Unsent(&'static str),
     /// No whole answer. Tried again.
     Transient(&'static str),
     Final(PaflowError),
@@ -430,12 +438,7 @@ impl Transport {
     async fn fetch(&self, request: &Request, url: &Url, size: Option<u32>) -> Result<Reply> {
         let route = request.route();
         let resource = request.resource();
-        let base = Url::parse(&resource.base(self.settings.cloud)).ok();
-        let origin = base.as_ref().and_then(Origin::of);
-        if origin.is_none() || Origin::of(url) != origin {
-            return Err(PaflowError::ForeignOrigin(host_of(url)));
-        }
-        self.check_caller(route)?;
+        self.admit(route, resource, url)?;
         let host = host_of(url);
         let mut renewed = false;
         let mut attempt = 1;
@@ -444,31 +447,12 @@ impl Transport {
             // The token first: the wait must be the last thing before sending.
             let token = self.token(resource).await?;
             waited += self.wait_for_host(&host).await?;
-            let at = self.clock.now();
-            let started = self.clock.elapsed();
-            let outcome = self.attempt(route, url, &token, size).await;
-            drop(token);
-            let took = self.clock.elapsed().saturating_sub(started);
-            self.exchanges.push(Exchange {
-                route,
-                attempt,
-                started: at,
-                took,
-                outcome: match &outcome {
-                    Ok(reply) => ExchangeOutcome::Answered {
-                        status: reply.status,
-                        bytes: reply.body.len(),
-                        request_ids: self.request_ids(&reply.headers),
-                    },
-                    Err(Failure::Transient(reason)) => ExchangeOutcome::Failed(reason),
-                    Err(Failure::Final(_)) => ExchangeOutcome::Failed("not kept"),
-                },
-            });
+            let outcome = self.recorded(route, url, token, size, None, attempt).await;
             let reply = match outcome {
                 Ok(reply) if (200..300).contains(&reply.status) => return Ok(reply),
                 Ok(reply) => reply,
                 Err(Failure::Final(error)) => return Err(error),
-                Err(Failure::Transient(reason)) => {
+                Err(Failure::Unsent(reason) | Failure::Transient(reason)) => {
                     if attempt >= MAX_ATTEMPTS {
                         return Err(PaflowError::Unreachable {
                             host,
@@ -520,6 +504,117 @@ impl Transport {
             }
             attempt += 1;
         }
+    }
+
+    /// Sends an approved change, once, as it was shown. An error means that
+    /// nothing arrived.
+    ///
+    /// A 4xx is a refusal, but for 408. Whatever else is no success leaves
+    /// open whether it was carried out.
+    pub async fn send(&self, write: ApprovedWrite) -> (WritePlan, Result<Answer>) {
+        let plan = write.into_plan();
+        let answer = self.deliver(plan.change()).await;
+        (plan, answer)
+    }
+
+    async fn deliver(&self, request: &WriteRequest) -> Result<Answer> {
+        let (route, url) = (&request.route.at, request.url());
+        self.admit(route, request.resource(), url)?;
+        let host = host_of(url);
+        // Nobody waits here: the plan was read a moment ago.
+        let token = self.token(request.resource()).await?;
+        // Whether a change is allowed is never found out by trying it.
+        if let Some(needed) = request.route.scope {
+            let has = |scope: &str| scope.rsplit('/').next() == Some(needed);
+            if !token.scope.split_whitespace().any(has) {
+                return Err(PaflowError::NotSent(format!(
+                    "the saved sign-in has no {needed}. 'paflow auth login --access write' asks \
+                     for it"
+                )));
+            }
+        }
+        let sent = self
+            .recorded(route, url, token, None, Some(request), 1)
+            .await;
+        let answer = match sent {
+            Err(Failure::Final(error)) => return Err(error),
+            Err(Failure::Unsent(reason)) => {
+                return Err(PaflowError::Unreachable {
+                    host,
+                    reason: reason.to_owned(),
+                    attempts: 1,
+                })
+            }
+            Err(Failure::Transient(reason)) => Answer::None(reason.to_owned()),
+            Ok(reply) => {
+                // Nothing, or an object without an error: a web page that a
+                // proxy put in its place says nothing of the change.
+                let taken = reply.body.is_empty()
+                    || serde_json::from_slice::<Value>(&reply.body).is_ok_and(|body| {
+                        body.is_object() && body.get("error").is_none_or(Value::is_null)
+                    });
+                let refusal = || {
+                    let refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+                    PaflowError::Api(Box::new(refusal))
+                };
+                match reply.status {
+                    status if request.route.accepts.contains(&status) && taken => {
+                        Answer::Accepted(status)
+                    }
+                    408 => Answer::None("HTTP 408".to_owned()),
+                    400..=499 => Answer::Refused(refusal()),
+                    status => Answer::None(format!("HTTP {status}")),
+                }
+            }
+        };
+        Ok(answer)
+    }
+
+    /// Only the exact origin of the route's service, and only the callers that
+    /// it takes.
+    fn admit(&self, route: &'static Route, resource: &Resource, url: &Url) -> Result<()> {
+        let base = Url::parse(&resource.base(self.settings.cloud)).ok();
+        let origin = base.as_ref().and_then(Origin::of);
+        if origin.is_none() || Origin::of(url) != origin {
+            return Err(PaflowError::ForeignOrigin(host_of(url)));
+        }
+        self.check_caller(route)
+    }
+
+    /// One attempt, kept for `--verbose` and a trace.
+    async fn recorded(
+        &self,
+        route: &'static Route,
+        url: &Url,
+        token: AccessToken,
+        size: Option<u32>,
+        change: Option<&WriteRequest>,
+        attempt: u32,
+    ) -> std::result::Result<Reply, Failure> {
+        let at = self.clock.now();
+        let started = self.clock.elapsed();
+        let outcome = self.attempt(route, url, &token, size, change).await;
+        drop(token);
+        let took = self.clock.elapsed().saturating_sub(started);
+        self.exchanges.push(Exchange {
+            method: change.map_or("GET", |change| change.route.method.as_str()),
+            route,
+            attempt,
+            started: at,
+            took,
+            outcome: match &outcome {
+                Ok(reply) => ExchangeOutcome::Answered {
+                    status: reply.status,
+                    bytes: reply.body.len(),
+                    request_ids: self.request_ids(&reply.headers),
+                },
+                Err(Failure::Unsent(reason) | Failure::Transient(reason)) => {
+                    ExchangeOutcome::Failed(reason)
+                }
+                Err(Failure::Final(_)) => ExchangeOutcome::Failed("not kept"),
+            },
+        });
+        outcome
     }
 
     fn check_caller(&self, route: &'static Route) -> Result<()> {
@@ -575,16 +670,20 @@ impl Transport {
         url: &Url,
         token: &AccessToken,
         size: Option<u32>,
+        change: Option<&WriteRequest>,
     ) -> std::result::Result<Reply, Failure> {
         let wire = self
             .settings
             .wire(url)
-            .ok_or(Failure::Transient(NOT_CONNECTED))?;
+            .ok_or(Failure::Unsent(NOT_CONNECTED))?;
         let id = client_request_id().map_err(Failure::Final)?;
-        let mut request = self
-            .http
-            .0
-            .get(wire)
+        let client = &self.http.0;
+        let request = match change.map(|change| change.route.method) {
+            None => client.get(wire),
+            Some(Method::Post) => client.post(wire),
+            Some(Method::Patch) => client.patch(wire),
+        };
+        let mut request = request
             .timeout(self.settings.timeout)
             .header(ACCEPT, "application/json")
             .header("x-ms-client-request-id", id)
@@ -600,23 +699,41 @@ impl Transport {
         if let Some(size) = size.filter(|_| prefers) {
             request = request.header("Prefer", format!("odata.maxpagesize={size}"));
         }
+        if let Some(change) = change {
+            request = match change.body.as_slice() {
+                [] => request.header(CONTENT_LENGTH, "0"),
+                body => request
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(body.to_vec()),
+            };
+            if let Some(tag) = &change.if_match {
+                request = request.header(IF_MATCH, tag);
+            }
+        }
         let mut response = request.send().await.map_err(|error| {
             if error.is_builder() {
                 Failure::Final(PaflowError::message(
                     "the request could not be built, because the saved token is damaged; sign in \
                      again",
                 ))
+            } else if error.is_connect() {
+                Failure::Unsent(NOT_CONNECTED)
             } else {
                 Failure::Transient(failure(&error))
             }
         })?;
         let status = response.status().as_u16();
         let headers = response.headers().clone();
+        // The status of a refusal is known without its body.
         let success = (200..300).contains(&status);
         let mut body = Vec::new();
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) if body.len() + chunk.len() > route.largest_answer => {
+                    // A change was carried out, or not, whatever its answer is.
+                    if success && change.is_some() {
+                        return Err(Failure::Transient("the answer was too long to read"));
+                    }
                     if success {
                         return Err(Failure::Final(PaflowError::message(format!(
                             "{} sent more than the {} bytes this tool reads as \
@@ -629,7 +746,6 @@ impl Transport {
                 }
                 Ok(Some(chunk)) => body.extend_from_slice(&chunk),
                 Ok(None) => break,
-                // The status of a refusal is known without its body.
                 Err(_) if !success => break,
                 Err(_) => return Err(Failure::Transient("the answer was cut off")),
             }

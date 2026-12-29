@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::credential::{Credential, ResourceName, State};
+use crate::credential::{Access, Credential, ResourceName, State};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
@@ -14,6 +14,8 @@ pub enum Need {
     Nothing,
     /// One of each group: the first that the sign-in has.
     All(&'static [&'static [ResourceName]]),
+    /// The same, for a command that changes something.
+    Change(&'static [&'static [ResourceName]]),
 }
 
 /// "Unknown" is not "missing".
@@ -51,8 +53,16 @@ fn seen(credential: &Credential, name: ResourceName, now: &Seen) -> Status {
 
 impl Need {
     pub fn judge(self, credential: &Credential, now: &Seen) -> (Status, String) {
-        let Self::All(groups) = self else {
-            return (Status::Have, "needs no service".to_owned());
+        let groups = match self {
+            Self::Nothing => return (Status::Have, "needs no service".to_owned()),
+            Self::Change(_) if credential.access != Access::Write => {
+                let why = format!(
+                    "needs the access level write, and this sign-in has {}",
+                    credential.access.as_str()
+                );
+                return (Status::Missing, why);
+            }
+            Self::All(groups) | Self::Change(groups) => groups,
         };
         let mut worst = Status::Have;
         let mut uses: Vec<String> = Vec::new();
