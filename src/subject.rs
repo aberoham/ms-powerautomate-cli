@@ -16,7 +16,7 @@ use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, State, Surface};
 use crate::http::Transport;
 use crate::ids::{EnvironmentRef, FlowName, FlowRef, Guid, WorkflowId};
-use crate::routes::{is_one_version, Request, ADMIN_FLOW, FLOW, WORKFLOW};
+use crate::routes::{is_one_version, Request, Route, ADMIN_FLOW, FLOW, WORKFLOW};
 use crate::safety::digest;
 use crate::token::Resource;
 
@@ -40,8 +40,17 @@ pub struct At {
 }
 
 impl At {
+    /// What reads it.
+    fn route(&self) -> &'static Route {
+        match (self.surface, self.administrator) {
+            (Surface::Service, true) => &ADMIN_FLOW,
+            (Surface::Service, false) => &FLOW,
+            _ => &WORKFLOW,
+        }
+    }
+
     /// The administrative route need not give a definition.
-    pub fn has_definition(&self) -> bool {
+    pub fn must_have_definition(&self) -> bool {
         !(self.administrator && self.surface == Surface::Service)
     }
 }
@@ -162,11 +171,7 @@ impl Subject {
         let request = match at.surface {
             Surface::Service => {
                 let environment = at.environment.as_deref().unwrap_or_default();
-                let route = match at.administrator {
-                    true => &ADMIN_FLOW,
-                    false => &FLOW,
-                };
-                Request::new(cloud, route, resource, &[environment, &at.id], &[])?
+                Request::new(cloud, at.route(), resource, &[environment, &at.id], &[])?
             }
             _ => {
                 let columns = format!("{},clientdata", flow::COLUMNS);
@@ -210,7 +215,7 @@ impl Subject {
                 (found, Some(tag))
             }
         };
-        let (mut content, told) = match at.has_definition() {
+        let (mut content, told) = match at.must_have_definition() {
             true => (definition::content(at.surface, &raw)?, Told::Definition),
             false => {
                 // Read as strictly as a definition: of two fields of one name
@@ -276,7 +281,7 @@ impl Subject {
         let place = place.into_iter().filter_map(|(name, id)| Some((name, id?)));
         Definition::of(
             self.flow.clone(),
-            self.at.surface,
+            (self.at.surface, self.at.route()),
             tenant,
             place.collect(),
             self.raw.clone(),

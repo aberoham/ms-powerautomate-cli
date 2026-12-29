@@ -946,7 +946,7 @@ fn save_copy(
     folder: Option<PathBuf>,
 ) -> Result<PathBuf> {
     let now = env.clock.now();
-    let (content, definition) = match subject.at.has_definition() {
+    let (content, definition) = match subject.told == Told::Definition {
         true => {
             let definition = subject.definition(tenant);
             (

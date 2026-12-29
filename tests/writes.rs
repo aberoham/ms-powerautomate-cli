@@ -1429,6 +1429,24 @@ async fn w42_a_plan_says_what_the_copy_will_tell_and_an_unguarded_deletion_is_ac
         let told = admin(&world, "delete", &approved, 3).await;
         assert_eq!(told["results"]["write"], "not_sent", "{told}");
         assert!(changes(&world.flow).await.is_empty());
+        // The saved copy holds what the plan said.
+        takes(
+            &world.flow,
+            "DELETE",
+            &admin_path(),
+            ResponseTemplate::new(403),
+        )
+        .await;
+        let whole = [&approved[..], &["--accept-unconditional"]].concat();
+        admin(&world, "delete", &whole, 1).await;
+        let copies = copies(&world);
+        assert_eq!(copies.len(), 1);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&copies[0]).unwrap()).unwrap();
+        assert_eq!(saved["definition"].is_null(), says.is_some(), "{saved}");
+        if says.is_none() {
+            let route = &saved["definition"]["source"]["route"];
+            assert_eq!(route, "flow-service.admin-flow");
+        }
     }
 }
 
@@ -1445,6 +1463,25 @@ async fn w43_doctor_does_not_call_an_administrators_change_missing_for_want_of_d
             let whole = format!("admin flow {what} Dev Alpha");
             let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
             assert_eq!(told["results"][0]["status"], status, "{told}");
+        }
+    }
+}
+
+/// A service that every environment needs and that refused is not hidden by a
+/// doubt about Dataverse.
+#[tokio::test]
+async fn w43_a_refusal_of_the_flow_service_stays_missing_for_an_administrators_change() {
+    for services in [&ALL[..], &["flow-service", "power-platform-api"][..]] {
+        let world = World::at_level(services, "admin-write").await;
+        let list = "/providers/Microsoft.ProcessSimple/environments";
+        answer(&world.flow, list, &[], 403, json!({})).await;
+        let list = "/environmentmanagement/environments";
+        answer(&world.platform, list, &[], 200, json!({"value": []})).await;
+        let told = document(&world.run(&["doctor", "--json"]).await, 0);
+        let rows = told["results"].as_array().unwrap();
+        for command in ["admin flow disable", "admin flow delete"] {
+            let row = rows.iter().find(|row| row["check"] == command).unwrap();
+            assert_eq!(row["status"], "missing", "{row}");
         }
     }
 }

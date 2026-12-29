@@ -119,16 +119,21 @@ impl Need {
         }
         let mut told = format!("would use {}", uses.join(" and "));
         if matches!(self, Self::AdminChange(_)) {
+            told.push_str(", and dataverse where the environment has it");
             let state = credential.state(ResourceName::Dataverse);
-            match state {
-                State::Have => told.push_str(", and dataverse where the environment has it"),
-                _ => {
-                    worst = Status::Unknown;
-                    told.push_str(&format!(
-                        ", and dataverse where the environment has it: {}",
-                        state.explanation()
-                    ));
+            let doubt = match state {
+                State::Have if seen(credential, ResourceName::Dataverse, now) == Status::Have => {
+                    None
                 }
+                State::Have => Some("a read there failed"),
+                _ => Some(state.explanation()),
+            };
+            if let Some(why) = doubt {
+                // Never better than what it needs in any environment.
+                if worst == Status::Have {
+                    worst = Status::Unknown;
+                }
+                told.push_str(&format!(": {why}"));
             }
         }
         (worst, told)
