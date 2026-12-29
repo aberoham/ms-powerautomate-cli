@@ -637,10 +637,19 @@ fn not_sent(
     kept: Option<&Path>,
 ) -> Result<Outcome> {
     let message = match (&why, &plan.consequence) {
-        (NotSent::ConfirmationRequired, Consequence::Permanent { .. }) => {
-            "nothing was changed, because nobody approved the plan. Run the command in a terminal \
-             without --no-input to be asked, or give --yes and --expect-digest with the digest of \
-             this plan"
+        (NotSent::ConfirmationRequired, Consequence::Permanent { unguarded, .. }) => {
+            match unguarded {
+                true => {
+                    "nothing was changed, because nobody approved the plan. Run the command in a \
+                     terminal without --no-input to be asked, or give --yes, \
+                     --accept-unconditional, and --expect-digest with the digest of this plan"
+                }
+                false => {
+                    "nothing was changed, because nobody approved the plan. Run the command in a \
+                     terminal without --no-input to be asked, or give --yes, and --expect-digest \
+                     with the digest of this plan"
+                }
+            }
         }
         _ => why.message(),
     };

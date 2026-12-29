@@ -70,15 +70,16 @@ class Run:
             # What was to be true before the next change is not.
             raise Stopped
         if self.writes and "--dry-run" in args:
-            self.made_for_tests(shown)
+            self.made_for_tests(shown, self.filled(args[3]).partition(":")[2])
             self.checked.add(tuple(args[:4]))
             self.digest = shown["results"]["plan"]["digest"]
         return shown
 
-    def made_for_tests(self, shown):
-        """Stops unless a plan names a flow that this project made."""
-        name = (shown or {}).get("results", {}).get("plan", {}).get("target", {}).get("name", "")
-        if not name.startswith("paflow-"):
+    def made_for_tests(self, shown, flow):
+        """Stops unless a plan names this very flow, and it is one that this project made."""
+        target = (shown or {}).get("results", {}).get("plan", {}).get("target", {})
+        named = str(target.get("flow", "")).lower() == flow.lower() != ""
+        if not named or not target.get("name", "").startswith("paflow-"):
             print("  BAD the flow was not made for tests")
             self.good = False
             raise Stopped

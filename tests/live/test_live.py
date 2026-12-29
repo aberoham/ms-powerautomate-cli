@@ -493,12 +493,12 @@ class Recording(Folder):
         def program(command, **_):
             seen.append((self.folder / addon.PERMIT).exists())
             (self.folder / f"{len(seen):03}-1.json").write_text("{}")
-            plan = {"results": {"plan": {"target": {"name": self.name}, "digest": "0"}}}
+            plan = {"results": {"plan": {"target": {"name": self.name, "flow": self.planned}, "digest": "0"}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
 
         change = ("flow", "disable", "{env}", "workflow:{flow}")
         with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
-            self.name = "paflow-01"
+            self.name, self.planned = "paflow-01", SETTINGS.flow_id.upper()
             paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
             for more in (["--yes"], ["--dry-run"], [], ["--yes"], ["--dry-run"]):
                 paflow(*change, *more)
@@ -508,9 +508,10 @@ class Recording(Folder):
             with self.assertRaises(run.Stopped):
                 paflow(*change, "--yes", expect=3)
             self.assertFalse(seen[-1])
-            self.name = "Payroll"
-            with self.assertRaises(run.Stopped):
-                paflow(*change, "--dry-run")
+            # The plan of another flow approves nothing, and neither does one with another name.
+            for self.name, self.planned in (("paflow-01", STRANGER), ("Payroll", SETTINGS.flow_id)):
+                with self.assertRaises(run.Stopped):
+                    paflow(*change, "--dry-run")
 
     def test_the_leak_check_takes_nothing_out_of_a_longer_word(self):
         made_up = clean.MADE_UP + "02"

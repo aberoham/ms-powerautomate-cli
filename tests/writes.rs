@@ -1031,7 +1031,18 @@ async fn w21_without_a_copy_nothing_is_deleted() {
     .await;
     let missing = world.config_dir().join("not-there");
     delete(&world, &["--backup-dir", missing.to_str().unwrap()], 1).await;
-    delete(&world, &["--backup-dir", ""], 1).await;
+    let world = deletes(
+        true,
+        row(0, 7),
+        None,
+        "0x80040217",
+        ResponseTemplate::new(204),
+    )
+    .await;
+    let told = delete(&world, &["--backup-dir", ""], 1).await;
+    let why = told["error"]["message"].as_str().unwrap();
+    assert!(why.contains("a value is required"), "{told}");
+    assert!(changes(&world.dataverse).await.is_empty());
     assert!(changes(&world.dataverse).await.is_empty());
 
     let world = deletes(

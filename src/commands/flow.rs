@@ -549,94 +549,94 @@ async fn delete(env: &mut Env, options: &Options, args: DeleteArgs) -> Result<Ou
     let typed = args.change.read(options.target(None))?;
     need_to_change(&typed)?;
     let (target, reference) = typed;
-    let plan =
-        async || {
-            let subject = Subject::find(&session, &target, &reference).await?;
-            subject.ordinary()?;
-            subject.own()?;
-            let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
-            match subject.flow.managed {
-                Some(false) => {}
-                Some(true) => {
-                    return refused(
-                        "the flow is managed: it came with a solution, and goes when that is \
+    let plan = async || {
+        let subject = Subject::find(&session, &target, &reference).await?;
+        subject.ordinary()?;
+        subject.own()?;
+        let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
+        match subject.flow.managed {
+            Some(false) => {}
+            Some(true) => {
+                return refused(
+                    "the flow is managed: it came with a solution, and goes when that is \
                      uninstalled",
-                    )
-                }
-                None => return refused("the service did not say whether the flow is managed"),
+                )
             }
-            match subject.flow.state {
-                State::Off if subject.on_somewhere => return refused(
-                    "one service says that the flow is off and the other that it is on, so it is \
-                     not plainly off",
-                ),
-                State::Off => {}
-                State::On => {
-                    return refused(
-                        "the flow is on. Turn it off first, with 'paflow flow disable', and see \
+            None => return refused("the service did not say whether the flow is managed"),
+        }
+        match subject.flow.state {
+            State::Off if subject.on_somewhere => {
+                return refused(
+                    "the reads do not agree whether the flow is off, so it is not plainly off",
+                )
+            }
+            State::Off => {}
+            State::On => {
+                return refused(
+                    "the flow is on. Turn it off first, with 'paflow flow disable', and see \
                      whether anything misses it",
-                    )
-                }
-                State::Suspended => {
-                    return refused("the service suspended the flow, so it is not plainly off")
-                }
-                State::Deleted | State::Unknown => return Err(state_unknown()),
+                )
             }
-            let at = &subject.at;
-            let typed: String = at.id.chars().take(8).collect();
-            if typed.chars().count() < 8 {
-                return refused("the flow's id is too short to be typed as an approval");
+            State::Suspended => {
+                return refused("the service suspended the flow, so it is not plainly off")
             }
-            let cloud = session.transport.cloud();
-            let resource = at.resource.clone();
-            let mut warnings = vec![
-                "whether a run is still going was not checked. Deleting a flow cancels its runs"
-                    .to_owned(),
-                "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
+            State::Deleted | State::Unknown => return Err(state_unknown()),
+        }
+        let at = &subject.at;
+        let typed: String = at.id.chars().take(8).collect();
+        if typed.chars().count() < 8 {
+            return refused("the flow's id is too short to be typed as an approval");
+        }
+        let cloud = session.transport.cloud();
+        let resource = at.resource.clone();
+        let mut warnings = vec![
+            "whether a run is still going was not checked. Deleting a flow cancels its runs"
+                .to_owned(),
+            "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
              whatever secrets the definition holds"
-                    .to_owned(),
-            ];
-            let on_service = at.surface == Surface::Service;
-            let request = if on_service {
-                warnings.push(
+                .to_owned(),
+        ];
+        let on_service = at.surface == Surface::Service;
+        let request = if on_service {
+            warnings.push(
                 "its run history, its id and its owner cannot be brought back by making the flow \
                  again"
                     .to_owned(),
             );
-                warnings.push(UNGUARDED.to_owned());
-                let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
-                WriteRequest::new(cloud, &DELETE_FLOW, resource, &ids, None, None)?
-            } else {
-                warnings.push(
-                    "whether a flow deleted through Dataverse can be restored has not been tried"
-                        .to_owned(),
-                );
-                let tag = subject.e_tag.clone();
-                WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
-            };
-            // Without a version, the row could not be deleted safely.
-            if !on_service && request.if_match.is_none() {
-                return refused("the service did not say which version of the flow it holds");
-            }
-            let input = PlanInput {
-                command: "flow delete",
-                request,
-                target: subject.target(),
-                fingerprint: subject.fingerprint.clone(),
-                effects: vec![format!(
+            warnings.push(UNGUARDED.to_owned());
+            let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+            WriteRequest::new(cloud, &DELETE_FLOW, resource, &ids, None, None)?
+        } else {
+            warnings.push(
+                "whether a flow deleted through Dataverse can be restored has not been tried"
+                    .to_owned(),
+            );
+            let tag = subject.e_tag.clone();
+            WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
+        };
+        // Without a version, the row could not be deleted safely.
+        if !on_service && request.if_match.is_none() {
+            return refused("the service did not say which version of the flow it holds");
+        }
+        let input = PlanInput {
+            command: "flow delete",
+            request,
+            target: subject.target(),
+            fingerprint: subject.fingerprint.clone(),
+            effects: vec![format!(
                 "Deletes {}, with its run history. An administrator may be able to restore it for \
                  a while.",
                 subject.title()
             )],
-                warnings,
-                consequence: Consequence::Permanent {
-                    typed,
-                    unguarded: on_service && !args.accept_unconditional,
-                },
-            };
-            let plan = WritePlan::new(&session, input);
-            Ok(Planned::Change(Box::new(plan), subject))
+            warnings,
+            consequence: Consequence::Permanent {
+                typed,
+                unguarded: on_service && !args.accept_unconditional,
+            },
         };
+        let plan = WritePlan::new(&session, input);
+        Ok(Planned::Change(Box::new(plan), subject))
+    };
     let tenant = session.credential.tenant_id.clone();
     let folder = args.backup_dir.clone();
     let keep = |env: &mut Env, subject: &Subject| save_copy(env, subject, tenant, folder).map(Some);
@@ -689,12 +689,6 @@ fn save_copy(
     let mut bytes = serde_json::to_vec_pretty(&copy)?;
     bytes.push(b'\n');
     let folder = match folder {
-        // It would stand for the folder that the command runs in.
-        Some(folder) if folder.as_os_str().is_empty() => {
-            return Err(PaflowError::NotSent(
-                "--backup-dir names no folder".to_owned(),
-            ))
-        }
         Some(folder) => folder,
         None => {
             let own = config_dir(env.config_dir.as_deref())?.join("backups");
