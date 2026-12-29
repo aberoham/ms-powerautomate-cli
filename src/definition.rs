@@ -28,8 +28,8 @@ pub struct Definition {
     pub surface: Surface,
     route: &'static Route,
     tenant: Guid,
-    /// The key and the id of where it was read.
-    place: (&'static str, String),
+    /// The keys and the ids of where it was read.
+    place: Vec<(&'static str, String)>,
     /// The service's answer, unchanged.
     pub raw: Vec<u8>,
 }
@@ -44,12 +44,7 @@ pub async fn read(
 ) -> Result<Definition> {
     let transport = &session.transport;
     let found = flow::find(session, place, reference, source).await?;
-    if found.other_kind().is_some() {
-        return Err(PaflowError::message(
-            "that is not an ordinary cloud flow but one of another kind, such as Copilot \
-             Studio's, and this tool does not export those",
-        ));
-    }
+    ordinary(&found)?;
     let on_service = found.seen_on.contains(&Surface::Service);
     let (surface, route) = match on_service {
         true => (Surface::Service, &FLOW),
@@ -64,7 +59,7 @@ pub async fn read(
             let environment = place.environment(surface)?.id.as_str();
             let ids = [environment, id];
             let request = Request::new(transport.cloud(), route, Resource::FlowService, &ids, &[])?;
-            (request, ("environment", environment.to_owned()))
+            (request, vec![("environment", environment.to_owned())])
         }
         _ => {
             let organisation = place.organisation(transport).await?;
@@ -72,21 +67,28 @@ pub async fn read(
             let resource = Resource::Dataverse(organisation.host);
             let query = [("$select", columns.as_str())];
             let request = Request::new(transport.cloud(), route, resource, &[id], &query)?;
-            let at = match organisation.environment {
-                Some(environment) => ("environment", environment.as_str().to_owned()),
-                None => (
-                    "organisation",
-                    organisation.organisation_id.as_str().to_owned(),
-                ),
-            };
+            // An environment can be given another database, so both count.
+            let mut at = vec![(
+                "organisation",
+                organisation.organisation_id.as_str().to_owned(),
+            )];
+            if let Some(environment) = organisation.environment {
+                at.push(("environment", environment.as_str().to_owned()));
+            }
             (request, at)
         }
     };
     let (record, raw) = transport.get_with_bytes(&request).await?;
     flow::hide(transport, &record);
     // The state and the name are those of the very answer that is kept.
-    let now = Flow::read(surface, &record)?;
-    if now.workflow != found.workflow {
+    let now = match surface {
+        Surface::Dataverse => flow::cloud_flow(&record)?,
+        _ => Flow::read(surface, &record)?,
+    };
+    ordinary(&now)?;
+    // Without a row, only the name can tell.
+    let named = now.workflow.is_some() || now.service == found.service;
+    if now.workflow != found.workflow || !named {
         return Err(PaflowError::message(
             "the service answered with another flow than the one asked for",
         ));
@@ -106,6 +108,16 @@ pub async fn read(
         place: at,
         raw,
     })
+}
+
+fn ordinary(flow: &Flow) -> Result<()> {
+    match flow.other_kind() {
+        None => Ok(()),
+        Some(_) => Err(PaflowError::message(
+            "that is not an ordinary cloud flow but one of another kind, such as Copilot \
+             Studio's, and this tool does not export those",
+        )),
+    }
 }
 
 impl Definition {
@@ -133,7 +145,6 @@ impl Definition {
     }
 
     pub fn envelope(&self, read_at: &str) -> Result<Value> {
-        let (place, id) = &self.place;
         let mut envelope = json!({
             "format": FORMAT,
             "read_at": read_at,
@@ -144,7 +155,9 @@ impl Definition {
             "state": self.flow.state,
             "content": self.content()?,
         });
-        envelope[*place] = json!(id);
+        for (place, id) in &self.place {
+            envelope[*place] = json!(id);
+        }
         Ok(envelope)
     }
 }
@@ -175,6 +188,10 @@ impl Saved {
         Ok(Self { envelope, surface })
     }
 
+    pub fn content(&self) -> &Value {
+        &self.envelope["content"]
+    }
+
     /// Compares it with the flow as it is now. Refuses another tenant, place
     /// or flow.
     pub fn compare(&self, now: &Definition) -> Result<Comparison> {
@@ -194,7 +211,10 @@ impl Saved {
         // The one of the flow service can change, so it counts only where no
         // row is stated.
         let id = |envelope: &Value| {
-            let of = |kind: &str| envelope["ids"][kind].as_str().map(str::to_ascii_lowercase);
+            let of = |kind: &'static str| {
+                let id = envelope["ids"][kind].as_str()?;
+                Some((kind, id.to_ascii_lowercase()))
+            };
             of("workflow").or_else(|| of("service"))
         };
         if id(&self.envelope).is_none() || id(&self.envelope) != id(now) {
@@ -211,12 +231,15 @@ impl Saved {
             "$",
             &mut found.content,
         );
-        // The flow service has the state and the name among the rest too.
+        // The flow service has the state and the name among the rest too. They
+        // are told once, and a change that only the content shows stays.
         if self.surface == Surface::Service {
-            let told = ["$.state", "$.displayName"];
-            found
-                .content
-                .retain(|one| !told.contains(&one.path.as_str()));
+            let (state, name) = (found.state.is_some(), found.name.is_some());
+            found.content.retain(|one| match one.path.as_str() {
+                "$.state" => !state,
+                "$.displayName" => !name,
+                _ => true,
+            });
         }
         Ok(found)
     }
@@ -288,31 +311,47 @@ fn below(path: &str, name: &str) -> String {
     match plain {
         true => format!("{path}.{name}"),
         false => {
-            let quoted = name.replace('\\', "\\\\").replace('\'', "\\'");
-            format!("{path}['{quoted}']")
+            // As in a JSON string, but for the quotes.
+            let text = Value::from(name).to_string();
+            let inside = text[1..text.len() - 1].replace("\\\"", "\"");
+            format!("{path}['{}']", inside.replace('\'', "\\'"))
         }
     }
 }
 
 /// Where a value looks like a secret, and like which kind. A best effort: what
-/// it does not find can still be there (R-28).
+/// it does not find can still be there (R-28). What it finds is not printed from
+/// then on, wherever else it stands.
 pub fn secrets(content: &Value, redactor: &Redactor) -> Vec<(String, &'static str)> {
+    /// Anything shorter would take ordinary words out of the output.
+    const SHORTEST: usize = 6;
     let mut found = Vec::new();
     look(content, "$", "", redactor, &mut found);
-    found
+    for (_, _, text) in &found {
+        // The redactor takes each line of a text for a secret of its own.
+        if text.len() >= SHORTEST && !text.contains(['\r', '\n']) {
+            redactor.register(text);
+        }
+    }
+    let told = found.into_iter().map(|(path, kind, _)| (path, kind));
+    told.collect()
 }
 
-fn look(
-    value: &Value,
+fn look<'a>(
+    value: &'a Value,
     path: &str,
     name: &str,
     redactor: &Redactor,
-    found: &mut Vec<(String, &'static str)>,
+    found: &mut Vec<(String, &'static str, &'a str)>,
 ) {
     match value {
         Value::Object(fields) => {
             for (name, value) in fields {
-                look(value, &below(path, name), name, redactor, found);
+                let path = below(path, name);
+                if let Some(kind) = secret_in("", name, redactor) {
+                    found.push((path.clone(), kind, name));
+                }
+                look(value, &path, name, redactor, found);
             }
         }
         Value::Array(items) => {
@@ -322,7 +361,7 @@ fn look(
         }
         Value::String(text) => {
             if let Some(kind) = secret_in(name, text, redactor) {
-                found.push((path.to_owned(), kind));
+                found.push((path.to_owned(), kind, text));
             }
         }
         _ => {}
@@ -381,8 +420,10 @@ fn literal_after(text: &str, key: &str) -> bool {
     })
 }
 
-/// Text without an expression, which would only point to the value.
+/// Text without an expression, which would only point to the value. `@@` stands
+/// for the character itself (Docs).
 fn is_literal(text: &str) -> bool {
+    let text = text.replace("@@", "");
     !text.trim().is_empty() && !text.starts_with('@') && !text.contains("@{")
 }
 

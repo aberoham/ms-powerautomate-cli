@@ -693,7 +693,7 @@ async fn one_row(
 }
 
 /// A row that is one, and not a classic workflow or a business rule.
-fn cloud_flow(record: &Value) -> Result<Flow> {
+pub fn cloud_flow(record: &Value) -> Result<Flow> {
     let is = |column: &str, value| record[column].as_i64() == Some(value);
     if !is("category", CLOUD_FLOW) || !is("type", DEFINITION) {
         return Err(PaflowError::message(

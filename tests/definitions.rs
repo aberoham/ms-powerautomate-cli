@@ -223,7 +223,22 @@ async fn r28_a_secret_in_a_definition_is_pointed_out_and_kept() {
     .await;
     let file = files.at("a.json");
     // `World::run` looks for a canary in what is printed.
-    let told = save(&world, &format!("workflow:{ONE}"), &file, &[], 0).await;
+    let args = [
+        "flow",
+        "definition",
+        ENVIRONMENT,
+        &format!("workflow:{ONE}"),
+        "--out",
+        file.to_str().unwrap(),
+        "--json",
+    ];
+    let run = world.run(&args).await;
+    let warning = run.captured.stderr.text();
+    assert!(
+        warning.contains("looks like a secret") && warning.contains("['X-Api-Key']"),
+        "{warning}"
+    );
+    let told = document(&run, 0);
     let found = told["results"]["possible_secrets"].as_array().unwrap();
     let paths: Vec<&str> = found
         .iter()
@@ -329,7 +344,7 @@ async fn a_comparison_says_where_and_only_when_asked_what() {
     assert_eq!(told["results"]["same"], false);
     assert_eq!(
         told["results"]["state"],
-        json!({"saved": "off", "now": "on"})
+        json!({"path": "state", "change": "changed", "saved": "off", "now": "on"})
     );
     let path = "$.properties.definition.actions['Say it'].inputs";
     assert_eq!(
@@ -375,6 +390,8 @@ async fn a_saved_definition_of_something_else_is_refused() {
     for (key, value, why) in [
         ("tenant", json!(TWO), "another tenant"),
         ("environment", json!(TWO), "another environment"),
+        ("organisation", json!(TWO), "another environment"),
+        ("ids", json!({"service": ONE}), "another flow"),
         ("ids", json!({"workflow": TWO}), "another flow"),
         ("ids", json!({}), "another flow"),
         ("format", json!("paflow.definition/2"), "another version"),
@@ -392,4 +409,123 @@ async fn a_saved_definition_of_something_else_is_refused() {
         let told = diff(&world, &flow, &file, &[], 1).await;
         assert!(told.to_string().contains(why), "{key}: {told}");
     }
+}
+
+/// The answer to the second question for the same flow.
+async fn then(server: &MockServer, at: &str, first: Value, second: Value) {
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(first))
+        .up_to_n_times(1)
+        .mount(server)
+        .await;
+    answer(server, at, &[], 200, second).await;
+}
+
+#[tokio::test]
+async fn the_answer_that_is_kept_is_checked_like_the_first() {
+    // Without a row, only the name says which flow it is.
+    let unlinked = |name: &str| {
+        let mut one = record(json!({"workflowEntityId": null}));
+        one["name"] = json!(name);
+        one
+    };
+    let mut other = row(&stored().to_string());
+    other["modernflowtype"] = json!(1);
+    let mut classic = row(&stored().to_string());
+    classic["category"] = json!(0);
+    let good = row(&stored().to_string());
+    for (surface, first, second, why) in [
+        ("service", unlinked(ONE), unlinked(TWO), "another flow"),
+        (
+            "workflow",
+            good.clone(),
+            other,
+            "not an ordinary cloud flow",
+        ),
+        ("workflow", good, classic, "not a cloud flow"),
+    ] {
+        let (world, files) = (world().await, Files::new());
+        let (server, at) = match surface {
+            "service" => (&world.flow, on_service()),
+            _ => (&world.dataverse, on_dataverse()),
+        };
+        then(server, &at, first, second).await;
+        let told = save(
+            &world,
+            &format!("{surface}:{ONE}"),
+            &files.at("a.json"),
+            &[],
+            1,
+        )
+        .await;
+        assert!(told.to_string().contains(why), "{told}");
+        assert_eq!(files.count(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_comparison_shows_a_secret_nowhere() {
+    let (world, files) = (world().await, Files::new());
+    let (flow, file) = (format!("workflow:{ONE}"), files.at("a.json"));
+    let mut content = stored();
+    let actions = &mut content["properties"]["definition"]["actions"];
+    actions["Call"] = json!({"inputs": {"headers": {"X-Api-Key": "canary-key"}}});
+    actions["https://contoso.example/?code=canary-code"] = json!({"inputs": "one"});
+    let mut now = row(&content.to_string());
+    answer(&world.dataverse, &on_dataverse(), &[], 200, now.clone()).await;
+    save(&world, &flow, &file, &[], 0).await;
+    // The key also stands where nothing tells that it is one, and in the name.
+    let actions = &mut content["properties"]["definition"]["actions"];
+    actions["Say it"]["inputs"] = json!("with canary-key in it");
+    actions["https://contoso.example/?code=canary-code"]["inputs"] = json!("two");
+    now["clientdata"] = json!(content.to_string());
+    now["name"] = json!("canary-key");
+    world.dataverse.reset().await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    answer(&world.dataverse, &on_dataverse(), &[], 200, now).await;
+    // `World::run` looks for a canary in what is printed.
+    let told = diff(&world, &flow, &file, &[], 0).await;
+    assert_eq!(
+        told["results"]["name"],
+        json!({"path": "name", "change": "changed"})
+    );
+    let told = diff(&world, &flow, &file, &["--show-values"], 0).await;
+    assert_eq!(told["results"]["name"]["saved"], "Alpha");
+    assert_eq!(told["results"]["content"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_state_that_no_word_exists_for_is_still_a_difference() {
+    let (world, files) = (world().await, Files::new());
+    let (flow, file) = (format!("service:{ONE}"), files.at("a.json"));
+    let found = record(json!({"state": "Resting"}));
+    answer(&world.flow, &on_service(), &[], 200, found).await;
+    save(&world, &flow, &file, &[], 0).await;
+    let mut saved = files.json("a.json");
+    saved["content"]["state"] = json!("Dreaming");
+    std::fs::write(&file, saved.to_string()).unwrap();
+    let told = diff(&world, &flow, &file, &[], 0).await;
+    assert_eq!(told["results"]["same"], false);
+    assert_eq!(told["results"]["content"][0]["path"], "$.state");
+}
+
+#[tokio::test]
+async fn an_envelope_that_could_not_be_read_again_is_not_written() {
+    let (world, files) = (world().await, Files::new());
+    // The deepest that is read, with nothing left for the envelope.
+    let deep = format!("{}{}", "[".repeat(125), "]".repeat(125));
+    let stored = format!(r#"{{"properties":{{"definition":{{}}}},"deep":{deep}}}"#);
+    answer(&world.dataverse, &on_dataverse(), &[], 200, row(&stored)).await;
+    let flow = format!("workflow:{ONE}");
+    let deeper = stored.replacen(&deep, &format!("[{deep}]"), 1);
+    save(&world, &flow, &files.at("a.json"), &[], 0).await;
+    world.dataverse.reset().await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    answer(&world.dataverse, &on_dataverse(), &[], 200, row(&deeper)).await;
+    let told = save(&world, &flow, &files.at("b.json"), &[], 1).await;
+    assert!(told.to_string().contains("--raw"), "{told}");
+    assert_eq!(files.count(), 1);
 }

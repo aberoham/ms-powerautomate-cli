@@ -197,9 +197,9 @@ impl OneFlow {
     }
 
     /// `list_is_enough` where nothing is wanted that a list does not show.
-    fn need(&self, target: Target, list_is_enough: bool) -> Result<Need> {
+    fn need(&self, target: Target, source: Option<Surface>, list_is_enough: bool) -> Result<Need> {
         let (place, flow) = self.read(target)?;
-        let native = flow::native(&flow, self.source())?;
+        let native = flow::native(&flow, source)?;
         let by_list = list_is_enough && matches!(flow, FlowRef::Name(_));
         match (native, &place) {
             // The Power Platform API lists flows, by name too, and shows none
@@ -235,9 +235,15 @@ impl FlowCommand {
         match self {
             Self::List(args) => need(&target.place(args.environment.as_deref())?, args.source),
             Self::Get(flow) | Self::Definition(DefinitionArgs { flow, .. }) => {
-                flow.need(target, matches!(self, Self::Get(_)))
+                flow.need(target, flow.source(), matches!(self, Self::Get(_)))
             }
-            Self::Diff(args) => args.read()?.0.need(target, false),
+            Self::Diff(args) => {
+                let (flow, file) = args.read()?;
+                // The file names the service. One that is not there yet leaves
+                // both.
+                let source = saved_file(file).ok().map(|saved| saved.surface);
+                flow.need(target, source, false)
+            }
         }
     }
 }
@@ -363,7 +369,7 @@ async fn definition(env: &mut Env, options: &Options, args: DefinitionArgs) -> R
     let source = args.flow.source();
     let (place, reference) = args.flow.open(env, options, &session, source).await?;
     let found = definition::read(&session, &place, &reference, source).await?;
-    // `--raw` keeps also what cannot be read as an envelope.
+    // `--raw` keeps also what cannot be made an envelope.
     let content = match args.raw {
         true => found.content().ok(),
         false => Some(found.content()?),
@@ -373,12 +379,17 @@ async fn definition(env: &mut Env, options: &Options, args: DefinitionArgs) -> R
         false => {
             let envelope = found.envelope(&env.clock.now().to_string())?;
             let mut text = serde_json::to_vec_pretty(&envelope)?;
+            // The envelope is one level deeper than what was read.
+            definition::strict(&text).map_err(|error| {
+                error.context(
+                    "this version could not read the envelope again; --raw saves the answer",
+                )
+            })?;
             text.push(b'\n');
             file.append(&text)?;
         }
     }
-    let bytes = file.written();
-    let saved = file.place()?;
+    // A warning that cannot be printed leaves no file.
     let secrets = content
         .as_ref()
         .map(|content| definition::secrets(content, &env.redactor));
@@ -387,8 +398,8 @@ async fn definition(env: &mut Env, options: &Options, args: DefinitionArgs) -> R
         Some(found) => {
             writeln!(
                 env.stderr,
-                "warning: the file holds what looks like a secret. This check does not find every \
-                 one."
+                "warning: the definition holds what looks like a secret. This check does not find \
+                 every one."
             )?;
             for (path, kind) in found {
                 writeln!(env.stderr, "  {}: {kind}", sanitize(path))?;
@@ -399,6 +410,8 @@ async fn definition(env: &mut Env, options: &Options, args: DefinitionArgs) -> R
             "warning: the answer could not be looked through for secrets"
         )?,
     }
+    let bytes = file.written();
+    let saved = file.place()?;
     let kind_unknown = found.surface == Surface::Dataverse && found.flow.modern_flow_type.is_none();
     if kind_unknown {
         writeln!(
@@ -487,6 +500,9 @@ async fn diff(env: &mut Env, options: &Options, args: DiffArgs) -> Result<Outcom
         })?;
     let now = definition::read(&session, &place, &reference, surface).await?;
     let compared = saved.compare(&now)?;
+    // From here on, what either of them holds is not printed anywhere.
+    definition::secrets(saved.content(), &env.redactor);
+    definition::secrets(&now.content()?, &env.redactor);
     let mut rows = Vec::new();
     for difference in &compared.content {
         let name = last_name(&difference.path);
@@ -498,11 +514,18 @@ async fn diff(env: &mut Env, options: &Options, args: DiffArgs) -> Result<Outcom
         rows.push(row);
     }
     // The two that are not a part of the content come first.
-    let own = |name: &str, change: &Change| {
+    let own = |name: &str, change: &Change, values: bool| {
         let (saved, now) = change.as_ref()?;
-        Some(json!({ "path": name, "change": "changed", "saved": saved, "now": now }))
+        let mut row = json!({ "path": name, "change": "changed" });
+        if values {
+            row["saved"] = shown_value(env, name, Some(saved));
+            row["now"] = shown_value(env, name, Some(now));
+        }
+        Some(row)
     };
-    let (state, name) = (own("state", &compared.state), own("name", &compared.name));
+    // A state is one of this tool's own words. A name is a maker's.
+    let state = own("state", &compared.state, true);
+    let name = own("name", &compared.name, args.show_values);
     for row in state.iter().chain(&name).chain(&rows) {
         let text = |key: &str| match &row[key] {
             Value::Null => String::new(),
@@ -519,8 +542,8 @@ async fn diff(env: &mut Env, options: &Options, args: DiffArgs) -> Result<Outcom
     let document = json!({
         "same": same,
         "source": saved.surface.name().as_str(),
-        "state": compared.state.map(|(saved, now)| json!({ "saved": saved, "now": now })),
-        "name": compared.name.map(|(saved, now)| json!({ "saved": saved, "now": now })),
+        "state": state,
+        "name": name,
         "content": rows,
     });
     let title = match same {

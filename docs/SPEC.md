@@ -443,7 +443,8 @@ missing is exported with a note that its kind is unknown.
 as the envelope. It refuses an envelope from another tenant, environment, organisation or flow, or of a format
 it does not know. It compares `content` alone, reports a change of state separately, and prints
 what differs by JSON path, without values unless `--show-values` is given. A value that looks like a
-secret is not shown even then: this goes to a terminal or a log. Differences do not change the exit
+secret is not shown even then, nor anywhere else in what is printed: this goes to a terminal or a log. A
+change of name is a value too. Differences do not change the exit
 code; `same` in the JSON says whether there are any.
 
 #### Administration
@@ -713,7 +714,7 @@ A definition is the thing people will keep and compare. Three formats, never mix
 | Format | Made by | Holds |
 |---|---|---|
 | **raw** | `flow definition --raw` | The bytes of the service's answer, unchanged. From Dataverse that is a row whose `clientdata` is itself JSON in a string (Docs) |
-| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" or "organisation", "source": {"surface", "route"}, "ids", "name", "state", "content"}` |
+| **envelope** | `flow definition` | `{"format": "paflow.definition/1", "read_at", "tenant", "environment" and, from Dataverse, "organisation", "source": {"surface", "route"}, "ids", "name", "state", "content"}` |
 | **backup** | a write, before it replaces or removes | section 7 |
 
 - **`content` is what the surface stored, decoded and otherwise untouched.** From Dataverse it is
@@ -727,7 +728,9 @@ A definition is the thing people will keep and compare. Three formats, never mix
   Dataverse sample carries `authentication` and `host.connectionName` (Docs). Which is stored
   where, for a flow with connections, is not settled (Q14). The tool records and never converts, and `flow diff` compares only
   envelopes of one surface.
-- **`--raw` does not depend on the decoder.** It keeps the bytes of the answer. The answer is read into
+- **`--raw` keeps the bytes of the answer,** also where the definition in it cannot be made an envelope. The
+  answer as a whole must still be JSON that the tool can read, because that is how it knows that it is
+  the right flow. The answer is read into
   memory and not into a second file, which would be one more copy of what a maker typed. The limit is
   64 MiB in place of the 8 MiB of section 4.5, because the answer that carries a definition is larger
   than the definition: `clientdata` arrives escaped inside a string.
