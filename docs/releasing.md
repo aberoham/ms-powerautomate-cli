@@ -42,7 +42,7 @@ waits for the maintainer's approval. The job that builds never sees them. The jo
 and starts the finished program only after the credentials are gone.
 
 **Where it runs.** On GitHub's Intel image, or on the maintainer's own Apple silicon runner when the variable
-`MAC_RUNNER` names it. The pull-request checks run on the Intel image. The first run of the finished Apple
+`MAC_RUNNER` names it. The checks of a pull request run there too, except those of a fork or a bot, which always get the Intel image. Without the variable, the first run of the finished Apple
 silicon program is the release's own check in step 4.
 
 How the environment, the credentials and the tag rules are set up is in the tap's
