@@ -6,12 +6,18 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use clap::{error::ErrorKind, Args, CommandFactory, Parser, Subcommand};
 use serde_json::{json, Value};
 
-use crate::env::Env;
+use crate::commands::auth::AuthCommand;
+use crate::commands::Options;
+use crate::env::{Env, TOKEN_STORE};
 use crate::error::{PaflowError, Result};
+use crate::files::{Existing, NewFile};
+use crate::http::Exchange;
 use crate::output::{
     error_value, sanitize, sanitize_multiline, Completeness, Document, OutputFormat, OutputOptions,
 };
@@ -23,8 +29,8 @@ use crate::output::{
     name = "paflow",
     // Fixed, so usage reads `paflow` and not `paflow.exe` on Windows.
     bin_name = "paflow",
-    about = "Power Automate cloud flows from the terminal. Under construction: it does nothing \
-with a tenant yet",
+    about = "Power Automate cloud flows from the terminal. Under construction: so far it signs in \
+and out",
     // `--version` and `-V` print what `paflow version` prints (version_line).
     version = VERSION,
     propagate_version = true,
@@ -64,10 +70,53 @@ goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
 [env: PAFLOW_PLAIN=true]"
     )]
     plain: bool,
+    #[arg(
+        long,
+        global = true,
+        value_name = "NAME",
+        help = "Act as this signed-in account [env: PAFLOW_ACCOUNT]"
+    )]
+    account: Option<String>,
+    #[arg(
+        long,
+        global = true,
+        help = "Never ask anything: a command that would ask fails [env: PAFLOW_NO_INPUT=true]"
+    )]
+    no_input: bool,
+    #[arg(
+        long,
+        global = true,
+        value_name = "SECONDS",
+        help = "How long one request may take, 1 to 600; 60 by default [env: PAFLOW_TIMEOUT]"
+    )]
+    timeout: Option<String>,
+    #[arg(
+        long,
+        global = true,
+        value_name = "FILE",
+        help = "Trust the certificates of this PEM file too [env: PAFLOW_CA_BUNDLE]"
+    )]
+    ca_bundle: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Say on standard error what was asked of which service, with no address, name or \
+content [env: PAFLOW_VERBOSE=true]"
+    )]
+    verbose: bool,
+    #[arg(
+        long,
+        global = true,
+        value_name = "DIR",
+        help = "Write the same to a new file in this folder, as JSON [env: PAFLOW_TRACE]"
+    )]
+    trace: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Subcommand)]
 enum Command {
+    #[command(subcommand, about = "Sign in and out, and see what a sign-in covers")]
+    Auth(AuthCommand),
     #[command(about = "Print the version, commit and build target")]
     Version,
 }
@@ -80,6 +129,12 @@ struct FlagDefaults {
     json: bool,
     results_only: bool,
     plain: bool,
+    no_input: bool,
+    verbose: bool,
+    account: Option<String>,
+    timeout: Option<String>,
+    ca_bundle: Option<PathBuf>,
+    trace: Option<PathBuf>,
 }
 
 impl FlagDefaults {
@@ -87,7 +142,25 @@ impl FlagDefaults {
         let flag = |name: &str| {
             variable(vars, name).ok_or_else(|| format!("{name} must be true or false (or 1 or 0)"))
         };
+        let set = |name: &str| vars.get(name).filter(|value| !value.is_empty());
+        let text = |name: &str| {
+            set(name)
+                .map(|value| {
+                    let text = value.to_str().map(str::to_owned);
+                    text.ok_or_else(|| format!("{name} is not text"))
+                })
+                .transpose()
+        };
+        if set(TOKEN_STORE).is_some_and(|value| value != "file" && value != "system") {
+            return Err(format!("{TOKEN_STORE} must be system or file"));
+        }
         Ok(Self {
+            no_input: flag("PAFLOW_NO_INPUT")?,
+            verbose: flag("PAFLOW_VERBOSE")?,
+            account: text("PAFLOW_ACCOUNT")?,
+            timeout: text("PAFLOW_TIMEOUT")?,
+            ca_bundle: set("PAFLOW_CA_BUNDLE").map(PathBuf::from),
+            trace: set("PAFLOW_TRACE").map(PathBuf::from),
             json: flag("PAFLOW_JSON")?,
             results_only: flag("PAFLOW_RESULTS_ONLY")?,
             plain: flag("PAFLOW_PLAIN")?,
@@ -166,12 +239,84 @@ where
     drive(
         env,
         &args,
-        Cli::try_parse_from(&args).map(|cli| (cli.globals, cli.command)),
-        async |env: &mut Env, options: &OutputOptions, command: Command| match command {
-            Command::Version => version(env, options),
+        Cli::try_parse_from(&args).map(|cli| (cli.globals.clone(), (cli.globals, cli.command))),
+        async |env: &mut Env, output: &OutputOptions, (globals, command)| {
+            dispatch(env, output, &globals, command).await
         },
     )
     .await
+}
+
+async fn dispatch(
+    env: &mut Env,
+    output: &OutputOptions,
+    globals: &GlobalArgs,
+    command: Command,
+) -> Result<Outcome> {
+    // Read once already, by `drive`, which refused what cannot be read.
+    let defaults = FlagDefaults::from_vars(&env.vars).map_err(PaflowError::message)?;
+    let timeout = match globals.timeout.as_ref().or(defaults.timeout.as_ref()) {
+        None => crate::http::DEFAULT_TIMEOUT,
+        Some(text) => text
+            .trim()
+            .parse()
+            .ok()
+            .filter(|seconds| (1..=600).contains(seconds))
+            .map(Duration::from_secs)
+            .ok_or_else(|| {
+                PaflowError::message("--timeout must be a number of seconds from 1 to 600")
+            })?,
+    };
+    let options = Options {
+        output: *output,
+        account: globals.account.clone().or(defaults.account),
+        timeout,
+        no_input: globals.no_input || defaults.no_input,
+        ca_bundle: globals.ca_bundle.clone().or(defaults.ca_bundle),
+    };
+    let trace = globals.trace.clone().or(defaults.trace);
+    if let Some(folder) = &trace {
+        // Before anything is sent, so that a wrong folder costs nothing.
+        crate::files::ensure_private_dir(folder)
+            .map_err(|error| error.context("the folder for --trace cannot be used"))?;
+    }
+    let result = match command {
+        Command::Version => version(env, output),
+        Command::Auth(command) => crate::commands::auth::run(env, &options, command).await,
+    };
+    let exchanges = env.exchanges.take();
+    if globals.verbose || defaults.verbose {
+        for exchange in &exchanges {
+            writeln!(env.stderr, "{exchange}")?;
+        }
+    }
+    if let Some(folder) = &trace {
+        if let Err(error) = write_trace(env, folder, &exchanges) {
+            writeln!(
+                env.stderr,
+                "warning: the trace was not written: {}",
+                safe_message(env, &error)
+            )?;
+        }
+    }
+    result
+}
+
+/// One file for each command. A command that is interrupted writes none.
+fn write_trace(env: &Env, folder: &Path, exchanges: &[Exchange]) -> Result<()> {
+    let records: Vec<Value> = exchanges.iter().map(Exchange::record).collect();
+    let Some((_, bytes)) = printable(env, &json!(records), true) else {
+        return Err(PaflowError::message("it holds a secret"));
+    };
+    let name = format!(
+        "paflow-trace-{}-{}.json",
+        env.clock.now().as_millisecond(),
+        std::process::id()
+    );
+    let limit = bytes.len() as u64;
+    let mut file = NewFile::create(&folder.join(name), Existing::Keep, limit)?;
+    file.append(&bytes)?;
+    file.place().map(drop)
 }
 
 /// Parses, runs and prints one command line: the flag defaults from
@@ -435,8 +580,7 @@ impl Printer {
 /// An error's text with no query of an address and no registered secret,
 /// percent-encoded ones included.
 fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
-    let message = crate::redact::urls_in_text(&error.to_string(), &env.redactor);
-    env.redactor.redact_encoded(&message)
+    crate::redact::message_for_people(&error.to_string(), &env.redactor)
 }
 
 /// A JSON document as it will be printed: strings redacted as values, then

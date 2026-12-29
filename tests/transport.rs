@@ -11,7 +11,9 @@ use async_trait::async_trait;
 use ms_powerautomate_cli::cloud::{OrgHost, PUBLIC};
 use ms_powerautomate_cli::env::{test_epoch, Clock, ManualClock};
 use ms_powerautomate_cli::error::{ErrorKind, PaflowError};
-use ms_powerautomate_cli::http::{HttpClient, Settings, Transport, MAX_RESPONSE_BYTES};
+use ms_powerautomate_cli::http::{
+    ExchangeLog, HttpClient, Settings, Transport, MAX_RESPONSE_BYTES,
+};
 use ms_powerautomate_cli::odata::ODataLiteral;
 use ms_powerautomate_cli::output::{error_value, Completeness, Reason, SourceStatus};
 use ms_powerautomate_cli::redact::Redactor;
@@ -108,6 +110,7 @@ impl TokenProvider for Tokens {
 }
 
 struct World {
+    exchanges: Arc<ExchangeLog>,
     server: MockServer,
     clock: Arc<ManualClock>,
     tokens: Arc<Tokens>,
@@ -133,6 +136,7 @@ impl World {
             "contoso.crm.dynamics.com",
         ];
         let clock = Arc::new(ManualClock::new(test_epoch()));
+        let exchanges = Arc::new(ExchangeLog::default());
         let tokens = Arc::new(Tokens {
             caller,
             renewals: AtomicUsize::new(0),
@@ -150,8 +154,10 @@ impl World {
             tokens.clone(),
             Arc::new(Redactor::new()),
             clock.clone(),
+            exchanges.clone(),
         );
         Self {
+            exchanges,
             server,
             clock,
             tokens,
@@ -646,6 +652,7 @@ async fn r17_a_wait_can_be_interrupted() {
         world.tokens.clone(),
         Arc::new(Redactor::new()),
         Arc::new(Stuck),
+        Arc::default(),
     );
     // As `cli::drive` does it: whatever ends first drops the other.
     let request = one();
@@ -721,7 +728,7 @@ async fn r27_what_is_kept_of_a_request_names_nobody() {
     let query = [("$filter", "canary-filter")];
     let request = Request::new(&PUBLIC, &LIST, Resource::FlowService, &ids, &query).unwrap();
     let _ = world.transport.list(&request, None, None).await;
-    let exchanges = world.transport.take_exchanges();
+    let exchanges = world.exchanges.take();
     assert_eq!(exchanges.len(), 2);
     for exchange in &exchanges {
         for shown in [
@@ -737,7 +744,7 @@ async fn r27_what_is_kept_of_a_request_names_nobody() {
         exchanges[0].record()["request_ids"]["x-ms-request-id"],
         "id-0001"
     );
-    assert!(world.transport.take_exchanges().is_empty());
+    assert!(world.exchanges.take().is_empty());
 }
 
 #[tokio::test]
@@ -798,6 +805,7 @@ async fn a_host_that_cannot_be_reached_is_tried_three_times_and_named() {
         world.tokens.clone(),
         Arc::new(Redactor::new()),
         world.clock.clone(),
+        Arc::default(),
     );
     let error = transport.get(&one()).await.unwrap_err();
     assert!(

@@ -27,8 +27,10 @@ use serde_json::Value;
 
 use crate::error::{PaflowError, Result};
 use crate::files::{
-    check_dir_kind, ensure_private_dir, is_link_like, normalise, refusal, replace_own_file, shown,
+    check_dir_kind, ensure_private_dir, is_link_like, normalise, refusal, replace_own_file,
+    same_file, shown,
 };
+use crate::ids::Guid;
 use crate::redact::Redactor;
 
 /// The directory name under the platform configuration and data roots.
@@ -44,9 +46,55 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub struct Config {
     #[serde(default = "schema_version")]
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_account: Option<String>,
+    /// By sign-in name, in lower case. The credentials are elsewhere.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub accounts: BTreeMap<String, Account>,
     /// Keys this release does not read, kept as they were.
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
+}
+
+/// Whom a sign-in name stands for. It is bound to one person and one app
+/// registration until `auth logout`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub cloud: String,
+    pub tenant_id: Guid,
+    pub oid: Guid,
+    pub client_id: Guid,
+    pub signed_in_at: String,
+    /// Which credential store holds the sign-in: `system` or `file`. It has no
+    /// default: a guess would let a logout miss a credential in a file.
+    pub store: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl Account {
+    /// Refuses a store that does not hold this sign-in: a logout there would
+    /// find nothing, and leave the credential behind.
+    pub fn check_store(&self, in_use: &str) -> Result<()> {
+        if self.store == in_use {
+            return Ok(());
+        }
+        Err(PaflowError::message(match self.store.as_str() {
+            "file" => {
+                "this sign-in is kept in a file; set PAFLOW_TOKEN_STORE=file to use it or to sign \
+                 out"
+            }
+            _ => {
+                "this sign-in is kept in the system's credential store; unset PAFLOW_TOKEN_STORE to \
+                 use it or to sign out"
+            }
+        }))
+    }
+
+    /// Its key in the credential store.
+    pub fn store_key(&self) -> String {
+        crate::credential::store_key(&self.cloud, &self.tenant_id, &self.oid, &self.client_id)
+    }
 }
 
 fn schema_version() -> u32 {
@@ -57,12 +105,46 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: SCHEMA_VERSION,
+            default_account: None,
+            accounts: BTreeMap::new(),
             extra: BTreeMap::new(),
         }
     }
 }
 
 impl Config {
+    /// The account to act as: the one asked for, else the default one, else
+    /// the only one.
+    pub fn account(&self, asked: Option<&str>) -> Result<(&str, &Account)> {
+        let known = || self.accounts.keys().cloned().collect::<Vec<_>>().join(", ");
+        if self.accounts.is_empty() {
+            return Err(PaflowError::NotSignedIn);
+        }
+        let name = match (asked, &self.default_account) {
+            (Some(asked), _) => asked.trim().to_lowercase(),
+            (None, Some(name)) => name.clone(),
+            (None, None) if self.accounts.len() == 1 => {
+                self.accounts.keys().next().cloned().unwrap_or_default()
+            }
+            (None, None) => {
+                return Err(PaflowError::message(format!(
+                    "there is no default account; pass --account, or set one with 'paflow auth \
+                     default'. Signed in: {}",
+                    known()
+                )))
+            }
+        };
+        self.accounts
+            .get_key_value(&name)
+            .map(|(name, account)| (name.as_str(), account))
+            .ok_or_else(|| {
+                PaflowError::message(format!(
+                    "no account of that name is signed in. Signed in: {}",
+                    known()
+                ))
+            })
+    }
+
     /// Loads `config.json` from `dir`. A missing directory or file is the
     /// default configuration. A linked directory or file is refused. Modes
     /// readable by others are tightened, with a warning written to
@@ -333,21 +415,6 @@ fn repair_unreadable(path: &Path, expected: &fs::Metadata, warnings: &mut dyn Wr
     )?;
     handle.set_permissions(fs::Permissions::from_mode(0o600))?;
     Ok(())
-}
-
-/// Whether two metadata records describe the same file. On Unix this is
-/// the device and inode; elsewhere the size and modification time, a
-/// weaker check, since Windows reports file ids only through unstable APIs.
-fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        first.dev() == second.dev() && first.ino() == second.ino()
-    }
-    #[cfg(not(unix))]
-    {
-        first.len() == second.len() && first.modified().ok() == second.modified().ok()
-    }
 }
 
 #[cfg(test)]

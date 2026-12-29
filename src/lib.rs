@@ -2,9 +2,12 @@
 //! tests and is not a stable API. `cli::execute_with` and `env::Env` are the
 //! in-process test harness.
 
+pub mod auth;
 pub mod cli;
 pub mod cloud;
+pub mod commands;
 pub mod config;
+pub mod credential;
 pub mod env;
 pub mod error;
 pub mod files;

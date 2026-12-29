@@ -43,6 +43,14 @@ const CHUNK_BYTES: Option<usize> = Some(2560);
 const CHUNK_BYTES: Option<usize> = None;
 
 pub trait CredentialStore: Send + Sync {
+    /// What a person is told about where credentials are.
+    fn kind(&self) -> &'static str {
+        "the system's credential store"
+    }
+    /// The value of `PAFLOW_TOKEN_STORE` that chooses it.
+    fn name(&self) -> &'static str {
+        "system"
+    }
     fn get_password(&self, key: &str) -> Result<Option<String>>;
     fn set_password(&self, key: &str, value: &str) -> Result<()>;
     fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>>;
@@ -298,6 +306,152 @@ struct ChunkHeader {
 
 const SLOTS: [u8; 2] = [0, 1];
 
+/// One file for each key, with mode 0600 in a folder with mode 0700, and not
+/// encrypted. Used only where `PAFLOW_TOKEN_STORE=file` asks for it (D8). On
+/// Windows the files rely on the access list of the user's profile.
+#[derive(Debug, Clone)]
+pub struct FileStore(std::path::PathBuf);
+
+impl FileStore {
+    pub fn new(folder: std::path::PathBuf) -> Self {
+        Self(folder)
+    }
+
+    fn path(&self, key: &str) -> Result<std::path::PathBuf> {
+        let plain = !key.is_empty()
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+        if !plain {
+            return Err(PaflowError::message(
+                "internal error: this credential key cannot be a file name",
+            ));
+        }
+        Ok(self.0.join(format!("{key}.json")))
+    }
+
+    /// What is in the file, or `None` when there is none. A link, a file with
+    /// a second name, and one that others can read are refused. The file that
+    /// is read is the one that was looked at.
+    fn read(&self, path: &Path) -> Result<Option<Vec<u8>>> {
+        let Some(folder) = crate::files::check_dir_kind(&self.0)? else {
+            return Ok(None);
+        };
+        let expected = match std::fs::symlink_metadata(path) {
+            Ok(found) => found,
+            // Also in a folder that others can open: a logout has to be able
+            // to see that the credential is gone.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        private(&self.0, &folder, "chmod 700")?;
+        if crate::files::is_link_like(&expected) || !expected.is_file() {
+            return Err(crate::files::refusal(path, "is not a plain file"));
+        }
+        let mut file = std::fs::File::open(path)?;
+        let opened = file.metadata()?;
+        if !crate::files::same_file(&expected, &opened) {
+            return Err(crate::files::refusal(
+                path,
+                "changed while it was being opened",
+            ));
+        }
+        private(path, &opened, "chmod 600")?;
+        #[cfg(unix)]
+        if std::os::unix::fs::MetadataExt::nlink(&opened) > 1 {
+            return Err(crate::files::refusal(
+                path,
+                "has a second name (a hard link)",
+            ));
+        }
+        let mut contents = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut contents)?;
+        Ok(Some(contents))
+    }
+}
+
+/// Refuses what others can open. Windows has no such mode.
+fn private(path: &Path, found: &std::fs::Metadata, repair: &str) -> Result<()> {
+    #[cfg(unix)]
+    if std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o077 != 0 {
+        return Err(crate::files::refusal(
+            path,
+            &format!(
+                "can be read by others, and it holds a credential; run {repair} on it, or sign in \
+                 again if somebody may have read it"
+            ),
+        ));
+    }
+    #[cfg(not(unix))]
+    let _ = (path, found, repair);
+    Ok(())
+}
+
+impl CredentialStore for FileStore {
+    fn kind(&self) -> &'static str {
+        "files that are not encrypted (PAFLOW_TOKEN_STORE=file)"
+    }
+
+    fn name(&self) -> &'static str {
+        "file"
+    }
+
+    /// A file has no limit, on Windows either.
+    fn chunk_bytes(&self) -> Option<usize> {
+        None
+    }
+
+    fn get_password(&self, key: &str) -> Result<Option<String>> {
+        self.get_secret(key)?
+            .map(|bytes| {
+                String::from_utf8(bytes)
+                    .map_err(|_| PaflowError::CredentialEncoding("the file is not text".to_owned()))
+            })
+            .transpose()
+    }
+
+    fn set_password(&self, key: &str, value: &str) -> Result<()> {
+        self.set_secret(key, value.as_bytes())
+    }
+
+    fn get_secret(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        self.read(&self.path(key)?)
+    }
+
+    fn set_secret(&self, key: &str, value: &[u8]) -> Result<()> {
+        let path = self.path(key)?;
+        crate::files::ensure_private_dir(&self.0)?;
+        crate::files::replace_own_file(&path, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<bool> {
+        crate::files::check_dir_kind(&self.0)?;
+        let path = self.path(key)?;
+        // Removing one of two names would leave the credential under the other.
+        if let Ok(found) = std::fs::symlink_metadata(&path) {
+            if crate::files::is_link_like(&found) {
+                return Err(crate::files::refusal(
+                    &path,
+                    "is a link; remove it yourself",
+                ));
+            }
+            #[cfg(unix)]
+            if std::os::unix::fs::MetadataExt::nlink(&found) > 1 {
+                return Err(crate::files::refusal(
+                    &path,
+                    "has a second name (a hard link), which would keep the credential; remove \
+                     that one first",
+                ));
+            }
+        }
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
 pub fn store_value(store: &dyn CredentialStore, key: &str, value: &str) -> Result<()> {
     let _lock = store.lock()?;
     store_value_inner(store, key, value, store.chunk_bytes(), false)
@@ -420,16 +574,35 @@ fn store_value_inner(
                 Some(header) if header.slot == 0 => 1,
                 _ => 0,
             };
-            for (index, chunk) in chunks.iter().enumerate() {
-                store.set_secret(&chunk_key(key, slot, index), chunk)?;
-            }
-            // An earlier interrupted write may have left longer data here.
-            delete_chunks(store, key, slot, chunks.len())?;
             let header = serde_json::to_string(&ChunkHeader {
                 chunks: chunks.len(),
                 slot,
             })?;
-            store.set_password(key, &header)?;
+            let write = || {
+                for (index, chunk) in chunks.iter().enumerate() {
+                    store.set_secret(&chunk_key(key, slot, index), chunk)?;
+                }
+                // An earlier interrupted write may have left longer data here.
+                delete_chunks(store, key, slot, chunks.len())?;
+                store.set_password(key, &header)
+            };
+            if let Err(error) = write() {
+                // Chunks that no header names are secrets nobody can find.
+                // They stay only if the header is in place after all.
+                let left = match stored_header(store, key, repair) {
+                    Ok(Some(current)) if current.slot == slot => Ok(()),
+                    Ok(_) => delete_chunks(store, key, slot, 0),
+                    Err(unreadable) => Err(unreadable),
+                };
+                return Err(match left {
+                    Ok(()) => error,
+                    Err(why) => error.context(format!(
+                        "parts of the sign-in may be left in {} under names that start with \
+                         {key}, because they could not be removed ({why}). Remove them yourself",
+                        store.kind()
+                    )),
+                });
+            }
             // The new header is live; the other slot now holds only old data.
             delete_chunks(store, key, 1 - slot, 0)
         }
@@ -495,12 +668,16 @@ fn read_chunks(store: &dyn CredentialStore, key: &str, slot: u8, count: usize) -
 
 /// Delete every chunk in `slot` from `start` to the bound. The sweep does not
 /// stop at the first absent entry, because an interrupted cleanup can leave
-/// later chunks behind a gap, and those hold pieces of a refresh token.
+/// later chunks behind a gap, and those hold pieces of a refresh token. Nor
+/// does it stop at one that cannot be deleted, which it reports at the end.
 fn delete_chunks(store: &dyn CredentialStore, key: &str, slot: u8, start: usize) -> Result<()> {
+    let mut failed = Ok(());
     for index in start..MAX_CHUNKS {
-        store.delete(&chunk_key(key, slot, index))?;
+        if let Err(error) = store.delete(&chunk_key(key, slot, index)) {
+            failed = failed.and(Err(error));
+        }
     }
-    Ok(())
+    failed
 }
 
 /// A credential store held in memory, for tests. It never touches the
@@ -513,6 +690,7 @@ pub struct MemoryStore {
     fail_writes: AtomicBool,
     fail_deletes: AtomicBool,
     fail_headers: AtomicBool,
+    fail_first_chunk_deletion: AtomicBool,
     chunk_bytes: Option<usize>,
     /// Password entries are kept as UTF-16LE, as keyring's Windows backend
     /// stores them; secret entries stay raw.
@@ -529,6 +707,7 @@ impl Default for MemoryStore {
             fail_writes: AtomicBool::default(),
             fail_deletes: AtomicBool::default(),
             fail_headers: AtomicBool::default(),
+            fail_first_chunk_deletion: AtomicBool::default(),
             chunk_bytes: CHUNK_BYTES,
             utf16_passwords: cfg!(windows),
         }
@@ -572,6 +751,11 @@ impl MemoryStore {
     /// write that stops after its chunks and before its header.
     pub fn fail_headers(&self, fail: bool) {
         self.fail_headers.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes the first chunk of a slot impossible to delete.
+    pub fn fail_first_chunk_deletion(&self, fail: bool) {
+        self.fail_first_chunk_deletion.store(fail, Ordering::SeqCst);
     }
 
     pub fn remove(&self, key: &str) {
@@ -667,7 +851,10 @@ impl CredentialStore for MemoryStore {
         let is_chunk = key
             .rsplit_once(':')
             .is_some_and(|(_, last)| last.chars().all(|c| c.is_ascii_digit()));
-        if self.fail_deletes.load(Ordering::SeqCst) && !is_chunk {
+        let first = is_chunk && key.ends_with(":0");
+        if (self.fail_deletes.load(Ordering::SeqCst) && !is_chunk)
+            || (self.fail_first_chunk_deletion.load(Ordering::SeqCst) && first)
+        {
             return Err(PaflowError::message(
                 "the in-memory credential store refused the deletion",
             ));

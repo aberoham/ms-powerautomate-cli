@@ -274,6 +274,21 @@ pub(crate) fn refusal(path: &Path, reason: &str) -> PaflowError {
     PaflowError::message(format!("{} {reason}", shown(path)))
 }
 
+/// Whether two metadata records describe the same file. On Unix this is
+/// the device and inode; elsewhere the size and modification time, a
+/// weaker check, since Windows reports file ids only through unstable APIs.
+pub(crate) fn same_file(first: &fs::Metadata, second: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        first.dev() == second.dev() && first.ino() == second.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        first.len() == second.len() && first.modified().ok() == second.modified().ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

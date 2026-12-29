@@ -15,6 +15,13 @@ const VARIABLES: &[&str] = &[
     "PAFLOW_RESULTS_ONLY",
     "PAFLOW_PLAIN",
     "PAFLOW_CONFIG_DIR",
+    "PAFLOW_ACCOUNT",
+    "PAFLOW_VERBOSE",
+    "PAFLOW_TIMEOUT",
+    "PAFLOW_NO_INPUT",
+    "PAFLOW_TRACE",
+    "PAFLOW_CA_BUNDLE",
+    "PAFLOW_TOKEN_STORE",
 ];
 
 #[test]

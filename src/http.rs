@@ -29,7 +29,7 @@ use crate::error::{is_plain_code, ApiError, ErrorKind, PaflowError, Result};
 use crate::origin::Origin;
 use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
-use crate::redact::{urls_in_text, Redactor};
+use crate::redact::{message_for_people, Redactor};
 use crate::routes::{Paging, Request, Route, Service, SizeParameter};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
 
@@ -60,6 +60,11 @@ const REQUEST_ID_HEADERS: &[&str] = &[
 pub struct HttpClient(reqwest::Client);
 
 impl HttpClient {
+    /// For `auth.rs`, whose requests are not routes.
+    pub(crate) fn client(&self) -> &reqwest::Client {
+        &self.0
+    }
+
     /// `ca_bundle` is a PEM file of certificates to trust besides the
     /// system's. Nothing turns the check off.
     pub fn new(ca_bundle: Option<&Path>) -> Result<Self> {
@@ -102,6 +107,17 @@ pub struct Settings {
     pub host_map: Option<BTreeMap<String, Url>>,
 }
 
+impl Settings {
+    /// Where a request to `url` really goes. `None` when a map leaves its
+    /// host out.
+    pub(crate) fn wire(&self, url: &Url) -> Option<Url> {
+        match &self.host_map {
+            None => Some(url.clone()),
+            Some(map) => moved(url, map),
+        }
+    }
+}
+
 /// One attempt, as `--verbose` and a trace show it. It has no place for an
 /// address, an identifier, a value or a body, so none can get in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +138,20 @@ pub enum ExchangeOutcome {
         request_ids: Vec<(String, String)>,
     },
     Failed(&'static str),
+}
+
+/// What was sent during a command, in order.
+#[derive(Debug, Default)]
+pub struct ExchangeLog(Mutex<Vec<Exchange>>);
+
+impl ExchangeLog {
+    fn push(&self, exchange: Exchange) {
+        lock(&self.0).push(exchange);
+    }
+
+    pub fn take(&self) -> Vec<Exchange> {
+        std::mem::take(&mut lock(&self.0))
+    }
 }
 
 impl Exchange {
@@ -222,7 +252,7 @@ pub struct Transport {
     /// Until when nothing may be sent to a host that asked for a wait, by the
     /// clock's monotonic time.
     held: Mutex<HashMap<String, Duration>>,
-    exchanges: Mutex<Vec<Exchange>>,
+    exchanges: Arc<ExchangeLog>,
 }
 
 impl fmt::Debug for Transport {
@@ -241,6 +271,7 @@ impl Transport {
         tokens: Arc<dyn TokenProvider>,
         redactor: Arc<Redactor>,
         clock: Arc<dyn Clock>,
+        exchanges: Arc<ExchangeLog>,
     ) -> Self {
         Self {
             http,
@@ -249,17 +280,12 @@ impl Transport {
             redactor,
             clock,
             held: Mutex::default(),
-            exchanges: Mutex::default(),
+            exchanges,
         }
     }
 
     pub fn cloud(&self) -> &'static Cloud {
         self.settings.cloud
-    }
-
-    /// What was sent since the last call, for `--verbose`.
-    pub fn take_exchanges(&self) -> Vec<Exchange> {
-        std::mem::take(&mut lock(&self.exchanges))
     }
 
     /// One read whose answer is a JSON object.
@@ -397,7 +423,7 @@ impl Transport {
             let outcome = self.attempt(route, url, &token, size).await;
             drop(token);
             let took = self.clock.elapsed().saturating_sub(started);
-            lock(&self.exchanges).push(Exchange {
+            self.exchanges.push(Exchange {
                 route,
                 attempt,
                 started: at,
@@ -524,10 +550,10 @@ impl Transport {
         token: &AccessToken,
         size: Option<u32>,
     ) -> std::result::Result<Reply, Failure> {
-        let wire = match &self.settings.host_map {
-            None => url.clone(),
-            Some(map) => moved(url, map).ok_or(Failure::Transient(NOT_CONNECTED))?,
-        };
+        let wire = self
+            .settings
+            .wire(url)
+            .ok_or(Failure::Transient(NOT_CONNECTED))?;
         let id = client_request_id().map_err(Failure::Final)?;
         let mut request = self
             .http
@@ -554,12 +580,8 @@ impl Transport {
                     "the request could not be built, because the saved token is damaged; sign in \
                      again",
                 ))
-            } else if error.is_timeout() {
-                Failure::Transient("the request timed out")
-            } else if error.is_connect() {
-                Failure::Transient(NOT_CONNECTED)
             } else {
-                Failure::Transient("the request failed")
+                Failure::Transient(failure(&error))
             }
         })?;
         let status = response.status().as_u16();
@@ -700,8 +722,7 @@ impl Transport {
     /// A service's text, safe to print on one line.
     fn shown(&self, text: &str) -> String {
         // Addresses first: a part replaced earlier could hide where one starts.
-        let text = urls_in_text(&sanitize(text), &self.redactor);
-        self.redactor.redact_encoded(&text)
+        message_for_people(&sanitize(text), &self.redactor)
     }
 }
 
@@ -724,6 +745,17 @@ struct Page {
 /// the kind of a failure is kept.
 const NOT_CONNECTED: &str =
     "the connection failed (no network, a proxy, or a certificate that is not trusted)";
+
+/// What kind of failure it was, in words that name no address.
+pub(crate) fn failure(error: &reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        "the request timed out"
+    } else if error.is_connect() {
+        NOT_CONNECTED
+    } else {
+        "the request failed"
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex

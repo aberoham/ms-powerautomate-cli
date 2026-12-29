@@ -15,6 +15,10 @@ use url::Url;
 
 use crate::error::{PaflowError, Result};
 use crate::origin::Origin;
+use crate::token::Resource;
+
+/// What an organisation's address looks like, for help and messages.
+pub const EXAMPLE_ORGANISATION: &str = "https://contoso.crm.dynamics.com";
 
 /// One cloud: where people sign in, and where each service answers.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,6 +29,9 @@ pub struct Cloud {
     pub flow_service: &'static str,
     /// It ends in a slash: Microsoft says that it must match exactly.
     pub flow_service_audience: &'static str,
+    /// What a permission's name is put behind. Clients differ on whether the
+    /// audience's own slash counts (Q2).
+    pub flow_service_scope: &'static str,
     pub power_platform_api: &'static str,
     pub power_platform_api_audience: &'static str,
     /// Where Dataverse organisations live, one per region (Docs, "New
@@ -39,6 +46,7 @@ pub const PUBLIC: Cloud = Cloud {
     authority: "https://login.microsoftonline.com",
     flow_service: "https://api.flow.microsoft.com",
     flow_service_audience: "https://service.flow.microsoft.com/",
+    flow_service_scope: "https://service.flow.microsoft.com/",
     power_platform_api: "https://api.powerplatform.com",
     power_platform_api_audience: "https://api.powerplatform.com/",
     dataverse_suffixes: &[
@@ -65,6 +73,31 @@ pub const PUBLIC: Cloud = Cloud {
 };
 
 impl Cloud {
+    /// The named delegated permissions of one service, as a sign-in asks for
+    /// them. Never `.default`, and never two services at once (section 5.2).
+    pub fn scopes(&self, resource: &Resource) -> String {
+        let behind = |start: &str, names: &[&str]| {
+            let whole: Vec<String> = names.iter().map(|name| format!("{start}{name}")).collect();
+            whole.join(" ")
+        };
+        match resource {
+            Resource::FlowService => behind(
+                self.flow_service_scope,
+                &["Flows.Read.All", "Activity.Read.All"],
+            ),
+            Resource::PowerPlatformApi => behind(
+                self.power_platform_api_audience,
+                &[
+                    "EnvironmentManagement.Environments.Read",
+                    "PowerAutomate.Flows.Read",
+                    "Connectivity.Connections.Read",
+                    "Connectivity.Connectors.Read",
+                ],
+            ),
+            Resource::Dataverse(host) => format!("https://{host}/user_impersonation"),
+        }
+    }
+
     /// Whether `url` is an address in one of this cloud's portals.
     pub fn is_portal(&self, url: &Url) -> bool {
         is_https(url)
