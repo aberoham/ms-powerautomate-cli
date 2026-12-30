@@ -14,7 +14,8 @@ command and the change.
 3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
-4. **It looks again,** and stops if anything it read has changed since the plan.
+4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
+   fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
 6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
    not enough.
@@ -55,9 +56,10 @@ itself.**
 - A sign-in below the access level `write`. `paflow auth login --access write` raises it, with an app
   registration that has the permission.
 - Everything, with `--no-write` or `PAFLOW_NO_WRITE=1`. No variable can approve a change.
-- A change without the environment typed beside it. A stored default and `PAFLOW_ENV` count for reads alone.
+- A change without the environment typed beside it, or in the address of the flow copied from the portal. A stored default and `PAFLOW_ENV` count for reads alone.
 - **A flow that somebody else owns,** whatever your role allows. `paflow admin flow disable` and `paflow admin flow delete`
-  are for those (see below).
+  are for those (see below). **The flow service names an owner beside the creator in some records only.** Where it does not, `paflow`
+  takes the creator for the owner, and the plan of `paflow admin` says `creator`.
 - An id or a name that `paflow flow get` would refuse, such as an id that means one flow on the flow service and
   another in Dataverse. When it is not clear, give `workflow:<id>` or `service:<id>`.
 - A flow that a service suspended, as far as that service was asked. With `workflow:<id>` only the row in Dataverse

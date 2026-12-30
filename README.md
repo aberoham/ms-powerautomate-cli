@@ -6,8 +6,7 @@
 > administrator's account. Four commands change something: `flow disable` turns off a flow of your own,
 > `flow delete` deletes one that is off, and `admin flow disable` and `admin flow delete` do so with anybody's.
 > Each [shows a plan and asks](docs/safety.md).
-> These pages describe `main`. **`0.1.0-rc.2`, which Homebrew installs, only reads:** the
-> [changelog](CHANGELOG.md) says under "Unreleased" what it does not have.
+> These pages describe `main`. The [changelog](CHANGELOG.md) says which version has what; `0.1.0-rc.2` and earlier only read.
 > [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on
 > something nobody has confirmed, [the specification](docs/SPEC.md) labels it an Assumption.
 
@@ -114,9 +113,8 @@ cargo test --all-targets
 
 ## What comes next
 
-1. Deleting a flow. Every write is planned, approved, sent
-   once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
-2. Runs, then connections and owners, then the administrator's view of a whole tenant.
+Use on more tenants than one, and by people who are no administrators. Then more changes than turning off and deleting, one at a
+time: every write is planned, approved, sent once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
 
 ## Licence
 

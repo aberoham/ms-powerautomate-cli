@@ -27,12 +27,12 @@ export TENANT_ID=<tenant-id> ASSIGN_USERS="alex@contoso.example"
 
 | Variable or option | Meaning |
 |---|---|
-| `ASSIGN_USERS` | The people who may sign in, separated by spaces |
+| `ASSIGN_USERS` | The people to add to those who may sign in, separated by spaces. **Whoever was assigned before stays assigned.** A Global Administrator can sign in without it |
 | `RESOURCES` | Which of `flow-service`, `power-platform-api` and `dataverse` to ask for. All three by default |
 | `--with-writes` | Also ask for `Flows.Manage.All`, for the commands that change flows |
 | `--with-admin` | Also ask for `User` on the flow service, for the commands of `paflow admin`. **It allows everything that you can do there, changes too.** Only an administrator can consent to it |
 | `CLIENT_ID` | Update this registration instead of creating one. The list of permissions is replaced, so repeat the `RESOURCES`, `--with-writes` and `--with-admin` you want to keep. **Leaving one out does not take back consent already given:** the plan warns about it, and a person removes it |
-| `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in |
+| `CONSENT=tenant` | One consent for everyone, in place of one for each assigned person. Assignment still decides who may sign in, and everybody assigned before gets the new permissions too |
 
 The comments at the top of the script describe the rest. It has been tested against a stand-in for `az`
 and run once on a tenant made for tests, so read its plan before you add `--apply`.
@@ -114,8 +114,9 @@ if a service still needs consent. `paflow auth status` then shows which services
 - **Dataverse is left out until you say which organisation.** The easy way is after the sign-in, with the name
   that `paflow env list` shows: `paflow auth add-resource dataverse --env <environment>`. Or name the
   organisation, at sign-in or later: `--dataverse-org https://contoso.crm.dynamics.com`.
-- `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). It needs
-  a registration made with `--with-writes`. The default is `read`.
+- `--access write` lets `paflow` change flows, once you approve each change: see [safety.md](safety.md). For the
+  flow service it needs a registration made with `--with-writes`. **Dataverse has no such permission:** there a sign-in at `write` can
+  change flows without it, as far as your role allows. The default is `read`.
 - `--access admin-read` lets `paflow admin` read other people's flows, and needs a registration made with
   `--with-admin`. Your own role decides what you then see. The token could change flows too: the level limits
   this tool alone. `--access admin-write` is `write` and `admin-read` together. A sign-in at

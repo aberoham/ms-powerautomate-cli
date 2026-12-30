@@ -449,13 +449,6 @@ impl Transport {
                 body: Value::Null,
             });
         }
-        if reply.status == 206 {
-            return Err(PaflowError::message(format!(
-                "{} sent only a part of a list (route {})",
-                host_of(url),
-                request.route().name
-            )));
-        }
         let mut body = self.object(request, &reply)?;
         match body.get_mut("value").map(Value::take) {
             Some(Value::Array(rows)) if rows.iter().all(Value::is_object) => {
@@ -838,6 +831,12 @@ impl Transport {
     fn object(&self, request: &Request, reply: &Reply) -> Result<Value> {
         let route = request.route();
         let host = host_of(request.url());
+        if reply.status == 206 {
+            return Err(PaflowError::message(format!(
+                "{host} sent only a part of the answer (route {})",
+                route.name
+            )));
+        }
         let refused = |what: &str| PaflowError::NotJson {
             host: host.clone(),
             status: reply.status,

@@ -139,7 +139,7 @@ impl Subject {
             // database for it. A later read that is silent does not settle it.
             (None, Some(_)) => return Err(row_stated()),
             (organisation, None) => {
-                if names_a_row(&found) {
+                if found.hints_at_row {
                     return Err(row_stated());
                 }
                 let id = found.service.as_ref().ok_or_else(row_stated)?;
@@ -191,7 +191,7 @@ impl Subject {
         let (flow, version) = match at.surface {
             Surface::Service => {
                 let found = Flow::read(at.surface, &record)?;
-                if names_a_row(&found) || stated(&record, "/properties/workflowUniqueId") {
+                if found.hints_at_row {
                     return Err(row_stated());
                 }
                 let name = found.service.as_ref().map(FlowName::as_str);
@@ -381,11 +381,6 @@ fn another() -> PaflowError {
 
 fn stated(record: &Value, at: &str) -> bool {
     record.pointer(at).is_some_and(|value| !value.is_null())
-}
-
-/// Whether the flow service gives any id that a row in Dataverse has.
-fn names_a_row(flow: &Flow) -> bool {
-    flow.workflow.is_some() || flow.unique.is_some() || flow.resource.is_some()
 }
 
 fn row_stated() -> PaflowError {
