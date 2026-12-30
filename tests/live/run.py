@@ -42,7 +42,9 @@ class Run:
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
         # Of the last plan that `--dry-run` showed.
-        self.digest = ""
+        self.digest = self.version = ""
+        # Whether the proxy let a change of this run through.
+        self.sent = False
 
     def filled(self, arg):
         """A placeholder can stand after a word, as in `service:{flow}`."""
@@ -70,12 +72,18 @@ class Run:
                 # The proxy lets through what is in this file, and nothing else.
                 content = json.loads(Path(self.filled(whole[-1])).read_text(encoding="utf-8"))["content"]
                 (self.raw / addon.CONTENT).write_text(json.dumps(content))
-            (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
+            (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface, self.version))
             # One plan, one change: the same command again gets no second one.
             self.checked.discard(whole)
         args = [*args, "--json"]
-        done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
-                              capture_output=True, text=True, encoding="utf-8", timeout=400)
+        approved = (self.raw / addon.PERMIT).exists()
+        try:
+            done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=400)
+        except subprocess.TimeoutExpired:
+            done = subprocess.CompletedProcess(args, None, "", "it took too long")
+        # The proxy takes the permit away with the change that it lets through.
+        self.sent |= approved and not (self.raw / addon.PERMIT).exists()
         try:
             shown = json.loads(done.stdout) if done.stdout.strip() else None
         except ValueError:
@@ -101,6 +109,7 @@ class Run:
                 self.one_place_while_off(shown["results"]["plan"])
             self.checked.add(whole)
             self.digest = shown["results"]["plan"]["digest"]
+            self.version = shown["results"]["plan"].get("if_match") or ""
         return shown
 
     def made_for_tests(self, shown, flow):
@@ -126,7 +135,7 @@ def another_text(saved):
     envelope = json.loads(saved)
     actions = envelope["content"]["properties"]["definition"]["actions"].values()
     texts = [action for action in actions if action["type"] == "Compose" and isinstance(action["inputs"], str)]
-    if len(texts) != 1 or texts[0]["inputs"] == tables.CHANGED_TEXT:
+    if len(texts) != 1 or texts[0]["inputs"].casefold() == tables.CHANGED_TEXT.casefold():
         print("  BAD the flow does not have one Compose action with a text of its own")
         raise Stopped
     texts[0]["inputs"] = tables.CHANGED_TEXT
@@ -141,6 +150,18 @@ def changed(args):
     """The word after `flow`, and the flow."""
     words = args[1:] if args[0] == "admin" else args
     return (words[1], words[3]) if len(words) > 3 else ("", "")
+
+
+def put_back(scenario, run):
+    """After a stop in the middle. It goes through the same plan and the same permit as the change did, so it changes nothing that
+    somebody else has changed since."""
+    if not run.sent:
+        return
+    try:
+        scenario.undo(run)
+        print("  what the scenario changed is as it was")
+    except Stopped:
+        print(f"  BAD look at the flow: it may not be as it was. What it had is in {run.fill['{saved}']}")
 
 
 class Stopped(Exception):
@@ -174,8 +195,19 @@ def environment(port, certificate, account):
             "PAFLOW_ACCOUNT": account, "PAFLOW_NO_INPUT": "true"}
 
 
+def finished(raw):
+    """Whether a run went well to its end."""
+    try:
+        return json.loads((raw / "steps.json").read_text())["good"] is True
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def record(name, scenario, program, folder, settings):
     raw = folder / name
+    if (raw / SAVED_DEFINITION).exists() and not finished(raw):
+        # It may be the only copy of what the flow had.
+        sys.exit(f"the last run of {name} did not end well. Look at the flow, and then move {raw / SAVED_DEFINITION} away")
     shutil.rmtree(raw, ignore_errors=True)
     raw.mkdir(parents=True)
     (raw / "step").write_text("000")
@@ -207,6 +239,8 @@ def record(name, scenario, program, folder, settings):
             scenario(run)
         except Stopped:
             print("  stopped here")
+            if scenario.undo:
+                put_back(scenario, run)
             # Whatever stopped it, a part of a scenario is no recording.
             run.good = False
     finally:

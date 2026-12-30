@@ -122,15 +122,17 @@ def exactly(text):
     def fields(pairs):
         if len({name for name, _ in pairs}) < len(pairs):
             raise ValueError("two fields of one name")
-        return dict(pairs)
+        return {"object": dict(pairs)}
 
-    # A number with a fraction stays the text that it was, because rounding would hide a difference.
-    return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": [text]}), sort_keys=True)
+    # A number with a fraction stays the text that it was, because rounding would hide a difference. No object looks like one:
+    # each is inside another.
+    return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": text}), sort_keys=True)
 
 
-def permit_text(command, service):
-    """Each service has one of the two flows of the variables, so this names one change of one flow."""
-    return f"{command} {service}"
+def permit_text(command, service, version):
+    """Each service has one of the two flows of the variables, so this names one change of one flow, and of the version
+    that the plan was made from, where there is one."""
+    return f"{command} {service} {version}"
 
 
 class Recorder:
@@ -243,7 +245,10 @@ class Recorder:
         """One change in a step that approves one. `run.py` writes to a file which, and that change takes it."""
         change = self.writes and self.known_change(flow)
         permit = self.out / PERMIT
-        if not change or not permit.exists() or permit.read_text() != permit_text(change.command, change.service):
+        if not change or not permit.exists():
+            return False
+        version = flow.request.headers.get("if-match", "")
+        if permit.read_text() != permit_text(change.command, change.service, version):
             return False
         permit.unlink()
         return True
