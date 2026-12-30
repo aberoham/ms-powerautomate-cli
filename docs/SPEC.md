@@ -1369,8 +1369,7 @@ plan and in the result.
 
 - **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else: the bytes of `--raw` do not say which tenant they
   came from. So a flow whose definition only `--raw` can save (a duplicate key, a number that does not survive) cannot use the
-  option. The file is read with the limit of `flow diff`. Only a regular file is opened, and without waiting, so that a pipe
-  cannot hold up a deletion.
+  option. The file is read with the limit of `flow diff`. Only a regular file is opened, so that a pipe cannot hold up a deletion.
 - **Only for `admin flow delete`, and only where its copy would have no definition,** so for a flow without a row. For any other flow
   the option is refused, because the copy has the definition as it is now.
 - **It must be of the same flow.** The file comes from the flow service. Its tenant, its environment and `ids.service` are there and are those of

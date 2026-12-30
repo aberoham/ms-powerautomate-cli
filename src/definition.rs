@@ -232,9 +232,9 @@ impl Saved {
     }
 
     pub fn states(&self, at: &str) -> bool {
-        self.envelope
-            .pointer(at)
-            .is_some_and(|value| !value.is_null())
+        // An empty link is none.
+        let value = self.envelope.pointer(at);
+        value.is_some_and(|value| !value.is_null() && value != "")
     }
 
     /// Compares it with the flow as it is now. Refuses another tenant, place

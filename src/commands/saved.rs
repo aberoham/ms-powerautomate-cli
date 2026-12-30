@@ -25,57 +25,49 @@ use crate::subject::{Subject, Told};
 /// answer it came from.
 pub const MAX_SAVED_BYTES: u64 = 256 * 1024 * 1024;
 
-/// How often each type of trigger and of action stands somewhere.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Kinds {
-    triggers: BTreeMap<String, usize>,
-    actions: BTreeMap<String, usize>,
-}
+/// How often each type of step stands somewhere.
+type Kinds = BTreeMap<String, usize>;
 
-fn count(kinds: &mut BTreeMap<String, usize>, step: &Value) -> Option<()> {
+fn count(kinds: &mut Kinds, step: &Value) -> Option<()> {
     *kinds.entry(step["type"].as_str()?.to_owned()).or_default() += 1;
     Some(())
 }
 
-impl Kinds {
-    /// `None` when a step does not say what it is.
-    fn of_definition(definition: &Value) -> Option<Self> {
-        fn walk(actions: &Value, kinds: &mut BTreeMap<String, usize>) -> Option<()> {
-            let actions = match actions {
-                Value::Null => return Some(()),
-                actions => actions.as_object()?,
-            };
-            for action in actions.values() {
-                count(kinds, action)?;
-                walk(&action["actions"], kinds)?;
-                walk(&action["else"]["actions"], kinds)?;
-                walk(&action["default"]["actions"], kinds)?;
-                for case in action["cases"].as_object().into_iter().flatten() {
-                    walk(&case.1["actions"], kinds)?;
-                }
+/// The triggers and the actions of a definition. `None` when one of them does
+/// not say what it is.
+fn kinds_of(definition: &Value) -> Option<[Kinds; 2]> {
+    fn walk(actions: &Value, kinds: &mut Kinds) -> Option<()> {
+        let actions = match actions {
+            Value::Null => return Some(()),
+            actions => actions.as_object()?,
+        };
+        for action in actions.values() {
+            count(kinds, action)?;
+            walk(&action["actions"], kinds)?;
+            walk(&action["else"]["actions"], kinds)?;
+            walk(&action["default"]["actions"], kinds)?;
+            for case in action["cases"].as_object().into_iter().flatten() {
+                walk(&case.1["actions"], kinds)?;
             }
-            Some(())
         }
-        let mut kinds = Self::default();
-        for trigger in definition["triggers"].as_object().into_iter().flatten() {
-            count(&mut kinds.triggers, trigger.1)?;
-        }
-        walk(&definition["actions"], &mut kinds.actions)?;
-        Some(kinds)
+        Some(())
     }
+    let [mut triggers, mut actions] = [Kinds::new(), Kinds::new()];
+    for trigger in definition["triggers"].as_object().into_iter().flatten() {
+        count(&mut triggers, trigger.1)?;
+    }
+    walk(&definition["actions"], &mut actions)?;
+    Some([triggers, actions])
+}
 
-    /// The service lists each step, those inside others too (Observed
-    /// 2026-12-29).
-    fn of_summary(summary: &Value) -> Option<Self> {
-        let mut kinds = Self::default();
-        for trigger in summary["triggers"].as_array()? {
-            count(&mut kinds.triggers, trigger)?;
-        }
-        for action in summary["actions"].as_array()? {
-            count(&mut kinds.actions, action)?;
-        }
-        Some(kinds)
+/// Those that the service lists: each step, also one inside another (Observed
+/// 2026-12-29). `None` for a list that is missing or that cannot be read.
+fn listed(steps: &Value) -> Option<Kinds> {
+    let mut kinds = Kinds::new();
+    for step in steps.as_array()? {
+        count(&mut kinds, step)?;
     }
+    Some(kinds)
 }
 
 pub struct SavedDefinition {
@@ -174,24 +166,37 @@ impl SavedDefinition {
         {
             return of_another("flow, or does not say of which");
         }
-        let kinds = Kinds::of_definition(&saved.content()["definition"])
+        let definition = &saved.content()["definition"];
+        if !definition.is_object() {
+            return Err(refused("has no definition"));
+        }
+        let [triggers, actions] = kinds_of(definition)
             .ok_or_else(|| refused("has a step that does not say what it is"))?;
         let now: Value = serde_json::from_slice(subject.raw())?;
-        let now = Kinds::of_summary(&now["properties"]["definitionSummary"])
-            .filter(|_| subject.told == Told::Summary);
+        let now = &now["properties"]["definitionSummary"];
+        let now = match subject.told {
+            Told::Summary => [listed(&now["triggers"]), listed(&now["actions"])],
+            _ => [None, None],
+        };
+        let differs =
+            |saved: &Kinds, now: &Option<Kinds>| now.as_ref().is_some_and(|now| now != saved);
+        if differs(&triggers, &now[0]) || differs(&actions, &now[1]) {
+            return Err(refused(
+                "has steps of other kinds than the service lists for the flow now, so it is not of \
+                 the flow as it is. Save it again, or leave the option out",
+            ));
+        }
         let compared = match now {
-            Some(now) if now != kinds => {
-                return Err(refused(
-                    "has steps of other kinds than the service lists for the flow now, so it is \
-                     not of the flow as it is. Save it again, or leave the option out",
-                ))
-            }
-            Some(_) => {
+            [Some(_), Some(_)] => {
                 "Its steps are of the same kinds as those that the service lists now. What they do \
                  was not compared"
             }
-            None => {
+            [None, None] => {
                 "The service lists no steps of the flow, so nothing tells whether the file is old"
+            }
+            _ => {
+                "The service lists only a part of the steps, and those are of the same kinds. \
+                 Nothing tells whether the rest of the file is old"
             }
         };
         Ok(format!(

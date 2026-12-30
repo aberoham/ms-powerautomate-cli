@@ -2098,6 +2098,55 @@ async fn w47_a_file_about_anything_else_refuses_the_plan() {
         assert!(!message.contains("lately"));
         assert!(changes(&world.flow).await.is_empty());
     }
+    // An empty link is none, and an old file is seen by its triggers alone.
+    let file = changed("/content/workflowEntityId", json!(""));
+    with_saved(summed(), &file, &["--dry-run"], 0).await;
+    let mut half = summed();
+    let summary = half["properties"]["definitionSummary"]
+        .as_object_mut()
+        .unwrap();
+    summary.remove("actions");
+    let (_, told) = with_saved(half.clone(), &file, &["--dry-run"], 0).await;
+    assert!(told.to_string().contains("only a part of the steps"));
+    let old = changed(
+        "/content/definition/triggers/Every day/type",
+        json!("Request"),
+    );
+    with_saved(half, &old, &["--dry-run"], 1).await;
+}
+
+/// Once the plan is approved, the file is read again like the flow.
+#[tokio::test]
+async fn w47_a_file_that_changes_after_the_approval_stops_the_deletion() {
+    let file = saved_file().to_string();
+    let (world, told) = with_saved(summed(), &file, &["--dry-run"], 0).await;
+    let digest = told["results"]["plan"]["digest"].as_str().unwrap();
+    let at = world.config_dir().join("before.json");
+    let (count, late) = (AtomicUsize::new(0), at.clone());
+    let next = move |_: &Request| {
+        // The last read of the first plan.
+        if count.fetch_add(1, Ordering::SeqCst) == 1 {
+            std::fs::write(&late, format!("{} ", saved_file())).unwrap();
+        }
+        ResponseTemplate::new(200).set_body_json(summed())
+    };
+    Mock::given(method("GET"))
+        .and(path(admin_path()))
+        .respond_with(next)
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    let whole = [
+        "--saved-definition",
+        at.to_str().unwrap(),
+        "--yes",
+        "--accept-unconditional",
+        "--expect-digest",
+        digest,
+    ];
+    let told = admin(&world, "delete", &whole, 1).await;
+    assert_eq!(told["error"]["code"], "PlanChanged", "{told}");
+    assert!(changes(&world.flow).await.is_empty());
 }
 
 #[tokio::test]
