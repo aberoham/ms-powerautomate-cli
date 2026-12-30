@@ -130,24 +130,33 @@ fn bare(mut references: Map<String, Value>) -> Map<String, Value> {
     references
 }
 
-/// The connection references that the steps of a definition name: by the key
-/// alone, or as in `@parameters('$connections')['key']['connectionId']`. Only
-/// where a step says what it calls, since a text elsewhere uses nothing.
-fn used_in(definition: &Value, found: &mut BTreeSet<String>) {
-    match definition {
-        Value::Array(all) => all.iter().for_each(|one| used_in(one, found)),
-        Value::Object(all) => {
-            if let Some(host) = all.get("host") {
-                let keys = ["connectionName", "connectionReferenceName"];
-                let named = keys.iter().filter_map(|key| host[*key].as_str());
-                found.extend(named.map(str::to_owned));
-                let by_parameter = host["connection"]["name"].as_str();
-                let rest = by_parameter.and_then(|text| text.split_once("$connections')['"));
-                found.extend(rest.and_then(|(_, rest)| Some(rest.split_once("']")?.0.to_owned())));
-            }
-            all.values().for_each(|one| used_in(one, found));
+/// The connection references that the steps in `holder` name: by the key alone, or
+/// as in `@parameters('$connections')['key']['connectionId']`. Only a step that
+/// calls a connector uses one, whatever else has a field of that name.
+fn used_in(holder: &Value, found: &mut BTreeSet<String>) {
+    let members = |value: &Value| -> Vec<Value> {
+        let all = value.as_object();
+        all.map_or_else(Vec::new, |all| all.values().cloned().collect())
+    };
+    let steps = [&holder["triggers"], &holder["actions"]];
+    for step in steps.into_iter().flat_map(members) {
+        let calls = |kind: &str| kind.to_ascii_lowercase().contains("apiconnection");
+        if step["type"].as_str().is_some_and(calls) {
+            let host = &step["inputs"]["host"];
+            let keys = ["connectionName", "connectionReferenceName"];
+            let named = keys.iter().filter_map(|key| host[*key].as_str());
+            found.extend(named.map(str::to_owned));
+            let by_parameter = host["connection"]["name"].as_str();
+            let rest = by_parameter.and_then(|text| text.split_once("$connections')['"));
+            found.extend(rest.and_then(|(_, rest)| Some(rest.split_once("']")?.0.to_owned())));
         }
-        _ => {}
+        // What stands inside it: a loop or a scope, and the ways of a condition.
+        used_in(&step, found);
+        used_in(&step["else"], found);
+        used_in(&step["default"], found);
+        for case in members(&step["cases"]) {
+            used_in(&case, found);
+        }
     }
 }
 
@@ -268,9 +277,11 @@ fn on_service(before: &Subject, now: &Subject, wanted: &Wanted, answer: &Answer)
         // change (Observed 2026-12-30).
         Found::AsBefore
     } else {
-        // After a refusal it can be somebody else's as well.
+        // Something that was asked for came to be. After a refusal it can be
+        // somebody else's as well.
+        let came = is != was || (used == *intended && used != uses);
         Found::SomethingElse {
-            ours: right && !matches!(answer, Answer::Refused(_)),
+            ours: right && came && !matches!(answer, Answer::Refused(_)),
         }
     })
 }

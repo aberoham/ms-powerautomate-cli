@@ -666,13 +666,17 @@ pub async fn is_co_owner(
     let request = Request::new(transport.cloud(), &FLOW_PERMISSIONS, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
     let rows = listing.read(Owner::on_service)?;
-    Ok(listing.stopped.is_none()
-        && rows.iter().any(|row| {
-            let id = row.entra.as_deref().and_then(Guid::parse);
-            row.kind.as_deref() == Some("User")
-                && row.role.as_deref() == Some("CanEdit")
-                && id.as_ref() == Some(person)
-        }))
+    if let Some(why) = &listing.stopped {
+        return Err(PaflowError::NotSent(format!(
+            "somebody else owns the flow, and the list of who may edit it did not come whole: {why}"
+        )));
+    }
+    Ok(rows.iter().any(|row| {
+        let id = row.entra.as_deref().and_then(Guid::parse);
+        row.kind.as_deref() == Some("User")
+            && row.role.as_deref() == Some("CanEdit")
+            && id.as_ref() == Some(person)
+    }))
 }
 
 async fn on_dataverse(

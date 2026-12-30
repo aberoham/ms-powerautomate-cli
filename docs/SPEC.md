@@ -1276,7 +1276,8 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   restore. For a flow outside a solution with no version history (Docs), a saved definition is a
   record, not a way back, until a tested restore exists. It cannot bring back cancelled runs or a
   connection's credentials.
-- **A connection reference is never removed** from a flow by an update.
+- **A connection reference is never removed** from a flow by an update, as far as `paflow` can tell. The flow service takes one away that no step uses. Where
+  the flow as it is has one that no step uses in a form that `paflow` knows, the plan warns of that.
 - **State and content are separate writes.** One request changes whether a flow is on or what it
   contains, never both.
 - **No hidden preparation.** A write does only what its plan shows. The tool never makes the

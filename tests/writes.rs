@@ -3202,7 +3202,8 @@ async fn w54_a_file_with_other_connections_is_refused() {
         ("no step in the file uses", |file| {
             let actions = &mut file["content"]["definition"]["actions"];
             actions.as_object_mut().unwrap().remove("Send");
-            actions["Say"]["inputs"] = json!("shared_office365");
+            actions["Say"]["inputs"] =
+                json!({"host": {"connectionName": "shared_office365"}, "x": "shared_office365"});
         }),
         ("which connection that is", |file| {
             let host = json!({"connection": {"name": "@parameters('$connections')['second']['connectionId']"}});
@@ -3239,7 +3240,7 @@ async fn w54_a_lost_connection_is_put_back_and_a_missing_list_is_not_an_empty_on
     let ok = ResponseTemplate::new(200).set_body_json(json!({}));
     let mut lost = bare("one", 0);
     lost["properties"]["connectionReferences"] = json!({});
-    let mut all = vec![lost; 6];
+    let mut all = vec![lost.clone(); 6];
     all.push(bare("one", 5));
     let world = bare_updates(all, ok.clone()).await;
     let file = saved_bare(&world, &bare("one", 0), |_| {});
@@ -3253,6 +3254,40 @@ async fn w54_a_lost_connection_is_put_back_and_a_missing_list_is_not_an_empty_on
     let whole = ["--yes", "--accept-unconditional", "--expect-digest", digest];
     let told = update(&world, &file, &whole, 0).await;
     assert_eq!(told["results"]["write"], "applied", "{told}");
+
+    // It is still missing, and somebody else changed the flow: that is not a part of this.
+    let mut theirs = lost.clone();
+    theirs["properties"]["description"] = json!("theirs");
+    let mut all = vec![lost.clone(); 6];
+    all.push(theirs);
+    let world = bare_updates(all, ResponseTemplate::new(500)).await;
+    let file = saved_bare(&world, &bare("one", 0), |_| {});
+    let told = approved_update(&world, &file, 4).await;
+    assert_eq!(told["results"]["write"], "changed_by_other", "{told}");
+
+    // A step in a loop or in the way of a condition uses one too.
+    let mut inside = bare("two", 0);
+    let actions = &mut inside["properties"]["definition"]["actions"];
+    let send = actions["Send"].take();
+    actions["Send"] = json!({"type": "If", "actions": {}, "else": {"actions": {
+        "Each": {"type": "Foreach", "actions": {"Way": {"type": "Switch", "cases": {
+            "A": {"actions": {"Send": send}}}}}}}}});
+    let world = bare_updates(vec![bare("one", 0)], ok.clone()).await;
+    let file = saved_bare(&world, &inside, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await.to_string();
+    assert!(!told.contains("not clear"), "{told}");
+    // One that the flow has and that no step uses already is told.
+    let mut idle = [bare("one", 0), bare("two", 0)];
+    for flow in &mut idle {
+        flow["properties"]["connectionReferences"]["idle"] = json!({"connectionName": "x"});
+    }
+    let world = bare_updates(vec![idle[0].clone()], ok.clone()).await;
+    let file = saved_bare(&world, &idle[1], |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await.to_string();
+    assert!(
+        told.contains("not clear which step uses the connection reference idle"),
+        "{told}"
+    );
 
     let unsaid = |text: &str, uses: bool| {
         let mut flow = bare(text, 0);
@@ -3321,6 +3356,10 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
     };
     for (shares, may) in [
         (vec![one(PERSON, "User", "CanEdit")], true),
+        (
+            vec![one(PERSON, "User", "CanEdit"), json!({"name": "x"})],
+            false,
+        ),
         (vec![one(PERSON, "User", "CanView")], false),
         (vec![one(PERSON, "Group", "CanEdit")], false),
         (vec![one(PERSON, "User", "Owner")], false),

@@ -299,9 +299,15 @@ impl Subject {
 
     /// All that was read of it, to keep before it goes.
     pub fn definition(&self, tenant: Guid) -> Definition {
+        // As `flow definition` has it, which asks no organisation about a flow of the
+        // flow service.
+        let organisation = match self.at.surface {
+            Surface::Service => None,
+            _ => self.at.organisation.clone(),
+        };
         let place = [
             ("environment", self.at.environment.clone()),
-            ("organisation", self.at.organisation.clone()),
+            ("organisation", organisation),
         ];
         let place = place.into_iter().filter_map(|(name, id)| Some((name, id?)));
         Definition::of(
