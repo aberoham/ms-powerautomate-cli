@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.7
 
 - `paflow flow owners` and `paflow admin flow owners` name the people who have a flow without a row in Dataverse, and say whether each account is
   disabled, if the environment has a database.

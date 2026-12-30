@@ -1146,7 +1146,7 @@ async fn an_empty_list_says_that_it_proves_nothing() {
     assert_eq!(rows.len(), 2);
     for row in rows {
         let evidence = row["evidence"].as_str().unwrap();
-        let mine = evidence.contains("a list was answered, and it is empty");
+        let mine = evidence.contains("your own flows was answered, and it is empty");
         assert!(mine || evidence.contains("no flow in it"), "{evidence}");
     }
 }

@@ -370,7 +370,7 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
                         match surface {
                             Surface::Service => {
                                 "a list of your own flows was answered, and it is empty. It can lack \
-                                 some, such as those that others share with you: see 'paflow flow \
+                                 flows, such as those that others share with you: see 'paflow flow \
                                  list'"
                             }
                             _ => {
