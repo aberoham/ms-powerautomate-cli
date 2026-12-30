@@ -2829,6 +2829,7 @@ async fn w50_only_a_file_of_this_flow_that_keeps_its_connections_is_put_there() 
         let world = updates(1, vec![], ResponseTemplate::new(204)).await;
         let file = saved_row(&world, &stored(7, "More").1, change);
         let told = update(&world, &file, &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{why}");
         let message = told["error"]["message"].as_str().unwrap();
         assert!(message.contains(why), "{why}: {message}");
     }
@@ -2890,6 +2891,24 @@ async fn w50_the_places_of_a_plan_hide_a_secret_and_its_connections_are_whole() 
     ] {
         assert!(names.contains(name), "{names}");
     }
+}
+
+/// A reference whose key is a secret is not named when the file lacks it.
+#[tokio::test]
+async fn w50_a_refusal_hides_the_key_of_a_reference() {
+    let secret = "code=abc'def789\n";
+    let mut row = stored(7, "");
+    let mut content = row.1.clone();
+    content["properties"]["connectionReferences"][secret] =
+        json!({"connection": {"name": "made-up-last"}});
+    row.0["clientdata"] = json!(content.to_string());
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(&world.dataverse, &row_path(), vec![Some(row.0); 2]).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await.to_string();
+    assert!(told.contains("removes or changes the connection"), "{told}");
+    assert!(!told.contains("def789"), "{told}");
 }
 
 /// When one service begins to say that the flow is on, the approved plan is not
