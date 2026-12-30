@@ -15,7 +15,7 @@
 //!
 //! Adapted from `ms-spo-cli` (`src/http.rs`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -375,6 +375,18 @@ impl Transport {
         page_size: Option<u32>,
         limit: Option<usize>,
     ) -> Result<Listing> {
+        self.list_of(request, page_size, limit, None).await
+    }
+
+    /// `list`, where `limit` counts things and not rows. `name` says which thing
+    /// a row is of. A row without a name is kept and not counted.
+    pub async fn list_of(
+        &self,
+        request: &Request,
+        page_size: Option<u32>,
+        limit: Option<usize>,
+        name: Option<fn(&Value) -> Option<String>>,
+    ) -> Result<Listing> {
         let route = request.route();
         if route.paging == Paging::Single {
             return Err(PaflowError::message(format!(
@@ -394,6 +406,8 @@ impl Transport {
         };
         let mut pager = Pager::new(route.paging, request.url());
         let mut listing = Listing::default();
+        let mut seen = HashSet::new();
+        let mut counted = 0;
         let mut url = request.url().clone();
         loop {
             let page = match self.page(request, &url, size).await {
@@ -409,13 +423,24 @@ impl Transport {
             let more = pager.has_more(&body);
             let next = pager.after(&body, &rows);
             listing.pages = pager.pages();
-            listing.rows.extend(rows);
-            if let Some(limit) = limit {
-                if listing.rows.len() > limit || (listing.rows.len() == limit && more) {
-                    listing.beyond = listing.rows.split_off(limit);
+            for row in rows {
+                let new = match name {
+                    Some(name) => name(&row).is_some_and(|name| seen.insert(name)),
+                    None => true,
+                };
+                if limit.is_some_and(|limit| counted == limit) && new {
                     listing.limited = true;
-                    return Ok(listing);
                 }
+                if listing.limited {
+                    listing.beyond.push(row);
+                    continue;
+                }
+                counted += usize::from(new);
+                listing.rows.push(row);
+            }
+            listing.limited |= more && limit.is_some_and(|limit| counted == limit);
+            if listing.limited {
+                return Ok(listing);
             }
             match next {
                 Next::End => return Ok(listing),
