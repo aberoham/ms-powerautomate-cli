@@ -283,7 +283,10 @@ fn fields(certificate: &[u8]) -> Option<Fields<'_>> {
     let (_, mut rest, signed) = inside(whole)?;
     // What it was signed with, and the signature.
     let (_, _, signature) = inside(signed)?;
-    if !element(signature).is_some_and(|(tag, _, after)| tag == BIT_STRING && after.is_empty()) {
+    // Its first byte only counts unused bits.
+    if !element(signature)
+        .is_some_and(|(tag, bits, after)| tag == BIT_STRING && bits.len() > 1 && after.is_empty())
+    {
         return None;
     }
     if let (VERSION, _, after) = element(rest)? {
@@ -439,6 +442,11 @@ mod tests {
         assert_ne!(read(again)["jti"], claims["jti"]);
     }
 
+    fn element_length_of_signature(whole: &[u8]) -> usize {
+        let signed = element(whole).unwrap().2;
+        element(signed).unwrap().2.len()
+    }
+
     #[test]
     fn a_file_that_cannot_be_used_says_what_to_do_and_quotes_nothing() {
         let (key, certificate) = (part("PRIVATE KEY"), part("CERTIFICATE"));
@@ -459,7 +467,14 @@ mod tests {
         let mut unsigned = vec![0x30, 0x82];
         unsigned.extend(u16::try_from(length).unwrap().to_be_bytes());
         unsigned.extend(&whole[..length]);
+        // With a signature of no bits.
+        let mut empty = whole[..whole.len() - element_length_of_signature(whole)].to_vec();
+        empty.extend([0x03, 0x01, 0x00]);
+        let mut hollow = vec![0x30, 0x82];
+        hollow.extend(u16::try_from(empty.len()).unwrap().to_be_bytes());
+        hollow.extend(&empty);
         for (text, says) in [
+            (format!("{key}\n{}", pem(&hollow)), "another key"),
             (key.to_owned(), "holds no certificate"),
             (
                 format!("{key}\n{certificate}\n{}", pem(&other)),

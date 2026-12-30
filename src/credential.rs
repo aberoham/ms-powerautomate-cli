@@ -21,6 +21,7 @@ use crate::auth::{IdentityClient, TokenAnswer};
 use crate::cloud::Cloud;
 use crate::env::Clock;
 use crate::error::{OAuthKind, PaflowError, Result};
+use crate::http::TOKEN_VALIDITY;
 use crate::ids::Guid;
 use crate::redact::Redactor;
 use crate::secrets::{self, CredentialLock, CredentialStore};
@@ -566,6 +567,10 @@ impl StateLock {
     }
 }
 
+fn too_short() -> PaflowError {
+    PaflowError::message("the sign-in service gave a token that expires too soon to use")
+}
+
 struct Current {
     credential: Credential,
     /// Tokens that a host refused.
@@ -626,7 +631,18 @@ impl StoredTokens {
     /// Gets a new token, whatever is stored.
     pub async fn refresh(&self, resource: &Resource) -> Result<()> {
         let mut current = self.current.lock().await;
-        self.redeem(&mut current, resource).await
+        self.redeem(&mut current, resource).await?;
+        // It is stored all the same: another one would hardly live longer.
+        let ends = current.credential.tokens.get(&token_key(resource));
+        let left = ends.map_or(0, |token| {
+            token
+                .expires_at
+                .saturating_sub(self.clock.now().as_second())
+        });
+        match u64::try_from(left).is_ok_and(|left| left >= TOKEN_VALIDITY.as_secs()) {
+            true => Ok(()),
+            false => Err(too_short()),
+        }
     }
 
     async fn redeem(&self, current: &mut Current, resource: &Resource) -> Result<()> {
@@ -674,7 +690,22 @@ impl StoredTokens {
                 "the sign-in was replaced or removed while this command ran; run it again",
             )
         })?;
+        // Two processes can renew the token of one service at once. Of the two
+        // new ones, the one that lasts longer stays.
+        let key = token_key(resource);
+        let before = current.credential.tokens.get(&key);
+        let theirs = stored
+            .tokens
+            .get(&key)
+            .filter(|theirs| before.is_none_or(|before| before.secret != theirs.secret))
+            .cloned();
         stored.accept(resource, &answer, Some(&redeemed), now);
+        if let Some(theirs) = theirs {
+            let ours = stored.tokens.get(&key).map_or(0, |ours| ours.expires_at);
+            if theirs.expires_at > ours {
+                stored.tokens.insert(key, theirs);
+            }
+        }
         stored.save(self.store.as_ref())?;
         current.credential = stored;
         current.refused.remove(&token_key(resource));
@@ -723,9 +754,7 @@ impl TokenProvider for StoredTokens {
             }
         }
         self.redeem(&mut current, resource).await?;
-        usable(&current).ok_or_else(|| {
-            PaflowError::message("the sign-in service gave a token that expires too soon to use")
-        })
+        usable(&current).ok_or_else(too_short)
     }
 
     async fn invalidate(&self, resource: &Resource) -> bool {

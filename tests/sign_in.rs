@@ -559,6 +559,17 @@ async fn r02_the_account_is_the_one_that_signed_in() {
 }
 
 #[tokio::test]
+async fn a_renewal_that_gives_a_token_about_to_end_fails() {
+    let world = World::new().await;
+    results(&world.login(&["--resources", "flow-service"]).await);
+    world
+        .fake
+        .with(|state| state.answer = json!({"expires_in": 60}));
+    let message = failure(&world.run(&["auth", "refresh", "--json"]).await);
+    assert!(message.contains("expires too soon"), "{message}");
+}
+
+#[tokio::test]
 async fn r39_only_login_and_add_resource_ask_and_not_under_no_input() {
     let world = World::new().await;
     results(&world.login(&["--resources", "flow-service"]).await);
@@ -753,12 +764,23 @@ async fn a_renewal_does_not_undo_that_of_another_process() {
         }
         let text = secrets::find_value(store.as_ref(), &key).unwrap().unwrap();
         let newer = text.replace(&second, "canary-refresh-newer");
+        let mut newer: Value = serde_json::from_str(&newer).unwrap();
+        let token = &mut newer["tokens"]["flow-service"];
+        token["secret"] = json!("canary-access-newer");
+        token["expires_at"] = json!(token["expires_at"].as_i64().unwrap() + 100);
+        let newer = newer.to_string();
         secrets::store_value_repairing(store.as_ref(), &key, &newer).unwrap();
         drop(held);
     };
+    // Its token lasts longer than the one that this renewal gets.
+    world
+        .fake
+        .with(|state| state.answer = json!({"expires_in": 60}));
     let args = ["auth", "refresh", "--json"];
     let (run, ()) = tokio::join!(world.run(&args), other);
     results(&run);
+    let stored = secrets::find_value(store.as_ref(), &key).unwrap().unwrap();
+    assert!(stored.contains("canary-access-newer"), "{stored}");
     assert_eq!(refresh_token(&store), "canary-refresh-newer");
 }
 

@@ -394,7 +394,9 @@
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
-      "warnings": []
+      "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate"
+      ]
      },
      "write": "planned"
     }
@@ -628,7 +630,9 @@
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
-      "warnings": []
+      "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate"
+      ]
      },
      "write": "not_sent"
     }
@@ -1087,7 +1091,9 @@
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
-      "warnings": []
+      "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate"
+      ]
      },
      "read": "as-intended",
      "why": null,
@@ -1545,6 +1551,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/stop?api-version=2016-11-01",
       "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -1769,6 +1776,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/stop?api-version=2016-11-01",
       "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2234,6 +2242,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/stop?api-version=2016-11-01",
       "warnings": [
+       "paflow cannot turn it on again. Somebody who may edit the flow does that in Power Automate",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
