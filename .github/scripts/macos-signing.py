@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+import getpass
 import json
 import os
 from pathlib import Path
@@ -28,18 +29,27 @@ def run(*args):
     return result.stdout if args[0] == "xcrun" else result.stdout + result.stderr
 
 
-def codesign_with_retry(*args, delays=(3, 6, 12)):
-    # In a freshly started machine codesign has failed this way once, moments
-    # after the new keychain listed its identity as valid. Only this error is
-    # retried, and the caller still checks the whole signature afterwards.
-    for delay in (*delays, None):
-        try:
-            return run("codesign", *args)
-        except RuntimeError as error:
-            if delay is None or "errSecInternalComponent" not in str(error):
-                raise
-            print(f"codesign: errSecInternalComponent; trying again in {delay} seconds", flush=True)
-            time.sleep(delay)
+def codesign_with_retry(*args):
+    # trustd is running before this job makes its keychain, and can fail to
+    # see Apple's intermediate certificate in it. codesign then says "unable to
+    # build chain" and errSecInternalComponent, however often it is asked. A
+    # trustd that starts again sees it. The image of the maintainer's runners holds
+    # the certificate itself; others need not. Only this error is tried again,
+    # and the caller still checks the whole signature afterwards.
+    try:
+        return run("codesign", *args)
+    except RuntimeError as error:
+        if "errSecInternalComponent" not in str(error):
+            raise
+        print(f"{error}\nRestarting trustd, and trying once more", flush=True)
+    # Of this account only; launchd starts it again when it is asked something.
+    try:
+        run("killall", "-u", getpass.getuser(), "trustd")
+    except RuntimeError as error:
+        # None was running, so the next one is new as well.
+        print(error, flush=True)
+    time.sleep(2)
+    return run("codesign", *args)
 
 
 def required(name):

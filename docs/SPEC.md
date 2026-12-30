@@ -1820,9 +1820,33 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 **Release v1.0.0**: the reads and the clean-up writes, stable.
 
-### After version 1
+### After phase 5
 
-The later writes of section 7.3, one at a time.
+The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Until the reads
+have been used on a tenant that was not made for tests, every version is a pre-release (section 10).
+
+### Phase 6: finishing what there is
+
+- **6.1** Signing a release does not depend on a job's keychain being seen by `trustd`. **6.2** What reviews left open: a renewed token about to
+  end, an interrupt while a pipe is read, a certificate without a signature.
+- **6.3** `SKILL.md`, and `--wrap-untrusted` (section 7.4). **6.4** The rest of the documentation of section 10, and the persona suites, each built or struck out.
+
+### Phase 7: deleting, and coming back from it
+
+- **7.1** `admin flow delete --saved-definition` (section 7.3). **7.2** Live: restoring a flow that `paflow` deleted, on each service.
+  **7.3** `admin flow restore`. **7.4** Live: deleting a flow while it runs, and an approval typed in a terminal.
+
+### Phase 8: the later writes
+
+Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. **8.2** `flow enable`, and its form for an
+administrator, which undoes `admin flow disable`. **8.3** Co-owners. **8.4** A definition update. **8.5** Rebinding a reference and setting
+a variable, if a query is found that lists what depends on them.
+
+### Phase 9: what is still not known
+
+- **9.1** The open questions of section 12.2 that a tenant made for tests can answer. **9.2** Those that need size, age or other people, on a
+  tenant that was not made for tests, with a published build and reads only. **9.3** What such use shows to be wrong: a test with
+  invented data, then the fix.
 
 ### 11.1 Live session A
 

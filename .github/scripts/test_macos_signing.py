@@ -75,33 +75,40 @@ class NotarizationTests(unittest.TestCase):
 
 
 class CodesignRetryTests(unittest.TestCase):
+    CODESIGN = ("codesign", "--sign", "fake", "example")
+    RESTART = ("killall", "-u", "runner", "trustd")
     INTERNAL = RuntimeError("codesign failed: example: errSecInternalComponent")
 
     def sign(self, results):
-        with patch.object(signing, "run", side_effect=results) as run, \
-                patch.object(signing.time, "sleep") as sleep, patch("builtins.print"):
+        with patch.object(signing, "run", side_effect=results) as run, patch("builtins.print"), \
+                patch.object(signing.time, "sleep"), \
+                patch.object(signing.getpass, "getuser", return_value="runner"):
             try:
-                return signing.codesign_with_retry("--sign", "fake", "example"), run, sleep
+                result = signing.codesign_with_retry("--sign", "fake", "example")
             except RuntimeError as error:
-                return error, run, sleep
+                result = error
+        return result, [call.args for call in run.call_args_list]
 
-    def test_internal_error_is_retried(self):
-        result, run, sleep = self.sign([self.INTERNAL, self.INTERNAL, "signed"])
+    def test_internal_error_restarts_trustd_and_is_tried_once_more(self):
+        result, tools = self.sign([self.INTERNAL, "", "signed"])
         self.assertEqual(result, "signed")
-        self.assertEqual(run.call_count, 3)
-        self.assertEqual([call.args for call in sleep.call_args_list], [(3,), (6,)])
+        self.assertEqual(tools, [self.CODESIGN, self.RESTART, self.CODESIGN])
+
+    def test_no_running_trustd_does_not_stop_the_second_try(self):
+        result, tools = self.sign([self.INTERNAL, RuntimeError("killall failed: none"), "signed"])
+        self.assertEqual(result, "signed")
+        self.assertEqual(tools, [self.CODESIGN, self.RESTART, self.CODESIGN])
 
     def test_internal_error_that_stays_fails(self):
-        result, run, _ = self.sign([self.INTERNAL] * 4)
+        result, tools = self.sign([self.INTERNAL, "", self.INTERNAL])
         self.assertIs(result, self.INTERNAL)
-        self.assertEqual(run.call_count, 4)
+        self.assertEqual(tools, [self.CODESIGN, self.RESTART, self.CODESIGN])
 
     def test_other_errors_fail_at_once(self):
         other = RuntimeError("codesign failed: no identity found")
-        result, run, sleep = self.sign([other])
+        result, tools = self.sign([other])
         self.assertIs(result, other)
-        self.assertEqual(run.call_count, 1)
-        sleep.assert_not_called()
+        self.assertEqual(tools, [self.CODESIGN])
 
 
 class DecodeSecretTests(unittest.TestCase):
