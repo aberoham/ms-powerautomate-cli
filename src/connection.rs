@@ -160,8 +160,8 @@ pub struct Use {
     /// The connection reference of a solution.
     pub reference: Option<String>,
     pub connection: Option<String>,
-    /// Whose a run uses, in the service's word: `Embedded` is the one that is kept
-    /// in the flow, and `Invoker` that of whoever starts it.
+    /// Whose a run uses, in the service's word: `embedded` is the one that is kept
+    /// in the flow, and `invoker` that of whoever starts it.
     pub source: Option<String>,
     pub bound: Option<bool>,
     /// As this account sees it. `not-visible` is one of somebody else, or gone.
@@ -181,7 +181,7 @@ pub enum Whose {
 impl Use {
     /// Another word than the two that are known is told as nothing.
     pub fn whose(&self) -> Option<Whose> {
-        match self.source.as_deref()?.to_ascii_lowercase().as_str() {
+        match self.source.as_deref()? {
             "embedded" => Some(Whose::Flow),
             "invoker" => Some(Whose::Starter),
             _ => None,
@@ -208,7 +208,8 @@ impl Use {
             key: key.to_owned(),
             connector: text(record, connector).map(last),
             reference: text(record, reference),
-            source: text(record, source),
+            // The two services write it in another case.
+            source: text(record, source).map(|word| word.to_ascii_lowercase()),
             bound: Some(connection.is_some()),
             connection,
             health: "unknown",

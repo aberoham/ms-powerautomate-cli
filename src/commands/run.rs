@@ -504,25 +504,31 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
              end, as it does for an action in a loop. --repetitions shows how long each round of one took"
         )?;
     }
-    // The list tells no reason for a step in a loop, and gives its outputs only by
-    // the round.
-    let silent = |row: &Action| {
+    // The list can tell no reason, most of all for a step in a loop, whose outputs
+    // are there by the round alone.
+    let silent = |row: &&Action| {
         let failed = matches!(row.course.status, Status::Failed | Status::TimedOut);
         failed && row.course.why().is_empty()
     };
-    if human && rows.iter().any(silent) {
-        let how = match repeated {
-            true => "the output of a round can tell it",
-            false => {
-                "for a step in a loop, --repetitions names the rounds that failed, and the \
-                      output of one can tell it"
+    let told_by_its_output =
+        |row: &&Action| row.outputs.as_ref().is_some_and(|output| !output.hidden);
+    let quiet: Vec<&Action> = rows.iter().filter(silent).collect();
+    if human && !quiet.is_empty() {
+        let content = "paflow run content ENVIRONMENT FLOW RUN ACTION";
+        let how = match (quiet.iter().any(told_by_its_output), repeated) {
+            (true, true) => {
+                format!(". Its output can: '{content} --repetition NAME --output --out FILE'")
             }
+            (true, false) => format!(". Its output can: '{content} --output --out FILE'"),
+            (false, false) => format!(
+                ". For a step in a loop, --repetitions names the rounds that failed, and the output \
+                 of one can: '{content} --repetition NAME --output --out FILE'"
+            ),
+            (false, true) => String::new(),
         };
         writeln!(
             env.stderr,
-            "note: the service gives no reason for a step that failed; {how}: 'paflow run content \
-             ENVIRONMENT FLOW RUN ACTION --repetition NAME --output --out FILE', with the action \
-             inside the loop"
+            "note: the service gives no reason for a step that failed{how}"
         )?;
     }
     // As with the time that one took, less than a millisecond is none.

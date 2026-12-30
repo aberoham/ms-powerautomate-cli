@@ -183,8 +183,7 @@ async fn both_services_tell_the_same_of_the_connections_of_a_flow() {
         let health = ["connected", "none", "not-visible", "not-connected"];
         assert_eq!(column(&listed, "health"), health, "{flow}");
         assert_eq!(listed["results"][3]["why"], "Unauthorized");
-        let source = listed["results"][0]["source"].as_str().unwrap();
-        assert!(source.eq_ignore_ascii_case("invoker"), "{source}");
+        assert_eq!(listed["results"][0]["source"], "invoker");
         let ran = world.run(&["flow", "connections", ENVIRONMENT, flow]).await;
         let shown = ran.captured.stdout.text();
         assert!(shown.contains("whoever starts it"), "{shown}");

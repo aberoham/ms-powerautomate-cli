@@ -366,7 +366,7 @@ async fn repetitions_are_of_an_action_in_a_loop_or_the_rounds_of_a_loop() {
     }
 
     // The service gives no reason for one that failed in a loop.
-    let failed = json!({"status": "Failed", "code": "BadRequest"});
+    let failed = json!({"status": "Failed", "code": "BadRequest", "outputsLink": null});
     let rows = json!({"value": [action("Inner", json!("2026-01-01T00:00:02Z"), failed)]});
     let route = at(&format!("/runs/{RUN}/actions"));
     answer(&world.flow, &route, &[], 200, rows).await;
