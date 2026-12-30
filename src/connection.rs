@@ -263,7 +263,7 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
         };
         names.push(match by.is_empty() {
             false => format!("{connector} ({}){whose}", by.join(", ")),
-            true => format!("{connector} (nothing is bound to it){whose}"),
+            true => format!("{connector} (nothing is bound to it)"),
         });
     }
     names.sort();
@@ -608,4 +608,38 @@ async fn on_dataverse(
         people.into_iter().map(Owner::on_dataverse).collect(),
         source,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn whose_a_connection_is_comes_from_either_service_and_only_for_one_that_is_named() {
+        let bound = json!({"connectionReferenceLogicalName": "contoso_mail"});
+        for (word, whose) in [
+            (json!("Embedded"), ", kept in the flow"),
+            (json!("Invoker"), ", used as whoever starts the flow"),
+            (json!("Other"), ""),
+            (Value::Null, ""),
+        ] {
+            let one = json!({"apiName": "office365", "connectionReferenceLogicalName": "contoso_mail",
+                "source": word, "runtimeSource": word, "connection": bound});
+            let service =
+                json!({"properties": {"connectionReferences": {"shared_office365": one}}});
+            let row = json!({"clientdata": service.to_string()});
+            for (surface, record) in [(Surface::Service, service), (Surface::Dataverse, row)] {
+                let names = named_in(surface, record.to_string().as_bytes()).unwrap();
+                assert!(
+                    names[0].ends_with(&format!("contoso_mail){whose}")),
+                    "{names:?}"
+                );
+            }
+        }
+        let unbound = json!({"properties": {"connectionReferences": {"shared_office365": {
+            "source": "Embedded"}}}});
+        let names = named_in(Surface::Service, unbound.to_string().as_bytes()).unwrap();
+        assert!(names[0].ends_with("(nothing is bound to it)"), "{names:?}");
+    }
 }

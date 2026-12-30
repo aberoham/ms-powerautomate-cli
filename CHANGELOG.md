@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The plans of `flow enable`, `flow update` and `add-co-owner` say of each connection whether it is kept in the flow or is that of whoever starts it.
+- The plans of `flow enable`, `flow update` and `add-co-owner` say whether a connection is kept in the flow or is that of whoever starts it, where the service does.
 - `paflow connref bind <env> <reference> --connection <id>` points a connection reference at another connection of yours, and `paflow admin connref
   bind` does so whoever's flows use it. The plan names the flows, the connection and who made it.
 - `paflow envvar set <env> <variable> --value-file <file>` gives an environment variable another value, and `paflow admin envvar set` does so
