@@ -368,8 +368,8 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
                         Status::Have,
                         match surface {
                             Surface::Service => {
-                                "a list was answered, with no flow in it; 'paflow flow list' also \
-                                 asks for shared ones"
+                                "a list was answered, and it is empty. It can lack flows, such as those \
+                                 that others share with you: see 'paflow flow list'"
                             }
                             _ => {
                                 "a list was answered, with no flow in it that this account can see"

@@ -560,7 +560,17 @@ impl std::fmt::Display for ApiError {
             " ({}{})",
             details.join("; "),
             ids_shown(&self.request_ids)
-        )
+        )?;
+        // Observed 2026-12-30, on turning a flow on. That it is about a licence is
+        // an assumption.
+        if self.code == "NoActiveEntitlements" {
+            write!(
+                formatter,
+                ". The account that asked probably has no licence for Power Automate. An owner or \
+                 a co-owner of the flow who has one may be able to do this instead"
+            )?;
+        }
+        Ok(())
     }
 }
 

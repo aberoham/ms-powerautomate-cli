@@ -477,7 +477,7 @@ pub async fn list(
     let early = limit.filter(|_| state.is_none());
     let (mut rows, mut source, cut) = match surface {
         Surface::Service => {
-            let (rows, mut source, cut) = from_service(transport, place).await?;
+            let (rows, mut source, cut) = from_service(transport, place, early).await?;
             let rows = distinct(rows);
             source.items = Some(rows.len() as u64);
             (rows, source, cut)
@@ -500,8 +500,9 @@ pub async fn list(
                 surface,
             )?;
             if fell_short(&read, early) {
-                let listing = transport.list(&request, None, None).await?;
-                read = finished(transport, listing, surface)?;
+                let listing = transport.list(&request, None, None).await;
+                let again = listing.and_then(|listing| finished(transport, listing, surface));
+                read = whole_or(read, again);
             }
             read
         }
@@ -533,12 +534,11 @@ pub fn hide(transport: &Transport, record: &Value) {
         return;
     };
     if let Some((_, query)) = address.split_once('?') {
-        let secret = |part: &str| part.strip_prefix("sig=").map(str::to_owned);
-        if let Some(signature) = query.split('&').find_map(secret) {
+        if query.split('&').any(|part| part.starts_with("sig=")) {
             transport.redactor().register(&address);
-            transport.redactor().register(&signature);
         }
     }
+    transport.redactor().register_signatures(&address);
 }
 
 pub type Read = (Vec<Flow>, Source, bool);
@@ -548,6 +548,7 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
     listing
         .rows
         .iter()
+        .chain(&listing.beyond)
         .for_each(|record| hide(transport, record));
     let rows = listing.read(|record| match surface {
         // The filter asks for these alone. Whether it was heeded is seen here.
@@ -559,6 +560,28 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
         _ => distinct(rows),
     };
     Ok((rows, listing.source(""), listing.limited))
+}
+
+/// The list read again without its limit. When that broke off or failed, what was
+/// read before stays too, and all of it is not called the whole.
+fn whole_or(first: Read, again: Result<Read>) -> Read {
+    let (mut rows, source, _) = first;
+    let (more, source) = match again {
+        Ok(again) if again.1.status == SourceStatus::Read => return again,
+        Ok((more, source, _)) => (more, source),
+        Err(error) => {
+            let source = Source {
+                status: SourceStatus::StoppedEarly,
+                reason: Some(format!("reading on failed: {error}")),
+                ..source
+            };
+            (Vec::new(), source)
+        }
+    };
+    rows.extend(more);
+    let rows = distinct(rows);
+    let items = Some(rows.len() as u64);
+    (rows, Source { items, ..source }, false)
 }
 
 /// Whether duplicates used up a part of the limit, which counts flows.
@@ -585,18 +608,27 @@ pub async fn from_dataverse(
     if !fell_short(&read, early) {
         return Ok(read);
     }
-    let listing = workflows(transport, host, &filter, None).await?;
-    finished(transport, listing, surface)
+    let listing = workflows(transport, host, &filter, None).await;
+    let again = listing.and_then(|listing| finished(transport, listing, surface));
+    Ok(whole_or(read, again))
 }
 
 /// Two requests: the caller's own flows, and those shared with them. Whether
 /// one request gives both is not known (Q7b). Records that name one row in
 /// different ways are all kept.
-pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> {
+///
+/// With a limit it stops once there are so many flows, and then the second list
+/// may not be read at all.
+pub async fn from_service(
+    transport: &Transport,
+    place: &Place,
+    limit: Option<usize>,
+) -> Result<Read> {
     let surface = Surface::Service;
     let id = place.environment(surface)?.id.as_str();
     let mut read = Vec::new();
     let mut failed = Vec::new();
+    let mut limited = false;
     for filter in ["search('personal')", "search('team')"] {
         let query = [
             ("include", "includeSolutionCloudFlows"),
@@ -604,12 +636,27 @@ pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> 
         ];
         let resource = Resource::FlowService;
         let request = Request::new(transport.cloud(), &FLOWS, resource, &[id], &query)?;
-        let listing = transport.list(&request, None, None).await;
-        match listing.and_then(|listing| finished(transport, listing, surface)) {
+        let first = part_of(transport, &request, limit).await;
+        // Records of the same flow used up a part of the limit.
+        let part = match first {
+            Ok(first) if first.2 && limit.is_some_and(|limit| count(&first) < limit) => {
+                Ok(whole_or(first, part_of(transport, &request, None).await))
+            }
+            first => first,
+        };
+        match part {
             Ok(part) => read.push(part),
             Err(error) => failed.push(error),
         }
+        // One that failed has to be told, so then the other is read too.
+        let enough = limit.is_some_and(|limit| read.iter().any(|part| count(part) >= limit));
+        if failed.is_empty() && enough && filter != "search('team')" {
+            // What was not read may hold more.
+            limited = true;
+            break;
+        }
     }
+    limited |= read.iter().any(|part| part.2);
     let whole = failed.is_empty();
     if let Some(error) = failed.into_iter().next() {
         if read.is_empty() {
@@ -647,13 +694,29 @@ pub async fn from_service(transport: &Transport, place: &Place) -> Result<Read> 
     debug_assert!(whole || source.status == SourceStatus::StoppedEarly);
     let mut seen = HashSet::new();
     let mut rows: Vec<Flow> = read.into_iter().flat_map(|part| part.0).collect();
-    let lower = |id: &str| id.to_ascii_lowercase();
-    rows.retain(|row| {
-        let name = row.service.as_ref().map(|name| lower(name.as_str()));
-        seen.insert((name, row.workflow.as_ref().map(|id| lower(id.as_str()))))
-    });
+    rows.retain(|row| seen.insert(key(row)));
     let items = Some(rows.len() as u64);
-    Ok((rows, Source { items, ..source }, false))
+    Ok((rows, Source { items, ..source }, limited))
+}
+
+/// How many flows there are among the records.
+fn count(read: &Read) -> usize {
+    distinct(read.0.clone()).len()
+}
+
+/// What a record of the flow service is known by: its own id and that of its row.
+fn key(row: &Flow) -> (Option<String>, Option<String>) {
+    let lower = |id: &str| id.to_ascii_lowercase();
+    (
+        row.service.as_ref().map(|name| lower(name.as_str())),
+        row.workflow.as_ref().map(|id| lower(id.as_str())),
+    )
+}
+
+/// One of the two lists of the flow service.
+async fn part_of(transport: &Transport, request: &Request, limit: Option<usize>) -> Result<Read> {
+    let listing = transport.list(request, None, limit).await?;
+    finished(transport, listing, Surface::Service)
 }
 
 /// Whether this caller sees any flow here on `surface`. `None` when the list broke

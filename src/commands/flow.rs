@@ -656,6 +656,10 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         cells.push(row.reference());
         table.push(cells);
     }
+    // A column that says of each flow that nobody knows its kind tells nothing.
+    if rows.iter().all(|row| row.modern_flow_type.is_none()) {
+        table.leave_out("KIND");
+    }
     // The other forms can have an outcome on stderr, alone on its line (R-36).
     let human = options.output.format == OutputFormat::Human;
     if human && rows.is_empty() && args.state.is_none() {
@@ -775,6 +779,11 @@ pub async fn disable(
             false => "'paflow flow enable' turns it on again, and it can then run at once",
         }
         .to_owned()];
+        warnings.push(
+            "the service can refuse to turn it on again, for example to an account without a \
+             licence, though it lets that account turn it off"
+                .to_owned(),
+        );
         let request = match at.surface {
             Surface::Service => {
                 warnings.push(UNGUARDED.to_owned());

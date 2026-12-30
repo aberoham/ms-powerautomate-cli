@@ -109,6 +109,27 @@ async fn a_connection_works_only_if_every_part_says_so_and_what_it_was_given_is_
     assert_eq!(column(&listed, "id"), ["one", "two", "three", "four"]);
     let health = ["connected", "not-connected", "unknown", "unknown"];
     assert_eq!(column(&listed, "health"), health);
+    // What works comes after what does not, for a person.
+    let shown = world.run(&["connection", "list", ENVIRONMENT]).await;
+    let shown = shown.captured.stdout.text();
+    let at = |text: &str| {
+        shown
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {shown}"))
+    };
+    assert!(at("not-connected") < at("unknown") && at("unknown") < at(" connected"));
+    // A program gets the service's order.
+    let plain = world
+        .run(&[
+            "connection",
+            "list",
+            ENVIRONMENT,
+            "--select",
+            "connection",
+            "--plain",
+        ])
+        .await;
+    assert_eq!(plain.captured.stdout.text(), "one\ntwo\nthree\nfour\n");
     let why = listed["results"][1]["why"].as_str().unwrap();
     assert!(why.contains("https://contoso.example/a"), "{why}");
 }

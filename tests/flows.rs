@@ -5,6 +5,8 @@ mod support;
 mod world;
 
 use serde_json::{json, Value};
+use wiremock::matchers::{path, query_param};
+use wiremock::{Mock, ResponseTemplate};
 use world::{
     answer, document, failure_code, sent, World, ENVIRONMENT, HOST, ORGANISATION, OTHER_HOST,
     PERSON, TENANT,
@@ -138,6 +140,75 @@ async fn r15_two_lists_of_the_flow_service_are_one_without_duplicates() {
     let listed = run(&world, &args, 0).await;
     assert_eq!(names(&listed), ["Gamma"]);
     assert_eq!(listed["outcome"]["complete"], true);
+}
+
+/// On a tenant with many flows, a short list took as long as the whole one.
+#[tokio::test]
+async fn a_limit_ends_the_reading_and_not_only_the_list() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started"), on_service(TWO, "Beta", "Started")],
+        "nextLink": next});
+    answer(&world.flow, &flows(), &PERSONAL, 200, page).await;
+    // Neither the second page nor the other list is there: to ask would fail.
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "1"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+    assert_eq!(listed["outcome"]["sources"]["flow-service"]["pages"], 1);
+    // All of the first list, and who knows what is in the other.
+    let whole = self::world().await;
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+    answer(&whole.flow, &flows(), &PERSONAL, 200, page).await;
+    let listed = run(&whole, &args, 0).await;
+    assert_eq!(listed["outcome"]["limited"], true);
+
+    // Nothing of one's own, as for somebody who only got flows from others.
+    let shared = self::world().await;
+    answer(&shared.flow, &flows(), &PERSONAL, 200, json!({"value": []})).await;
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started"), on_service(ONE, "Alpha", "Started")],
+        "nextLink": next});
+    answer(&shared.flow, &flows(), &SHARED, 200, page).await;
+    let page = json!({"value": [on_service(TWO, "Beta", "Started"), on_service(ABSENT, "Gamma", "Started")]});
+    answer(&shared.flow, &flows(), &[("page", "2")], 200, page).await;
+    let listed = run(&shared, &args, 0).await;
+    assert_eq!(listed["outcome"]["sources"]["flow-service"]["pages"], 2);
+    // The same flow twice does not count twice.
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&shared, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+}
+
+#[tokio::test]
+async fn a_person_gets_the_scope_in_words_and_cells_that_fit() {
+    let world = world().await;
+    let long = "Contoso ".repeat(20);
+    let mut flow = on_service(ONE, &long, "Started");
+    flow["properties"]["lastModifiedTime"] = json!("2026-01-02T03:04:05.1234567Z");
+    let rows = json!({"value": [flow, on_service(TWO, "Beta", "Started")]});
+    answer(&world.flow, &flows(), &PERSONAL, 200, rows).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "1"];
+    let shown = world.run(&args).await;
+    let (table, told) = (shown.captured.stdout.text(), shown.captured.stderr.text());
+    assert_eq!(
+        told,
+        "note: this may not be everything: --limit ended the list, and there may be more\n"
+    );
+    assert!(table.contains(" 2026-01-02T03:04:05Z "), "{table}");
+    assert!(
+        table.contains(" Con…") && !table.contains(long.trim_end()),
+        "{table}"
+    );
+    // Whoever picks the column gets the whole of it, and so does a program.
+    for more in [&["--select", "name"][..], &["--plain"], &["--json"]] {
+        let shown = world.run(&[&args[..], more].concat()).await;
+        assert!(shown.captured.stdout.text().contains(long.trim_end()));
+    }
+    let plain = world.run(&[&args[..], &["--plain"]].concat()).await;
+    assert!(plain.captured.stdout.text().contains("03:04:05.1234567Z"));
+    let scope: Value = serde_json::from_str(&plain.captured.stderr.text()).unwrap();
+    assert_eq!(scope["outcome"]["limited"], true);
 }
 
 #[tokio::test]
@@ -563,6 +634,70 @@ async fn a_signature_in_a_name_is_not_shown() {
     .await;
 }
 
+/// The flow that the limit leaves out can have the secret that another one's name
+/// repeats.
+#[tokio::test]
+async fn a_signature_of_a_flow_beyond_the_limit_is_not_shown() {
+    let world = world().await;
+    let mut other = on_service(TWO, "Beta", "Started");
+    other["properties"]["flowTriggerUri"] =
+        json!("https://contoso.example/run?sp=x&sig=canary%2Dsignature");
+    // Once as it is written in the address, and once decoded.
+    let name = "Call canary%2Dsignature or canary-signature";
+    let rows = json!({"value": [on_service(ONE, name, "Started"), other]});
+    answer(&world.flow, &flows(), &[], 200, rows).await;
+    for more in [&["--json"][..], &["--plain"], &[]] {
+        // `World::run` looks for the canary.
+        let args = [&["flow", "list", ENVIRONMENT, "--limit", "1"], more].concat();
+        let shown = world.run(&args).await;
+        assert_eq!(shown.outcome.exit_code, 0);
+        assert!(!shown.captured.stdout.text().contains("%2Dsignature"));
+    }
+}
+
+/// Repeats make the tool read the list again without the limit. What it had is
+/// kept when that fails.
+#[tokio::test]
+async fn what_was_read_before_a_limit_stays_when_reading_on_fails() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+    let alpha = || on_service(ONE, "Alpha", "Started");
+    let page = json!({"value": [alpha(), alpha()], "nextLink": next});
+    Mock::given(path(flows()))
+        .and(query_param("$filter", PERSONAL[0].1))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    answer(&world.flow, &flows(), &[], 403, json!({})).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(names(&listed), ["Alpha"]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+    assert_eq!(listed["outcome"]["complete"], false);
+
+    // It answers again with less, and then breaks off.
+    let world = self::world().await;
+    let beta = || on_service(TWO, "Beta", "Started");
+    for (priority, rows) in [(1, json!([alpha(), beta(), beta()])), (2, json!([alpha()]))] {
+        let page = json!({ "value": rows, "nextLink": next });
+        Mock::given(path(flows()))
+            .and(query_param("$filter", PERSONAL[0].1))
+            .respond_with(ResponseTemplate::new(200).set_body_json(page))
+            .up_to_n_times(1)
+            .with_priority(priority)
+            .mount(&world.flow)
+            .await;
+    }
+    answer(&world.flow, &flows(), &SHARED, 200, json!({"value": []})).await;
+    answer(&world.flow, &flows(), &[("page", "2")], 403, json!({})).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "3"];
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+}
+
 #[tokio::test]
 async fn two_services_that_disagree_about_a_state_leave_it_unknown() {
     let world = world().await;
@@ -765,7 +900,10 @@ async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
     // The heading claims nothing for a service that was not read.
     let shown = world.run(&ALL).await.captured.stdout.text();
     assert!(shown.contains("dataverse: not-consented"), "{shown}");
-    assert!(shown.contains("not stated"), "the kind: {shown}");
+    // A person gets no column that says nothing. A program does.
+    assert!(!shown.contains("KIND"), "{shown}");
+    let shown = world.run(&[&ALL[..], &["--plain"]].concat()).await;
+    assert!(shown.captured.stdout.text().contains("\tnot stated\t"));
 
     // Without a link, nothing says that there is no row either.
     let world = World::with(&["power-platform-api", "flow-service"]).await;
@@ -1001,7 +1139,9 @@ async fn an_empty_list_says_that_it_proves_nothing() {
     let rows: Vec<&Value> = rows.iter().filter(|row| row["check"] == "flows").collect();
     assert_eq!(rows.len(), 2);
     for row in rows {
-        assert!(row["evidence"].as_str().unwrap().contains("no flow in it"));
+        let evidence = row["evidence"].as_str().unwrap();
+        let mine = evidence.contains("a list was answered, and it is empty");
+        assert!(mine || evidence.contains("no flow in it"), "{evidence}");
     }
 }
 

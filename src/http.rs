@@ -217,6 +217,9 @@ pub struct Listing {
     pub stopped: Option<String>,
     /// `limit` left something out.
     pub limited: bool,
+    /// What `limit` left out of a page that was read. A secret in it can stand in
+    /// a row that is shown.
+    pub beyond: Vec<Value>,
 }
 
 impl Listing {
@@ -409,7 +412,7 @@ impl Transport {
             listing.rows.extend(rows);
             if let Some(limit) = limit {
                 if listing.rows.len() > limit || (listing.rows.len() == limit && more) {
-                    listing.rows.truncate(limit);
+                    listing.beyond = listing.rows.split_off(limit);
                     listing.limited = true;
                     return Ok(listing);
                 }
