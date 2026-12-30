@@ -9,7 +9,7 @@
 > **Early version (`0.x`): a new minor version can change something you rely on.** `paflow` has been
 > exercised on a small test tenant with an administrator's account (reads and 13 of the 15 write commands;
 > `admin envvar set` and `admin connref bind` remain unverified live), and on a tenant not made for tests
-> for reads, limited admin writes, and one `flow update` as a co-owner
+> for reads, limited admin writes, and two `flow update`s as a co-owner
 > ([docs/api-notes.md](docs/api-notes.md)). The [changelog](CHANGELOG.md) records which release
 > introduced each feature. Every service claim in
 > [the specification](docs/SPEC.md) carries an evidence label (`Observed`, `Docs`, `Community`, `Derived`,

@@ -193,9 +193,9 @@ Not tried: what a trigger does with events that came while the flow was off, and
 
 - References that were lost are put back by sending them again with the definition.
 
-**By a co-owner,** on a tenant that was not made for tests, one flow, beside a database (2026-12-30): with `CanEdit` in `permissions` the update was applied. It has many
-kinds of steps, conditions and loops, and `definition` came back the same. The references and their `source` stayed, and so did the owner and the state, and no run started.
-The designer had called two of its connections invalid some time before. The service made `definitionSummary` and `referencedResources` anew, with other ids and in another
+**By a co-owner,** on a tenant that was not made for tests, two flows, beside a database (2026-12-30): with `CanEdit` in `permissions` the updates were applied. One has many
+kinds of steps, conditions and loops, and each `definition` came back the same. The references and their `source` stayed, and so did the owner and the state, and no run started.
+The designer had called two connections of one of them invalid some time before. The service made `definitionSummary` and `referencedResources` anew, with other ids and in another
 order, so only `definition` can be compared.
 
 Not tried: how such a flow runs after it, putting its copy back as a co-owner, and in Dataverse a large definition.

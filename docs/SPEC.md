@@ -1451,7 +1451,7 @@ plan and in the result.
   - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. To be
     named is enough, whatever else is in the list. Not to be named counts only when the list is whole and each entry is understood. A share with a
     group does not count, because the answer does not tell who is in it. The service took such a request
-    (Observed 2026-12-30, once, on a tenant that was not made for tests).
+    (Observed 2026-12-30, twice, on a tenant that was not made for tests).
   - **No form for an administrator:** the administrative route answers 404 to a `PATCH` (Observed 2026-12-30).
 - **The plan withholds the body.** It names up to 40 places that change, says how many there are, and gives the size and the SHA-256 of the body.
   The digest covers the body itself.
@@ -1637,8 +1637,8 @@ someone else.
   failed (`failed` or `timed-out`) or have a status that is not known, and whether Dataverse has the creator as disabled. It costs two requests a flow, so the flows are chosen: by id, or the first
   N of the list. A name is refused, because each would cost a read of the whole list. It tells facts and gives no score: another tool adds points for age, a
   name like "test" and few actions (`research/prior-art.md`), and those are guesses. A flow without a run in 30 days is not called unused. The last run is the one that started last. Runs that start
-  less than a second apart may come in any order (Assumption; seen for less than a millisecond). `mixed` says that such runs are not all known to have ended like the
-  last one: one ended differently, has an unknown status, or may not be among the ten. Which of them are counted among the ten is then chance. If the runs do not come newest first otherwise, the last one is not known, nor is it when there are more than the ten and all ten started
+  less than a second apart may come in any order (Assumption; seen for less than a millisecond). `mixed` says that such a run has another status than the
+  last one, has an unknown one, or may not be among the ten. Which of them are counted among the ten is then chance. If the runs do not come newest first otherwise, the last one is not known, nor is it when there are more than the ten and all ten started
   together, which shows no order. Runs that could
   not be read are `null`, and the result is then not whole. The creator is not always the owner: `admin flow owners` shows those.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,

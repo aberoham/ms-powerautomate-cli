@@ -37,8 +37,8 @@ pub enum Chosen {
 #[derive(Debug, Clone)]
 pub struct Recent {
     pub last: Option<Run>,
-    /// Whether others started together with the last one, and not all of them are
-    /// known to have ended as it did.
+    /// Whether others started, or may have started, together with the last one, with
+    /// a status that is another or not known.
     pub mixed: bool,
     pub read: usize,
     /// Those that failed or took too long.

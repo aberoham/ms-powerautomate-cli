@@ -476,8 +476,8 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
         if rows.iter().any(mixed) {
             writeln!(
                 env.stderr,
-                "note: mixed means that other runs started less than a second from the last one, and \
-                 that not all of them are known to have ended like it."
+                "note: mixed means that other runs started, or may have started, less than a second \
+                 from the last one, and that their status is another or not known"
             )?;
         }
         let by_a_person = |row: &overview::Row| {
