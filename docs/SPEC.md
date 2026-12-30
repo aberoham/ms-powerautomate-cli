@@ -1466,6 +1466,8 @@ plan and in the result.
 - **Every flow that uses it then works as the account of that connection.** Who uses it is found, shown and refused as for a variable.
 - The connection has to be one that the caller has, of the connector that the reference is for, and not known to be broken. So the environment is named,
   and `org:<host>` is refused: Dataverse does not list connections.
+- The fingerprint has the version of the reference and of each flow that uses it, and when the connection was last changed. Without that time, or with
+  a list of connections that is not whole, nothing is planned.
 - `PATCH` with `If-Match`. Dataverse refuses a connection that does not exist or is of another connector (Observed 2026-12-30).
 - The approval is the first eight characters of the reference's id, or `--yes` with `--expect-digest`.
 - No copy is saved: the plan and the result name the connection that it was bound to, and that is all that is replaced.

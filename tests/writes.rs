@@ -3918,7 +3918,7 @@ fn mailbox(id: &str, connector: &str, status: &str) -> Value {
     json!({"name": id, "properties": {
         "displayName": "Shared mailbox", "statuses": [{"status": status}],
         "apiId": format!("/providers/Microsoft.PowerApps/apis/{connector}"),
-        "createdBy": {"id": PERSON},
+        "createdBy": {"id": PERSON}, "lastModifiedTime": "2026-01-02T00:00:00Z",
     }})
 }
 
@@ -4046,6 +4046,8 @@ async fn w53_a_reference_is_bound_by_its_version_and_the_plan_names_who_uses_it(
     let mut signed_in_again = mailbox(NEXT, "shared_office365", "Connected");
     signed_in_again["properties"]["lastModifiedTime"] = json!("2026-01-03T00:00:00Z");
     for (connections, flows) in [
+        // Two changes within one second have one time.
+        (mine(), vec![row(1, 4)]),
         (mine(), vec![edited]),
         (vec![signed_in_again], vec![row(1, 3)]),
     ] {
@@ -4073,8 +4075,11 @@ async fn w53_a_connection_that_does_not_fit_and_flows_of_others_are_refusals() {
     let good = || mailbox(NEXT, "shared_office365", "Connected");
     let before = || vec![reference(json!(BOUND_NOW), 7)];
     let flows = || vec![row(1, 3)];
+    let mut undated = good();
+    undated["properties"]["lastModifiedTime"] = Value::Null;
     for (connections, why) in [
         (vec![], "you have no connection"),
+        (vec![undated], "when that connection was last changed"),
         (
             vec![good(), mailbox(NEXT, "shared_office365", "Error")],
             "whole and in one way",

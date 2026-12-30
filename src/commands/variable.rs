@@ -215,7 +215,8 @@ impl Users {
                     flow.name,
                     flow.owner,
                     flow.raw_state,
-                    flow.modified
+                    flow.modified,
+                    flow.tag
                 ])
             })
             .collect();

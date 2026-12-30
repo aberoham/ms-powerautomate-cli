@@ -219,6 +219,12 @@ pub async fn bind(
             Some(&body),
             Some(tag.clone()),
         )?;
+        // A connection can be signed in anew as somebody else and keep the rest.
+        if next.changed.is_none() {
+            return Err(refused(
+                "the service did not say when that connection was last changed",
+            ));
+        }
         let state = json!([
             found.document(),
             tag,
