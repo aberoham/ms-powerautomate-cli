@@ -1606,12 +1606,11 @@ someone else.
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
-  whether that user is disabled. For a flow outside a solution the tool has no directory to ask,
-  so whether a principal still exists is unknown, and `disabled` is null.
+  whether that user is disabled. Where Dataverse is not there or does not say it, `disabled` is null and whether a principal still exists is unknown.
   A share in Dataverse has rights (`access`) and no role, and the flow service does not show it (Observed 2026-12-29). So
   `flow owners` needs both services, and is not complete with one. With `org:<host>`, or without a database, there is only one to ask. One principal is one row where both state the same Entra id.
   For a flow without a row in Dataverse, where the environment has a database, Dataverse is asked who the people are: their names, and whether each account is
-  disabled. That adds to the list and is not needed for it to be whole, and it says how many it does not know.
+  disabled. That adds to the list and is not needed for it to be whole, and it says for how many it does not know that.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and

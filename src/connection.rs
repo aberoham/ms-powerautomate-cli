@@ -1,7 +1,7 @@
 //! Connections, what a flow uses them for, and who a flow belongs to. Answers
 //! Observed 2026-12-29.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{json, Value};
 
@@ -539,7 +539,9 @@ pub async fn owners(
     if has_database(place) && dataverse.status == SourceStatus::NotApplicable {
         let told = match name_them(session, place, &mut rows).await {
             Ok(0) => "Whether each of these accounts is enabled is from there".to_owned(),
-            Ok(left) => format!("It does not know {left} of these ids as people"),
+            Ok(left) => format!(
+                "It does not say whether the accounts of {left} of these people are enabled"
+            ),
             Err(error) if stop(&error) => return Err(error),
             Err(_) => "It could not be asked who these people are".to_owned(),
         };
@@ -560,28 +562,31 @@ pub async fn owners(
 }
 
 /// Gives each person their name and whether the account is disabled, as Dataverse
-/// says. Returns how many it does not know.
+/// says. Returns of how many people it did not say that.
 async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<usize> {
     let is_person = |row: &Owner| row.kind.as_deref() == Some("User");
-    let ids: Vec<Guid> = rows
+    // One person can have the flow in two roles.
+    let ids: BTreeSet<String> = rows
         .iter()
         .filter(|row| is_person(row))
-        .filter_map(|row| Guid::parse(row.entra.as_deref()?))
+        .filter_map(|row| Some(row.entra.as_ref()?.to_ascii_lowercase()))
         .collect();
+    let asked: Vec<Guid> = ids.iter().filter_map(|id| Guid::parse(id)).collect();
     if ids.is_empty() {
         return Ok(0);
     }
     Surface::Dataverse.is_had(&session.credential)?;
-    let known = Organisation::of(session, place).await?.people(&ids).await?;
-    let mut left = 0;
+    let known = Organisation::of(session, place)
+        .await?
+        .people(&asked)
+        .await?;
+    let enabled_or_not = |id: &&String| known.get(*id).is_some_and(|one| one.disabled.is_some());
+    let left = ids.len() - ids.iter().filter(enabled_or_not).count();
     for row in rows.iter_mut().filter(|row| is_person(row)) {
         let id = row.entra.as_ref().map(|id| id.to_ascii_lowercase());
-        match id.and_then(|id| known.get(&id)) {
-            Some(one) => {
-                row.name = row.name.take().or_else(|| one.name.clone());
-                row.disabled = one.disabled;
-            }
-            None => left += 1,
+        if let Some(one) = id.and_then(|id| known.get(&id)) {
+            row.name = row.name.take().or_else(|| one.name.clone());
+            row.disabled = one.disabled;
         }
     }
     Ok(left)
@@ -663,11 +668,16 @@ mod tests {
             (json!("Other"), ""),
             (Value::Null, ""),
         ] {
-            let one = json!({"apiName": "office365", "connectionReferenceLogicalName": "contoso_mail",
-                "source": word, "runtimeSource": word, "connection": bound});
-            let service =
-                json!({"properties": {"connectionReferences": {"shared_office365": one}}});
-            let row = json!({"clientdata": service.to_string()});
+            // Each service has its own field, and the other's word there is no answer.
+            let stored = |field: &str, other: &str| {
+                let mut one = json!({"apiName": "office365", "connection": bound,
+                    "connectionReferenceLogicalName": "contoso_mail"});
+                one[field] = word.clone();
+                one[other] = json!("Other");
+                json!({"properties": {"connectionReferences": {"shared_office365": one}}})
+            };
+            let service = stored("source", "runtimeSource");
+            let row = json!({"clientdata": stored("runtimeSource", "source").to_string()});
             for (surface, record) in [(Surface::Service, service), (Surface::Dataverse, row)] {
                 let names = named_in(surface, record.to_string().as_bytes()).unwrap();
                 assert!(

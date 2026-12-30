@@ -428,7 +428,7 @@ async fn without_a_row(status: u16) -> World {
     };
     let who = json!({"value": [
         has(GONE, "Owner", "User"), has(PERSON, "CanEdit", "User"), has(STRANGER, "CanEdit", "User"),
-        has(THIRD, "CanEdit", "Group"),
+        has(THIRD, "CanEdit", "Group"), has(GONE, "CanEdit", "User"),
     ]});
     let permissions = at(&format!("/flows/{OTHER}/permissions"));
     answer(&world.flow, &permissions, &[], 200, who).await;
@@ -452,7 +452,7 @@ async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow()
     let args = ["admin", "flow", "owners", ENVIRONMENT, &reference];
     // Without Dataverse the list is as whole as before.
     let listed = run(&world, &args, 0).await;
-    assert_eq!(column(&listed, "name"), vec![Value::Null; 4]);
+    assert_eq!(column(&listed, "name"), vec![Value::Null; 5]);
     let reason = &listed["outcome"]["sources"]["dataverse"]["reason"];
     assert!(
         reason.to_string().contains("could not be asked"),
@@ -460,29 +460,49 @@ async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow()
     );
 
     let world = without_a_row(200).await;
-    let user = |id: &str, name: &str, disabled: bool| {
-        json!({"systemuserid": id, "fullname": name, "isdisabled": disabled,
+    let user = |row: &str, id: &str, name: &str, disabled: bool| {
+        json!({"systemuserid": row, "fullname": name, "isdisabled": disabled,
             "azureactivedirectoryobjectid": id})
     };
     let users = json!({"value": [
-        user(GONE, "Sam Example", true), user(PERSON, "Alex Example", false),
+        user(FLOW, GONE, "Sam Example", true), user(NAME, PERSON, "Alex Example", false),
     ]});
-    let at = "/api/data/v9.2/systemusers";
-    answer(&world.dataverse, at, &[], 200, users).await;
+    // Asked by the id in Entra, and for each person once.
+    let mut ids = [GONE, PERSON, STRANGER];
+    ids.sort_unstable();
+    let filter = ids
+        .map(|id| format!("azureactivedirectoryobjectid eq {id}"))
+        .join(" or ");
+    let query = [("$filter", &*filter)];
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/systemusers",
+        &query,
+        200,
+        users,
+    )
+    .await;
     let listed = run(&world, &args, 0).await;
     let names = [
         json!("Sam Example"),
         json!("Alex Example"),
         Value::Null,
         Value::Null,
+        json!("Sam Example"),
     ];
     assert_eq!(column(&listed, "name"), names);
-    let disabled = [json!(true), json!(false), Value::Null, Value::Null];
+    let disabled = [
+        json!(true),
+        json!(false),
+        Value::Null,
+        Value::Null,
+        json!(true),
+    ];
     assert_eq!(column(&listed, "disabled"), disabled);
     assert_eq!(listed["outcome"]["complete"], true);
     let shown = world.run(&args).await;
     let note = shown.captured.stderr.text();
-    assert!(note.contains("does not know 1 of these ids"), "{note}");
+    assert!(note.contains("accounts of 1 of these people"), "{note}");
     assert!(!note.contains("may not be everything"), "{note}");
 
     // A person reads whole seconds, and a program what the service said.
@@ -515,4 +535,42 @@ async fn doctor_says_whether_administrative_reads_work() {
             assert_eq!(all["status"] == "have", answered, "{all}");
         }
     }
+}
+
+/// A version that did not ask for the permission stored it.
+#[tokio::test]
+async fn doctor_tells_an_older_administrative_sign_in_to_sign_in_again() {
+    let world = world("admin-read", false).await;
+    let config = world.run(&["auth", "status", "--json"]).await;
+    let told = document(&config, 0)["results"].clone();
+    let id =
+        |name: &str| ms_powerautomate_cli::ids::Guid::parse(told[name].as_str().unwrap()).unwrap();
+    let key = ms_powerautomate_cli::credential::store_key(
+        "public",
+        &id("tenant_id"),
+        &id("user_id"),
+        &id("client_id"),
+    );
+    let text = ms_powerautomate_cli::secrets::find_value(world.store.as_ref(), &key);
+    let mut old: Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("administrative");
+    ms_powerautomate_cli::secrets::store_value_repairing(
+        world.store.as_ref(),
+        &key,
+        &old.to_string(),
+    )
+    .unwrap();
+    let own = format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows");
+    answer(&world.flow, &own, &[], 200, json!({"value": []})).await;
+    let told = run(&world, &["doctor", "--env", ENVIRONMENT], 0).await;
+    let rows = told["results"].as_array().unwrap();
+    let all = rows
+        .iter()
+        .find(|row| row["check"] == "flows of everybody")
+        .unwrap();
+    assert_eq!(all["status"], "missing");
+    assert!(
+        all["evidence"].to_string().contains("Sign in again"),
+        "{all}"
+    );
 }

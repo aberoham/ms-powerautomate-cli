@@ -386,9 +386,18 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
         };
         report.add(section, "flows", found);
     }
-    if environment.is_some() && session.credential.administers() {
+    let level = session.credential.access;
+    if environment.is_some() && level.reads_as_administrator() {
         let limit = Some(1);
-        let found = match admin::list(session, place, admin::Which::Present, limit).await {
+        let list = match admin::allowed(&session.credential) {
+            Ok(()) => admin::list(session, place, admin::Which::Present, limit).await,
+            Err(error) => {
+                let found = (Status::Missing, error.to_string());
+                report.add("Flow service", "flows of everybody", found);
+                return;
+            }
+        };
+        let found = match list {
             Ok(list) if list.rows.is_empty() && !list.outcome.reasons.is_empty() => (
                 Status::Unknown,
                 "it answered, and broke off before the first flow".to_owned(),
