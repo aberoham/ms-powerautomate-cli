@@ -532,6 +532,7 @@ OUTPUT = {
     ("connection", "list"): [{"id": "connection", "title": "name", "connector": APIS, "health": {"connected"}, "statuses": [{"Connected"}],
                               "why": "message", "owner": "id", "created_at": "time"}],
     ("flow", "connections"): [{"key": APIS, "connector": APIS, "reference": "name", "connection": "connection", "bound": "flag",
+                               "source": {"Embedded", "Invoker", "embedded", "invoker"},
                                "health": {"connected", "none", "unknown"}, "title": "name", "why": "message"}],
     ("flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
                           "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",

@@ -1203,6 +1203,7 @@
       "health": "unknown",
       "key": "shared_msnweather",
       "reference": "Made-up name 13",
+      "source": "embedded",
       "title": null,
       "why": null
      }

@@ -160,6 +160,9 @@ pub struct Use {
     /// The connection reference of a solution.
     pub reference: Option<String>,
     pub connection: Option<String>,
+    /// Whose a run uses, in the service's word: `Embedded` is the one that is kept
+    /// in the flow, and `Invoker` that of whoever starts it.
+    pub source: Option<String>,
     pub bound: Option<bool>,
     /// As this account sees it. `not-visible` is one of somebody else, or gone.
     /// `none` is where there is no connection.
@@ -168,14 +171,36 @@ pub struct Use {
     pub why: Option<String>,
 }
 
+/// Whose connection a run uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Flow,
+    Starter,
+}
+
 impl Use {
+    /// Another word than the two that are known is told as nothing.
+    pub fn whose(&self) -> Option<Whose> {
+        match self.source.as_deref()?.to_ascii_lowercase().as_str() {
+            "embedded" => Some(Whose::Flow),
+            "invoker" => Some(Whose::Starter),
+            _ => None,
+        }
+    }
+
     fn read(key: &str, record: &Value, surface: Surface) -> Self {
-        let (connection, reference, connector) = match surface {
-            Surface::Service => ("/connectionName", "/connectionReferenceLogicalName", "/id"),
+        let (connection, reference, connector, source) = match surface {
+            Surface::Service => (
+                "/connectionName",
+                "/connectionReferenceLogicalName",
+                "/id",
+                "/source",
+            ),
             _ => (
                 "/connection/name",
                 "/connection/connectionReferenceLogicalName",
                 "/api/name",
+                "/runtimeSource",
             ),
         };
         let connection = text(record, connection);
@@ -183,6 +208,7 @@ impl Use {
             key: key.to_owned(),
             connector: text(record, connector).map(last),
             reference: text(record, reference),
+            source: text(record, source),
             bound: Some(connection.is_some()),
             connection,
             health: "unknown",
@@ -197,6 +223,7 @@ impl Use {
             "connector": self.connector,
             "reference": self.reference,
             "connection": self.connection,
+            "source": self.source,
             "bound": self.bound,
             "health": self.health,
             "title": self.title,
@@ -239,6 +266,11 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
             return None;
         }
         let found = Use::read(key, one, surface);
+        let whose = match found.whose() {
+            Some(Whose::Starter) => ", used as whoever starts the flow",
+            Some(Whose::Flow) => ", kept in the flow",
+            None => "",
+        };
         let connector = found
             .connector
             // In the form in which a key that is a secret is known to the redactor.
@@ -252,16 +284,6 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
             .into_iter()
             .flatten()
             .collect();
-        // Another word than these two is told as nothing.
-        let source = match surface {
-            Surface::Service => &one["source"],
-            _ => &one["runtimeSource"],
-        };
-        let whose = match source.as_str().map(str::to_ascii_lowercase).as_deref() {
-            Some("invoker") => ", used as whoever starts the flow",
-            Some("embedded") => ", kept in the flow",
-            _ => "",
-        };
         names.push(match by.is_empty() {
             false => format!("{connector} ({}){whose}", by.join(", ")),
             // Whoever starts the flow brings their own.

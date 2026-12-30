@@ -2009,6 +2009,14 @@ Each needs a decision before it is built:
   what nobody read.
 - **Filters on the administrators' list,** by creator, state or name, applied after the read.
 
+Asked for, and not possible with what the services give an administrator (Observed 2026-12-30):
+
+- **How often a flow with a schedule runs.** The administrators' record of a flow has only `Recurrence` as the type of its trigger, and no interval. An owner or a
+  co-owner reads it with `flow definition`.
+- **Whether the connections of somebody else's flow work.** The record names the connections without a status, and `connections` below the administrative
+  routes of the flow service is 404, as are three such paths of the Power Platform API. Another service has one (Community), for which `paflow` would need one more
+  permission.
+
 ### 11.1 Live session A
 
 Read-only for the tool. It needs the build of 1.5, a registration that has already been made and

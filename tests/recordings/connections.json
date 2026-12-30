@@ -532,6 +532,7 @@
       "health": "connected",
       "key": "shared_msnweather",
       "reference": "Made-up name 11",
+      "source": "Embedded",
       "title": "Made-up name 3",
       "why": null
      }
@@ -1278,6 +1279,7 @@
       "health": "connected",
       "key": "shared_msnweather",
       "reference": "Made-up name 11",
+      "source": "embedded",
       "title": "Made-up name 3",
       "why": null
      }
