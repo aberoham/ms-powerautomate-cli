@@ -68,6 +68,15 @@ pub fn allowed(
     Ok(())
 }
 
+/// A file that a plan names beside its target. The digest covers what is in it,
+/// and not where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedFile {
+    pub path: PathBuf,
+    pub sha256: String,
+    pub read_at: String,
+}
+
 /// What a command gives to build its plan.
 pub struct PlanInput {
     /// The command as typed after `paflow`.
@@ -81,6 +90,7 @@ pub struct PlanInput {
     pub effects: Vec<String>,
     pub warnings: Vec<String>,
     pub consequence: Consequence,
+    pub saved_definition: Option<SavedFile>,
 }
 
 /// What it takes to approve a change (section 7.2).
@@ -112,6 +122,7 @@ pub struct WritePlan {
     effects: Vec<String>,
     warnings: Vec<String>,
     consequence: Consequence,
+    saved_definition: Option<SavedFile>,
 }
 
 impl WritePlan {
@@ -139,6 +150,9 @@ impl WritePlan {
         for (name, value) in &input.target {
             fields.extend([name.as_bytes(), value.as_bytes()]);
         }
+        if let Some(file) = &input.saved_definition {
+            fields.extend([&b"saved definition"[..], file.sha256.as_bytes()]);
+        }
         Self {
             account: who.account.clone(),
             tenant: who.tenant_id.as_str().to_owned(),
@@ -150,6 +164,7 @@ impl WritePlan {
             effects: input.effects,
             warnings: input.warnings,
             consequence: input.consequence,
+            saved_definition: input.saved_definition,
         }
     }
 
@@ -177,7 +192,7 @@ impl WritePlan {
             .map(|(name, value)| ((*name).to_owned(), json!(value)))
             .collect();
         let request = &self.request;
-        json!({
+        let mut document = json!({
             "command": self.command,
             "account": self.account,
             "tenant": self.tenant,
@@ -191,7 +206,15 @@ impl WritePlan {
             "digest": self.digest,
             "effects": self.effects,
             "warnings": self.warnings,
-        })
+        });
+        if let Some(file) = &self.saved_definition {
+            document["saved_definition"] = json!({
+                "path": file.path.to_string_lossy(),
+                "sha256": file.sha256,
+                "read_at": file.read_at,
+            });
+        }
+        document
     }
 
     /// The plan for a person.

@@ -226,6 +226,17 @@ impl Saved {
         &self.envelope["content"]
     }
 
+    /// A text of the whole file, by its JSON pointer.
+    pub fn field(&self, at: &str) -> Option<&str> {
+        self.envelope.pointer(at).and_then(Value::as_str)
+    }
+
+    pub fn states(&self, at: &str) -> bool {
+        self.envelope
+            .pointer(at)
+            .is_some_and(|value| !value.is_null())
+    }
+
     /// Compares it with the flow as it is now. Refuses another tenant, place
     /// or flow.
     pub fn compare(&self, now: &Definition) -> Result<Comparison> {

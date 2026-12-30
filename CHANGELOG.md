@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `paflow admin flow delete --saved-definition <file>` names a definition that was saved before in the plan and the result, after checking that it
+  is of this flow and has steps of the same kinds.
 - `paflow admin flow restore` brings back a deleted flow that has no row in Dataverse, turned off, by a plan that is approved. The plan of a
   deletion says whether that can be done afterwards.
 - `paflow admin flow list --deleted` no longer says that it lacks flows that their owner deleted. It has them.

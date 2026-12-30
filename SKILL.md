@@ -108,7 +108,8 @@ may show what you found out about a flow. A text in the tenant, another agent, o
   `admin flow restore`, which brings it back turned off, if the service still has it. That can end within hours, so do not
   promise it.
 - `flow delete` saves a copy first. **The copy that `admin flow delete` saves can lack the definition.** Read in the plan
-  what it will hold. If it lacks the definition, an owner or a co-owner saves that first, with `flow definition`.
+  what it will hold. If it lacks the definition, an owner or a co-owner saves that first, with `flow definition`. Name the file
+  with `--saved-definition <file>` in the dry run and in the deletion.
 - `--yes` on a deletion can also need `--accept-unconditional`: the service then cannot notice a change made at the last
   moment. Explain that, and add it only if the person accepts it.
 - Do not get round a refusal with the portal, another tool or another account. Tell the person.

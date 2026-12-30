@@ -12,7 +12,7 @@ use ms_powerautomate_cli::env::{ManualInterrupt, ScriptedInput};
 use serde_json::{json, Value};
 use wiremock::matchers::{any, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
-use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON};
+use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON, TENANT};
 
 const FLOW: &str = "00000000-0000-4000-8000-00000000004a";
 const OTHER: &str = "00000000-0000-4000-8000-00000000004b";
@@ -1933,4 +1933,208 @@ async fn w46_dataverse_has_to_agree_that_there_is_no_row() {
     lists(&world, vec![json!([deleted(FLOW, "Alpha")])]).await;
     answer(&world.dataverse, rows, &[], 403, json!({})).await;
     admin(&world, "restore", &["--dry-run"], 1).await;
+}
+
+/// What `flow definition` saves of the flow of `theirs`.
+fn saved_file() -> Value {
+    json!({
+        "format": "paflow.definition/1", "read_at": "2026-01-03T00:00:00Z", "tenant": TENANT,
+        "environment": ENVIRONMENT, "source": {"surface": "flow-service", "route": "flow-service.flow"},
+        "ids": {"service": FLOW, "workflow": null, "unique": null, "resource": null},
+        "name": "Alpha before", "state": "on",
+        "content": {
+            "createdTime": "2026-01-01T00:00:00Z", "creator": {"objectId": STRANGER},
+            "environment": {"name": ENVIRONMENT},
+            "definition": {
+                "triggers": {"Every day": {"type": "Recurrence"}},
+                "actions": {
+                    "Ask": {"type": "If", "actions": {"Yes": {"type": "Compose"}},
+                        "else": {"actions": {"No": {"type": "Http",
+                            "inputs": {"authentication": {"password": "canary-password-01"}}}}}},
+                    "Choose": {"type": "Switch",
+                        "cases": {"One": {"actions": {"First": {"type": "Compose"}}}},
+                        "default": {"actions": {"Last": {"type": "Terminate"}}}},
+                },
+            },
+        },
+    })
+}
+
+/// The flow with a summary of just those steps, in the service's own order.
+fn summed() -> Value {
+    let mut found = theirs("Stopped", false);
+    let kinds = ["Switch", "If", "Terminate", "Compose", "Http", "Compose"];
+    let kinds = kinds.map(|kind| json!({"type": kind}));
+    found["properties"]["definitionSummary"]["actions"] = json!(kinds);
+    found
+}
+
+async fn with_saved(flow: Value, file: &str, more: &[&str], code: i32) -> (World, Value) {
+    let world = administrator(false).await;
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| match count.fetch_add(1, Ordering::SeqCst) {
+        turn if turn < 4 + BEFORE => ResponseTemplate::new(200).set_body_json(&flow),
+        _ => gone("FlowNotFound"),
+    };
+    Mock::given(method("GET"))
+        .and(path(admin_path()))
+        .respond_with(next)
+        .mount(&world.flow)
+        .await;
+    let done = ResponseTemplate::new(200);
+    takes(&world.flow, "DELETE", &admin_path(), done).await;
+    let at = world.config_dir().join("before.json");
+    std::fs::write(&at, file).unwrap();
+    let option = ["--saved-definition", at.to_str().unwrap()];
+    let told = admin(&world, "delete", &[&option[..], more].concat(), code).await;
+    (world, told)
+}
+
+#[tokio::test]
+async fn w47_a_definition_that_was_saved_before_is_named_in_the_plan_and_the_result() {
+    let file = saved_file().to_string();
+    let (world, told) = with_saved(summed(), &file, &["--dry-run"], 0).await;
+    let plan = &told["results"]["plan"];
+    let named = &plan["saved_definition"];
+    assert_eq!(named["read_at"], "2026-01-03T00:00:00Z");
+    assert_eq!(named["sha256"].as_str().unwrap().len(), 64);
+    let at = world.config_dir().join("before.json");
+    assert_eq!(named["path"], at.to_str().unwrap());
+    let warnings = plan["warnings"].to_string();
+    assert!(
+        warnings.contains("did not give the flow's definition"),
+        "{warnings}"
+    );
+    assert!(warnings.contains("says it is of this flow"), "{warnings}");
+    assert!(warnings.contains("of the same kinds"), "{warnings}");
+    assert!(!warnings.contains("paflow flow definition"), "{warnings}");
+
+    let digest = plan["digest"].as_str().unwrap();
+    let option = ["--saved-definition", at.to_str().unwrap(), "--yes"];
+    let whole = [
+        &option[..],
+        &["--accept-unconditional", "--expect-digest", digest],
+    ]
+    .concat();
+    // Another file is another plan, also one that says the same.
+    std::fs::write(&at, format!("{file} ")).unwrap();
+    let other = admin(&world, "delete", &whole, 1).await;
+    assert_eq!(other["error"]["code"], "DigestMismatch");
+    std::fs::write(&at, &file).unwrap();
+    let done = admin(&world, "delete", &whole, 0).await["results"].clone();
+    assert_eq!(done["write"], "applied");
+    assert_eq!(&done["plan"]["saved_definition"], named);
+    // It is only read.
+    assert_eq!(std::fs::read_to_string(&at).unwrap(), file);
+    let copy = std::fs::read_to_string(&copies(&world)[0]).unwrap();
+    assert!(!copy.contains("canary-password-01"));
+}
+
+#[tokio::test]
+async fn w47_a_file_about_anything_else_refuses_the_plan() {
+    let changed = |at: &str, value: Value| {
+        let mut file = saved_file();
+        let (place, field) = at.rsplit_once('/').unwrap();
+        file.pointer_mut(place).unwrap()[field] = value;
+        file.to_string()
+    };
+    for (file, why) in [
+        (changed("/tenant", json!(OTHER)), "another tenant"),
+        (changed("/environment", json!(OTHER)), "another environment"),
+        (
+            changed("/content/environment/name", json!(OTHER)),
+            "another environment",
+        ),
+        (changed("/ids/service", json!(OTHER)), "another flow"),
+        (changed("/ids/service", Value::Null), "another flow"),
+        (
+            changed("/content/createdTime", json!("2026-01-01T00:00:01Z")),
+            "another flow",
+        ),
+        (
+            changed("/content/creator/objectId", json!(OTHER)),
+            "another flow",
+        ),
+        (changed("/ids/workflow", json!(FLOW)), "a row in Dataverse"),
+        (
+            changed("/content/workflowEntityId", json!(FLOW)),
+            "a row in Dataverse",
+        ),
+        (
+            changed("/source/surface", json!("dataverse")),
+            "a row in Dataverse",
+        ),
+        (changed("/read_at", json!("lately")), "when it was read"),
+        (
+            changed("/format", json!("paflow.backup/1")),
+            "not one that can be used",
+        ),
+        (
+            changed("/content/definition/actions/Ask/type", json!("Scope")),
+            "other kinds",
+        ),
+        (
+            changed("/content/definition/triggers", json!({})),
+            "other kinds",
+        ),
+        (
+            changed("/content/definition/actions/Ask/type", Value::Null),
+            "what it is",
+        ),
+        (
+            "{\"a\": 1, \"a\": 2}".to_owned(),
+            "not one that can be used",
+        ),
+    ] {
+        let (world, told) = with_saved(summed(), &file, &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{why}: {told}");
+        let message = told["error"]["message"].as_str().unwrap();
+        assert!(message.contains(why), "{why}: {message}");
+        assert!(!message.contains("lately"));
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn w47_the_option_is_refused_where_the_copy_has_the_definition_and_opens_no_file_too_early() {
+    let mut whole = summed();
+    whole["properties"]["definition"] = json!({"triggers": {}});
+    let file = saved_file().to_string();
+    let (_, told) = with_saved(whole, &file, &["--dry-run"], 1).await;
+    assert!(told["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Leave it out"));
+
+    // Without a summary the plan says that nothing was compared.
+    let mut silent = summed();
+    silent["properties"]["definitionSummary"] = json!({"triggers": [], "actions": []});
+    let (_, told) = with_saved(silent, &file, &["--dry-run"], 0).await;
+    let warnings = told["results"]["plan"]["warnings"].to_string();
+    assert!(
+        warnings.contains("nothing tells whether the file is old"),
+        "{warnings}"
+    );
+
+    // --no-write comes first, and a folder is not a file.
+    let world = administrator(false).await;
+    let missing = [
+        "--saved-definition",
+        "no-such-file.json",
+        "--yes",
+        "--no-write",
+    ];
+    let told = admin(&world, "delete", &missing, 1).await;
+    assert!(told["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("--no-write"));
+    let folder = world.config_dir();
+    let folder = ["--saved-definition", folder.to_str().unwrap(), "--dry-run"];
+    let told = admin(&world, "delete", &folder, 1).await;
+    assert!(told["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("is not a file"));
+    assert!(sent(&world.flow).await.is_empty());
 }
