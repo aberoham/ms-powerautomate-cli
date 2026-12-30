@@ -24,6 +24,7 @@ pub mod connection;
 pub mod doctor;
 pub mod env;
 pub mod flow;
+pub mod restore;
 pub mod run;
 pub mod solution;
 pub mod trigger;

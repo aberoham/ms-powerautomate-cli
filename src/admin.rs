@@ -57,8 +57,7 @@ impl Which {
                  starts a flow nor which connectors it uses"
             }
             Self::Deleted => {
-                "flows without a row in Dataverse that an administrator deleted. One that its \
-                 owner deleted was never seen here, nor one with a row in Dataverse"
+                "deleted flows without a row in Dataverse. One that had a row was never seen here"
             }
         }
     }
@@ -144,7 +143,84 @@ impl Details {
     }
 }
 
-async fn one(session: &Session, place: &Place, id: &str) -> Result<(Flow, Value)> {
+/// A flow that was asked for among the deleted ones.
+pub enum Gone {
+    /// With what the service still shows of it.
+    Deleted {
+        flow: Box<Flow>,
+        content: Value,
+    },
+    There(Box<Flow>),
+}
+
+/// The deleted flow that `reference` stands for. Only the list shows one, and
+/// it has those that are not deleted too.
+pub async fn deleted(session: &Session, place: &Place, reference: &FlowRef) -> Result<Gone> {
+    if let FlowRef::Portal { environment, .. } = reference {
+        flow::same_environment(place, environment)?;
+    }
+    let transport = &session.transport;
+    let id = place.environment(Surface::Service)?.id.as_str();
+    let query = [("include", "softDeletedFlows")];
+    let resource = Resource::FlowService;
+    let request = Request::new(transport.cloud(), &ADMIN_FLOWS, resource, &[id], &query)?;
+    let mut listing = transport.list(&request, None, None).await?;
+    let rows = listing.read(|record| Ok((read(record)?, record["properties"].clone())))?;
+    if listing.stopped.is_some() {
+        return Err(PaflowError::NotSent(
+            "the list of deleted flows could not be read to its end".to_owned(),
+        ));
+    }
+    let is_meant = |flow: &Flow| {
+        let is = |id: &str| {
+            let known = flow.service.as_ref().map(|name| name.as_str());
+            known.is_some_and(|known| known.eq_ignore_ascii_case(id))
+        };
+        match reference {
+            FlowRef::Service(id) | FlowRef::Portal { flow: id, .. } => is(id.as_str()),
+            FlowRef::Bare(id) => is(id.as_str()),
+            FlowRef::Name(name) => flow.name.as_deref() == Some(name),
+            // The list names a flow by none of these.
+            FlowRef::Workflow(_) | FlowRef::Unique(_) | FlowRef::Resource(_) => false,
+        }
+    };
+    let (mut gone, mut there) = (Vec::new(), Vec::new());
+    for (flow, content) in rows.into_iter().filter(|(flow, _)| is_meant(flow)) {
+        match flow.state {
+            State::Deleted => gone.push((flow, content)),
+            _ => there.push(flow),
+        }
+    }
+    let ids: HashSet<String> = gone.iter().map(|(flow, _)| flow.reference()).collect();
+    if ids.len() < gone.len()
+        || (!gone.is_empty() && there.iter().any(|flow| ids.contains(&flow.reference())))
+    {
+        return Err(PaflowError::NotSent(
+            "the service lists that flow more than once".to_owned(),
+        ));
+    }
+    if gone.len() > 1 {
+        flow::only(gone.into_iter().map(|(flow, _)| flow).collect())?;
+        return Err(PaflowError::FlowNotFound);
+    }
+    if let Some((flow, content)) = gone.pop() {
+        return Ok(Gone::Deleted {
+            flow: Box::new(flow),
+            content,
+        });
+    }
+    match flow::only(there)? {
+        Some(flow) => Ok(Gone::There(Box::new(flow))),
+        None => Err(PaflowError::NotSent(
+            "the service lists no such deleted flow. It lists only flows without a row in \
+             Dataverse, and not for long: Microsoft says 21 days, and some were gone within hours"
+                .to_owned(),
+        )),
+    }
+}
+
+/// One flow by itself.
+pub async fn one(session: &Session, place: &Place, id: &str) -> Result<(Flow, Value)> {
     let transport = &session.transport;
     let environment = place.environment(Surface::Service)?.id.as_str();
     let ids = [environment, id];

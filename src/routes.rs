@@ -1024,6 +1024,29 @@ pub static ADMIN_DELETE_FLOW: WriteRoute = WriteRoute {
     scope: Some("User"),
 };
 
+/// Brings back a deleted flow that no database holds, turned off. It answers 409
+/// `FlowNotInDeletedState` for one that is not deleted, and 500 for one that had
+/// a row in Dataverse.
+pub static ADMIN_RESTORE_FLOW: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.admin-flow-restore",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/restore",
+        api_version: Some("2016-11-01"),
+        form: Form::Admin,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("User"),
+};
+
 /// Every change that the tool can send.
 pub static ALL_WRITES: &[&WriteRoute] = &[
     &CHANGE_WORKFLOW,
@@ -1032,6 +1055,7 @@ pub static ALL_WRITES: &[&WriteRoute] = &[
     &DELETE_FLOW,
     &ADMIN_STOP_FLOW,
     &ADMIN_DELETE_FLOW,
+    &ADMIN_RESTORE_FLOW,
 ];
 
 /// A change with everything it is sent with: the bytes that are shown are the

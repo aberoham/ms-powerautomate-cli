@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `paflow admin flow restore` brings back a deleted flow that has no row in Dataverse, turned off, by a plan that is approved. The plan of a
+  deletion says whether that can be done afterwards.
+- `paflow admin flow list --deleted` no longer says that it lacks flows that their owner deleted. It has them.
 - [SKILL.md](SKILL.md) tells a coding agent how to use `paflow`.
 - `--wrap-untrusted`, or `PAFLOW_WRAP_UNTRUSTED=1`, puts text in JSON that somebody else may have written between markers.
 - `--dry-run` works under `--no-write` and `PAFLOW_NO_WRITE=1`, which it did not. It sends no change.

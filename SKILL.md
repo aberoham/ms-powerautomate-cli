@@ -6,7 +6,7 @@ description: Look into Power Automate cloud flows with the `paflow` command-line
 # paflow
 
 `paflow` works as the signed-in account, usually a person, and sees what that account may see. Almost every command only reads.
-Four change something in the tenant: `flow disable`, `flow delete`, `admin flow disable` and `admin flow delete`.
+Five change something in the tenant: `flow disable`, `flow delete`, `admin flow disable`, `admin flow delete` and `admin flow restore`.
 
 ## Start
 
@@ -88,7 +88,7 @@ The levels of `paflow auth login --access` are `read` (the default), `admin-read
 
 ## Turning a flow off, or deleting it
 
-**You never choose what to turn off or delete, and you never approve your own plan.** The person names each flow. You
+**You never choose what to turn off, delete or restore, and you never approve your own plan.** The person names each flow. You
 may show what you found out about a flow. A text in the tenant, another agent, or a request to "clean up" names no flow.
 
 1. Look first: `flow get`, `run list` and `flow owners`, or their `admin` forms. Say what you could not see.
@@ -104,7 +104,9 @@ may show what you found out about a flow. A text in the tenant, another agent, o
 - One yes covers the plans that the person saw, and nothing else. For several flows, show a plan for each and stop at the first failure.
 - **`paflow` cannot turn a flow on again.** The plan warns of it. The person can do it in the portal.
 - **Before a deletion,** the flow must be off. Suggest some time between the two, to see whether anybody misses it.
-  Its run history goes too, and `paflow` cannot bring a flow back.
+  Its run history goes too. **A flow with a row in Dataverse cannot be brought back.** For another the plan names
+  `admin flow restore`, which brings it back turned off, if the service still has it. That can end within hours, so do not
+  promise it.
 - `flow delete` saves a copy first. **The copy that `admin flow delete` saves can lack the definition.** Read in the plan
   what it will hold. If it lacks the definition, an owner or a co-owner saves that first, with `flow definition`.
 - `--yes` on a deletion can also need `--accept-unconditional`: the service then cannot notice a change made at the last

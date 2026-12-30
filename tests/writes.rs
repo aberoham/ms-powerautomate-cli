@@ -1721,3 +1721,142 @@ async fn w44_half_a_record_says_nothing_about_a_database() {
     );
     assert!(told.to_string().contains("only a part"), "{told}");
 }
+
+/// The list that has deleted flows too gets these answers in turn.
+async fn lists(world: &World, answers: Vec<Value>) {
+    let at = format!(
+        "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{ENVIRONMENT}/v2/flows"
+    );
+    let all = answers.into_iter().map(|rows| Some(json!({"value": rows})));
+    reads(&world.flow, &at, all.collect()).await;
+}
+
+fn deleted(id: &str, name: &str) -> Value {
+    let mut gone = theirs("Deleted", false);
+    gone["name"] = json!(id);
+    gone["properties"]["displayName"] = json!(name);
+    gone
+}
+
+fn restoring() -> String {
+    format!("{}/restore", admin_path())
+}
+
+#[tokio::test]
+async fn w46_a_deleted_flow_is_brought_back_by_one_request_and_read_back() {
+    for (status, code, state, exit, verdict) in [
+        (200, "", Some("Stopped"), 0, "applied"),
+        (200, "", Some("Started"), 4, "changed_by_other"),
+        (200, "", None, 4, "not_applied"),
+        (
+            409,
+            "FlowNotInDeletedState",
+            Some("Stopped"),
+            4,
+            "changed_by_other",
+        ),
+        (500, "AzureResourceManagerServerError", None, 4, "unknown"),
+    ] {
+        let world = administrator(false).await;
+        lists(
+            &world,
+            vec![json!([deleted(FLOW, "Alpha"), deleted(OTHER, "Beta")])],
+        )
+        .await;
+        let now = state.map(|state| theirs(state, false));
+        let gone = json!({"error": {"code": "FlowNotFound", "message": "no"}});
+        match now {
+            Some(now) => answer(&world.flow, &admin_path(), &[], 200, now).await,
+            None => answer(&world.flow, &admin_path(), &[], 404, gone).await,
+        }
+        let body = match status {
+            200 => theirs("Stopped", false),
+            _ => json!({"error": {"code": code, "message": "no"}}),
+        };
+        let response = ResponseTemplate::new(status).set_body_json(body);
+        takes(&world.flow, "POST", &restoring(), response).await;
+        let told = admin(&world, "restore", &["--yes"], exit).await;
+        assert_eq!(told["results"]["write"], verdict, "{told}");
+        let plan = &told["results"]["plan"];
+        assert_eq!(plan["target"]["name"], "Alpha");
+        assert_eq!(plan["target"]["flow"], FLOW);
+        assert_eq!(changes(&world.flow).await.len(), 1);
+        assert!(changes(&world.dataverse).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn w46_nothing_is_sent_for_a_flow_that_is_not_plainly_deleted() {
+    let mut with_row = deleted(FLOW, "Alpha");
+    with_row["properties"]["workflowEntityId"] = json!(OTHER);
+    for (rows, exit, verdict) in [
+        (json!([theirs("Stopped", false)]), 0, Some("not_needed")),
+        (json!([deleted(OTHER, "Beta")]), 1, None),
+        (json!([with_row]), 1, None),
+        (
+            json!([deleted(FLOW, "Alpha"), theirs("Stopped", false)]),
+            1,
+            None,
+        ),
+        (json!([deleted(FLOW, "Alpha"), {"properties": {}}]), 1, None),
+    ] {
+        let world = administrator(false).await;
+        lists(&world, vec![rows.clone()]).await;
+        let told = admin(&world, "restore", &["--yes"], exit).await;
+        match verdict {
+            Some(verdict) => assert_eq!(told["results"]["write"], verdict),
+            None => assert_eq!(told["error"]["code"], "NotSent", "{rows}: {told}"),
+        }
+        assert!(changes(&world.flow).await.is_empty());
+    }
+    // An id of a row, a sign-in that only reads as an administrator, and --no-write.
+    let world = administrator(false).await;
+    let row = format!("workflow:{FLOW}");
+    let args = ["admin", "flow", "restore", ENVIRONMENT, &row, "--json"];
+    let told = document(&world.run(&args).await, 1);
+    assert_eq!(told["error"]["code"], "NotSent");
+    let told = admin(&world, "restore", &["--yes", "--no-write"], 1).await;
+    assert_eq!(told["error"]["code"], "NotSent");
+    let world = World::at_level_with_scope(&ALL, "admin-read", "User").await;
+    let told = admin(&world, "restore", &["--yes"], 1).await;
+    assert_eq!(told["error"]["code"], "NotSent");
+    assert!(sent(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn w46_a_name_means_one_deleted_flow_and_a_changed_one_needs_a_new_plan() {
+    let run = async |world: &World, more: &[&str], exit: i32| {
+        let args = ["admin", "flow", "restore", ENVIRONMENT, "Alpha", "--json"];
+        document(&world.run(&[&args[..], more].concat()).await, exit)
+    };
+    let world = administrator(false).await;
+    // One of that name is there, and another was deleted.
+    let mut there = theirs("Started", false);
+    there["name"] = json!(OTHER);
+    lists(&world, vec![json!([there, deleted(FLOW, "Alpha")])]).await;
+    let told = run(&world, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["target"]["flow"], FLOW);
+    assert_eq!(told["results"]["write"], "planned");
+
+    let world = administrator(false).await;
+    lists(
+        &world,
+        vec![json!([deleted(FLOW, "Alpha"), deleted(OTHER, "Alpha")])],
+    )
+    .await;
+    let told = run(&world, &["--yes"], 1).await;
+    let message = told["error"]["message"].as_str().unwrap();
+    assert!(message.contains("several flows match"), "{told}");
+
+    let world = administrator(false).await;
+    let mut later = deleted(FLOW, "Alpha");
+    later["properties"]["lastModifiedTime"] = json!("2026-02-02T00:00:00Z");
+    lists(
+        &world,
+        vec![json!([deleted(FLOW, "Alpha")]), json!([later])],
+    )
+    .await;
+    let told = run(&world, &["--yes"], 1).await;
+    assert_eq!(told["error"]["code"], "PlanChanged");
+    assert!(changes(&world.flow).await.is_empty());
+}

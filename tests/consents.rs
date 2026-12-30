@@ -149,6 +149,10 @@ fn cases() -> Vec<(String, String, &'static [&'static [ResourceName]])> {
             false => vec![String::new()],
         };
         for flow in flows {
+            // A flow with a row is refused before anything else.
+            if line.starts_with("admin flow restore") && flow.starts_with("workflow") {
+                continue;
+            }
             match needed_by(&line.replace("contoso-flow", &flow)).unwrap() {
                 Need::Nothing | Need::Person => panic!("{line} needs no service"),
                 Need::All(groups)

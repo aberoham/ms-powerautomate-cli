@@ -1283,7 +1283,7 @@
      "reasons": [],
      "sources": {
       "flow-service": {
-       "covers": "flows without a row in Dataverse that an administrator deleted. One that its owner deleted was never seen here, nor one with a row in Dataverse",
+       "covers": "deleted flows without a row in Dataverse. One that had a row was never seen here",
        "items": 1,
        "pages": 1,
        "status": "read"

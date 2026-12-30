@@ -482,11 +482,12 @@ an admin form for some calls and not for others).
 | `admin run list <env> <flow>` | read | F | 4 |
 | `admin flow disable <env> <flow>` | write | D, or F for a flow without a row | 4 |
 | `admin flow delete <env> <flow>` | write | D, or F for a flow without a row | 4 |
+| `admin flow restore <env> <flow>` | write | F, for a flow without a row | 7 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
 It had every cloud flow that Dataverse had, and those without a row. The route ignores an option that it does not know.
-`--deleted` shows only flows without a row in Dataverse that an administrator deleted, since the service shows no other.
+`--deleted` shows only flows without a row in Dataverse, since the service shows no other.
 `admin flow uses` never shows a parameter: the service sends what makers typed. `--details` reads each flow in turn, after printing, in the form for people, how
 many requests that is.
 
@@ -1225,7 +1226,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   an edit newer than the saved copy.
 - **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
   is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, is
-  changed only by `admin flow disable` and `admin flow delete`, at the access level `admin-write`.
+  changed only by `admin flow disable`, `admin flow delete` and `admin flow restore`, at the access level `admin-write`.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
@@ -1328,9 +1329,8 @@ reads.
   flow service, one for each status, or that this could not be read. It is asked for the first plan alone, so that the
   last read before the change is that of the flow, and it decides nothing.
 - **A delete says what cannot come back**: the run history; for a flow outside a solution, the
-  flow's id and its owner. Microsoft documents a restore within 21 days by an environment
-  administrator, which comes back turned off (Docs). Whether that covers a delete through
-  Dataverse is not known, and the plan says so until it is.
+  flow's id and its owner. For such a flow the plan names `admin flow restore`. A flow that had a row in Dataverse is not
+  restored by the service (below), and the plan says so.
 - **A managed flow is not deleted** (section 7.2), and "managed: unknown" is a refusal.
 - **Below the access level `write` no plan is made**, not even with `--dry-run`. A write never
   starts a sign-in (section 5.2).
@@ -1347,6 +1347,21 @@ reads.
   - Whether a flow has no row is established as in the table above.
 - **The result says once what was done.** Without `--json`, the plan of a change goes to standard error. Once a request was sent, and unless it is interrupted,
   standard output gets one line with the result, the command and the flow, so that it can be kept without the plan.
+
+**`admin flow restore <env> <flow>`** brings back a deleted flow. Built 2026-12-29.
+
+- **It works for a flow without a row in Dataverse,** whoever deleted it and by whichever route. The flow comes back with its id, its name,
+  its definition, its times and its runs, **turned off, also when it was on** (Observed 2026-12-29). Microsoft says that it is kept for 21
+  days (Docs). **Some of ours were gone within hours:** not listed, and 404 to a restore (Observed 2026-12-29). Why is not known. A second `DELETE` did
+  not do it. So no text of the tool promises that a flow can be brought back.
+- **A flow that had a row is not restored.** It was tried for one deleted through Dataverse and one through the flow service, at once and after
+  80 seconds: 500 `AzureResourceManagerServerError` each time, and no list has such a flow (Observed 2026-12-29). The environment had
+  no recycle bin of Dataverse turned on; whether that one helps was not tried. So the ids of a row are refused.
+- **Only the list shows a deleted flow.** By itself it is 404. So the plan is made from the row of the list, which has a name, a creator and times,
+  and neither a definition nor a summary. The list must be read to its end and have the flow once.
+- **A person approves with `y`, or `--yes`.** It starts nothing, and deleting the flow again undoes it. The request has no precondition. The service itself refuses
+  a flow that is not deleted, with 409 `FlowNotInDeletedState`.
+- `applied` means that the flow is found again and off.
 
 **Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
 has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
@@ -1386,7 +1401,6 @@ an old file, which nothing above does.
 |---|---|
 | `flow enable` | The answer and the row's state after a failed activation |
 | `run cancel` | Cancel answers 200 and the run then reads `Cancelled` (Observed 2026-12-29). Open: a missing run, one that has ended |
-| `admin flow restore` | That phase 4's reads show deleted flows |
 | Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
 | Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
 | Rebinding a reference, setting a variable | A query that lists every flow and app that depends on one. None is known |
@@ -1641,6 +1655,7 @@ not be dropped without editing this table.
 | `w43` | An administrator's change needs Dataverse only where the environment has a database |
 | `w44` | A flow without a row is changed on the flow service only when Dataverse, asked for its id, answers in full and has none |
 | `w45` | The plan and the result each say once what was done, on one line whatever the flow is called |
+| `w46` | A deleted flow is brought back by one request and read back, only when the service lists it once as deleted and without a row |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1843,7 +1858,8 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 7: deleting, and coming back from it
 
 - **7.1** `admin flow delete --saved-definition` (section 7.3). **7.2** Live: restoring a flow that `paflow` deleted, on each service.
-  **7.3** `admin flow restore`. **7.4** Live: deleting a flow while it runs, and an approval typed in a terminal.
+  Done 2026-12-29: one with a row cannot be restored. **7.3** `admin flow restore`. Built, and run live. **7.4** Live: deleting a flow while it
+  runs, and an approval typed in a terminal. Done 2026-12-29: `y` and the name were declined, the start of the id was taken, and the run read `Cancelled` afterwards.
 
 ### Phase 8: the later writes
 
