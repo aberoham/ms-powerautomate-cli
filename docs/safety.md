@@ -18,7 +18,7 @@ command and the change.
    fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
 6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
-   not enough. Without `--json`, standard output gets one line: the result, the command and the flow.
+   not enough. Without `--json`, standard output then gets one line: the result, the command and the flow.
 
 ## What the result means
 

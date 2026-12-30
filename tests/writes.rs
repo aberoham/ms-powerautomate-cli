@@ -1357,9 +1357,7 @@ async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
     );
     // Whoever approves it is told how to keep the steps, while that is possible.
     assert!(
-        warnings.contains(&format!(
-            "paflow flow definition {ENVIRONMENT} service:{FLOW} --out"
-        )),
+        warnings.contains("paflow flow definition <environment> service:<flow> --out"),
         "{warnings}"
     );
     assert!(warnings.contains("no run of it was seen"), "{warnings}");
@@ -1479,8 +1477,8 @@ async fn w42_a_plan_says_what_the_copy_will_tell_and_an_unguarded_deletion_is_ac
         match says {
             Some(says) => {
                 assert!(warnings.contains(says), "{warnings}");
-                let command = format!("paflow flow definition {ENVIRONMENT} service:{FLOW} --out");
-                assert!(warnings.contains(&command), "{warnings}");
+                let command = "paflow flow definition <environment> service:<flow> --out";
+                assert!(warnings.contains(command), "{warnings}");
             }
             None => {
                 assert!(!warnings.contains("did not give"), "{warnings}");

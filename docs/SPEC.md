@@ -1344,7 +1344,7 @@ reads.
     an administrator with no way to remove it.
   - The plan names the creator where the record states no owner.
   - Whether a flow has no row is established as in the table above.
-- **The result says once what was done.** Without `--json`, the plan of a change goes to standard error. Once a request was sent,
+- **The result says once what was done.** Without `--json`, the plan of a change goes to standard error. Once a request was sent, and unless it is interrupted,
   standard output gets one line with the result, the command and the flow, so that it can be kept without the plan.
 
 **Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
@@ -1355,17 +1355,19 @@ plan and in the result.
   came from. So a flow whose definition only `--raw` can save (a duplicate key, a number that does not survive) cannot use the
   option. The file is read with the limit of `flow diff`. Only a regular file is opened, and without waiting, so that a pipe
   cannot hold up a deletion.
-- **It must be of the same flow.** The tenant and the environment are there and are those of the plan. The organisation is compared
-  where both sides have one, since a file from the flow service has none. **An id is compared only with the id of its own kind** (R-18): for a
-  flow with a row, `ids.workflow`. For one without, `ids.service`, and a file that states a row is refused. The definition is where
-  `source.surface` keeps it. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
+- **Only for `admin flow delete`, and only where its copy would have no definition,** so for a flow without a row. For any other flow
+  the option is refused, because the copy has the definition as it is now.
+- **It must be of the same flow.** The file comes from the flow service. Its tenant, its environment and `ids.service` are there and are those of
+  the plan. An id is compared only with the id of its own kind (R-18). A file that states a row is refused. **What `content` says of
+  the environment, the flow and a row must not differ from that,** so that a file put together from two flows is refused. `content.definition`
+  is there. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
 - **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
   says, so the plan says "a file that says it is of this flow", and when it says it was read. That time is printed only after it was
   parsed, in the tool's own form; one that is no time refuses the file. **The time of the flow's last change does not tell whether the file is
   old:** turning a flow off moves it (Observed 2026-12-29), and that has to come before a deletion.
 - **The file is read before the flow, in both plans,** so that the read of the flow stays the last thing before the request. The digest covers the
-  SHA-256 of the file. Its path is shown beside the target and is not in the digest. Other bytes after the approval, or a failure
-  to read them, end in `not_sent`, exit 1.
+  SHA-256 of the file. Its path is shown beside the target and is not in the digest. If the second read
+  finds other bytes or fails, the result is `not_sent`, exit 1. What happens to the file after that read is not noticed.
 - **It loosens nothing.** `--no-write` and the access level refuse before the file is opened. The flow must be off, the approval is
   the same, and the copy is saved as before. The warning that the copy has no definition stays, and names the file instead of
   saying how to make one.
@@ -1373,8 +1375,6 @@ plan and in the result.
   Those secrets, and a signed address of its trigger, go to the redactor when it is read. Nothing else of its content is printed.
 - **`saved_definition`, with `path`, `sha256` and `read_at`, is in the plan,** and so in every result that has one, from a dry run to
   a change that failed. `saved_copy` stays beside it as it is. `doctor --for` does not open the file.
-- **Only for `admin flow delete`.** The copy that `flow delete` saves has the definition already. Where the administrative
-  command gets it too, the file is still checked and named.
 
 To settle first: whether the kinds of steps in the administrator's summary can be compared with those in the file. That would catch
 an old file, which nothing above does.

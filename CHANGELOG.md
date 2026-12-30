@@ -4,8 +4,8 @@
 
 - When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or
   a co-owner runs first.
-- After a change was sent, standard output has one line, without `--json`, with the result, the command and the flow. It used to repeat the plan's
-  description of the change.
+- Without `--json`, the result of a change is one line on standard output, with the command and the flow. It used to repeat the
+  plan's description of the change.
 
 ## 0.1.0-rc.3
 
