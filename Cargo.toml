@@ -7,7 +7,7 @@ license = "MIT"
 description = "Power Automate cloud flows from the terminal"
 repository = "https://github.com/aberoham/ms-powerautomate-cli"
 readme = "README.md"
-keywords = ["power-automate", "dataverse", "microsoft365", "cli"]
+keywords = ["power-automate", "power-platform", "dataverse", "microsoft365", "cli"]
 categories = ["command-line-utilities"]
 exclude = ["/.github", "/docs/research"]
 
