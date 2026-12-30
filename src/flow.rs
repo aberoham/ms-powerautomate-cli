@@ -494,17 +494,8 @@ pub async fn list(
             let id = environment.id.as_str();
             let resource = Resource::PowerPlatformApi;
             let request = Request::new(transport.cloud(), &PLATFORM_FLOWS, resource, &[id], &[])?;
-            let mut read = finished(
-                transport,
-                transport.list(&request, None, early).await?,
-                surface,
-            )?;
-            if fell_short(&read, early) {
-                let listing = transport.list(&request, None, None).await;
-                let again = listing.and_then(|listing| finished(transport, listing, surface));
-                read = whole_or(read, again);
-            }
-            read
+            let listing = transport.list_of(&request, None, early, Some(which(surface)));
+            finished(transport, listing.await?, surface)?
         }
     };
     if let Some(state) = state {
@@ -562,31 +553,17 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
     Ok((rows, listing.source(""), listing.limited))
 }
 
-/// The list read again without its limit. When that broke off or failed, what was
-/// read before stays too, and all of it is not called the whole.
-fn whole_or(first: Read, again: Result<Read>) -> Read {
-    let (mut rows, source, _) = first;
-    let (more, source) = match again {
-        Ok(again) if again.1.status == SourceStatus::Read => return again,
-        Ok((more, source, _)) => (more, source),
-        Err(error) => {
-            let source = Source {
-                status: SourceStatus::StoppedEarly,
-                reason: Some(format!("reading on failed: {error}")),
-                ..source
-            };
-            (Vec::new(), source)
-        }
-    };
-    rows.extend(more);
-    let rows = distinct(rows);
-    let items = Some(rows.len() as u64);
-    (rows, Source { items, ..source }, false)
+/// Which flow a record is of, so that a limit counts flows (R-15).
+fn which(surface: Surface) -> fn(&Value) -> Option<String> {
+    match surface {
+        Surface::Service => |record| named(Flow::read(Surface::Service, record)),
+        Surface::Dataverse => |record| named(cloud_flow(record)),
+        Surface::Ppapi => |record| named(Flow::read(Surface::Ppapi, record)),
+    }
 }
 
-/// Whether duplicates used up a part of the limit, which counts flows.
-fn fell_short(read: &Read, limit: Option<usize>) -> bool {
-    read.2 && limit.is_some_and(|limit| read.0.len() < limit)
+fn named(flow: Result<Flow>) -> Option<String> {
+    Some(flow.ok()?.reference().to_ascii_lowercase())
 }
 
 fn distinct(rows: Vec<Flow>) -> Vec<Flow> {
@@ -603,14 +580,9 @@ pub async fn from_dataverse(
 ) -> Result<Read> {
     let surface = Surface::Dataverse;
     let filter = format!("category eq {CLOUD_FLOW} and type eq {DEFINITION}");
-    let listing = workflows(transport, host.clone(), &filter, early).await?;
-    let read = finished(transport, listing, surface)?;
-    if !fell_short(&read, early) {
-        return Ok(read);
-    }
-    let listing = workflows(transport, host, &filter, None).await;
-    let again = listing.and_then(|listing| finished(transport, listing, surface));
-    Ok(whole_or(read, again))
+    let name = Some(which(surface));
+    let listing = workflows_of(transport, host, &filter, early, name).await?;
+    finished(transport, listing, surface)
 }
 
 /// Two requests: the caller's own flows, and those shared with them. Whether
@@ -636,15 +608,9 @@ pub async fn from_service(
         ];
         let resource = Resource::FlowService;
         let request = Request::new(transport.cloud(), &FLOWS, resource, &[id], &query)?;
-        let first = part_of(transport, &request, limit).await;
-        // Records of the same flow used up a part of the limit.
-        let part = match first {
-            Ok(first) if first.2 && limit.is_some_and(|limit| count(&first) < limit) => {
-                Ok(whole_or(first, part_of(transport, &request, None).await))
-            }
-            first => first,
-        };
-        match part {
+        let listing = transport.list_of(&request, None, limit, Some(which(surface)));
+        let part = listing.await;
+        match part.and_then(|part| finished(transport, part, surface)) {
             Ok(part) => read.push(part),
             Err(error) => failed.push(error),
         }
@@ -713,12 +679,6 @@ fn key(row: &Flow) -> (Option<String>, Option<String>) {
     )
 }
 
-/// One of the two lists of the flow service.
-async fn part_of(transport: &Transport, request: &Request, limit: Option<usize>) -> Result<Read> {
-    let listing = transport.list(request, None, limit).await?;
-    finished(transport, listing, Surface::Service)
-}
-
 /// Whether this caller sees any flow here on `surface`. `None` when the list broke
 /// off before the first, and an error when the caller may not list them. One row
 /// is enough.
@@ -750,6 +710,16 @@ pub async fn workflows(
     filter: &str,
     limit: Option<usize>,
 ) -> Result<Listing> {
+    workflows_of(transport, host, filter, limit, None).await
+}
+
+async fn workflows_of(
+    transport: &Transport,
+    host: OrgHost,
+    filter: &str,
+    limit: Option<usize>,
+    name: Option<fn(&Value) -> Option<String>>,
+) -> Result<Listing> {
     let query = [
         ("$select", COLUMNS),
         ("$filter", filter),
@@ -757,7 +727,7 @@ pub async fn workflows(
     ];
     let resource = Resource::Dataverse(host);
     let request = Request::new(transport.cloud(), &WORKFLOWS, resource, &[], &query)?;
-    transport.list(&request, None, limit).await
+    transport.list_of(&request, None, limit, name).await
 }
 
 /// The service whose kind of id `reference` holds. A name and a bare id are of
