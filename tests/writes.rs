@@ -2845,3 +2845,63 @@ async fn w50_a_managed_flow_keeps_its_definition() {
     let told = update(&world, &file, &["--dry-run"], 1).await;
     assert!(told.to_string().contains("managed"), "{told}");
 }
+
+/// A key that is a secret stands in a path in another form, and is hidden there
+/// too. A connection that is bound twice is named by both.
+#[tokio::test]
+async fn w50_the_places_of_a_plan_hide_a_secret_and_its_connections_are_whole() {
+    let mut wanted = stored(8, "More").1;
+    let secret = "client_secret=abc'def123456";
+    wanted["properties"]["definition"]["actions"][secret] = json!({"type": "Compose"});
+    let uses = &mut wanted["properties"]["connectionReferences"];
+    uses["second"] = json!({"api": {"name": "shared_sql"}, "connection": {
+        "connectionReferenceLogicalName": "contoso_sql", "name": "made-up-connection"}});
+    uses["third"] = json!({"connection": {"name": "made-up-other"}});
+    let world = updates(1, vec![], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &wanted, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await;
+    let effects = told["results"]["plan"]["effects"].to_string();
+    assert!(!effects.contains("def123456"), "{effects}");
+    let names = told["results"]["plan"]["target"]["connections"]
+        .as_str()
+        .unwrap();
+    for name in [
+        "shared_office365 (contoso_mail)",
+        "shared_sql (contoso_sql, made-up-connection)",
+        "third, whose connector is not named (made-up-other)",
+    ] {
+        assert!(names.contains(name), "{names}");
+    }
+}
+
+/// When one service begins to say that the flow is on, the approved plan is not
+/// the plan any more.
+#[tokio::test]
+async fn w50_a_flow_that_turns_out_to_be_on_needs_another_approval() {
+    let off = |mut row: Value| {
+        (row["statecode"], row["statuscode"]) = (json!(0), json!(1));
+        row
+    };
+    let mut digests = Vec::new();
+    for on in [false, true] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        reads(
+            &world.dataverse,
+            &row_path(),
+            vec![Some(off(stored(7, "").0))],
+        )
+        .await;
+        let mut there = linked(FLOW);
+        there["properties"]["state"] = json!(if on { "Started" } else { "Stopped" });
+        reads(&world.flow, &flow_path(), vec![Some(there)]).await;
+        let file = saved_row(&world, &stored(7, "More").1, |_| {});
+        let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+        assert_eq!(
+            plan["target"]["applies"].to_string().contains("next run"),
+            on
+        );
+        digests.push(plan["digest"].clone());
+    }
+    assert_ne!(digests[0], digests[1]);
+}

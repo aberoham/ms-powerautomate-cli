@@ -13,7 +13,8 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, turning a flow on and cancelling a run ask for more: see below.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on and
+   cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
 4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
@@ -127,11 +128,13 @@ paflow flow definition <environment> <flow> --source dataverse --out flow.json
 paflow flow update <environment> <flow> --definition flow.json --dry-run
 ```
 
+- **Type the start of the flow's id,** or give `--yes` with `--expect-digest`, as for a deletion.
 - **Only a flow with a row in Dataverse.** The flow service replaced a definition also when the request named a version that did not exist
   (Observed 2026-12-29), so it would not notice somebody else's change. Dataverse refuses an old version.
 - **It counts at once, also while the flow is on:** the next run used the new definition (Observed 2026-12-29). There is no draft in between.
 - **The plan names the places that change, and not what stands there,** because a definition can hold a secret that `paflow` does not recognise.
-  It shows the size and the SHA-256 of the body.
+  It shows the size and the SHA-256 of the body. When the service refuses a definition, its reason is printed, and that can quote a name or a
+  value from it.
 - **What was changed in the flow after the file was read is replaced too.** The plan says when the file says that it was read. Look for places
   that you did not change.
 - A file that removes a connection reference, or points one at another, is refused. It can add one.

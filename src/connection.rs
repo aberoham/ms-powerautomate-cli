@@ -221,10 +221,16 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
     let mut names = Vec::new();
     for (key, one) in content["connectionReferences"].as_object()? {
         let found = Use::read(key, one, surface);
-        let connector = found.connector?;
-        names.push(match found.reference.or(found.connection) {
-            Some(by) => format!("{connector} ({by})"),
-            None => format!("{connector} (nothing is bound to it)"),
+        let connector = found
+            .connector
+            .unwrap_or_else(|| format!("{key}, whose connector is not named"));
+        let by: Vec<String> = [found.reference, found.connection]
+            .into_iter()
+            .flatten()
+            .collect();
+        names.push(match by.is_empty() {
+            false => format!("{connector} ({})", by.join(", ")),
+            true => format!("{connector} (nothing is bound to it)"),
         });
     }
     names.sort();

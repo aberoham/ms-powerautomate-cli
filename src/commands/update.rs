@@ -191,6 +191,8 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                 file.file.read_at
             ),
                 "that the service takes a definition does not show that it works".to_owned(),
+                "when the service refuses it, the reason that it gives can quote the definition"
+                    .to_owned(),
             ];
             if on {
                 warnings.push(
@@ -204,6 +206,13 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                 );
             }
             let mut target = subject.target();
+            // In the target, so that the digest covers it: only one of the services
+            // may have said that the flow is on.
+            let when = match on {
+                true => "to the next run, because the flow is on",
+                false => "once the flow is turned on",
+            };
+            target.push(("applies", when.to_owned()));
             match connection::named_in(Surface::Dataverse, &request.body) {
                 Some(names) if names.is_empty() => target.push(("connections", "none".to_owned())),
                 Some(names) => target.push(("connections", names.join(", "))),
