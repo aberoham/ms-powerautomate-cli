@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `paflow flow owners` and `paflow admin flow owners` name the people who have a flow without a row in Dataverse, and say whether each account is
+  disabled, if the environment has a database.
+- `paflow admin flow list --limit` stops reading when it has enough. It read the whole list.
+- `paflow doctor --env` says whether administrative reads work, for a sign-in at an administrative level.
+- `paflow run actions` shows `-` and not `0ms` for a step in a loop also when its two times differ by less than a millisecond.
+- A note that a source does not apply no longer says that something may be missing.
 - `paflow` no longer asks for the permission `Activity.Read.All`, which reading runs does not need. A registration that has it keeps working, and
   `contrib/create-paflow-app.sh` no longer names it.
 - The plans of `flow enable`, `flow update` and `add-co-owner` say whether a connection is kept in the flow or is that of whoever starts it, where the service does.

@@ -113,7 +113,11 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   with kind 1, so it cannot tell which one a row has. A kind can be set where there is none, and 1 cannot be made 0 (400 `0x80048d0b`).
 - **Nearly every connection was not connected,** with "Parameter value missing.", and nearly all of those were of `shared_logicflows`. These stand for
   flows. That it is no fault is an assumption.
-- **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds.
+- **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds. With `0.1.0-rc.6` such actions still
+  showed `0ms` and not `-`, so the two times probably differ by less than a millisecond (Assumption).
+- **The administrators' routes answered there too** (`0.1.0-rc.6`): the whole list came to its end over many pages and met no 429. It listed a flow that `paflow` had deleted among the deleted ones.
+- **The permissions of a flow without a row name nobody,** and an owner whose account is gone looks like any other. `systemusers` can be asked for several people by
+  `azureactivedirectoryobjectid` at once (Observed 2026-12-30 on the tenant made for tests). That an account that was deleted in Entra is disabled there is an Assumption.
 - **Turning off can be allowed where turning on is not.** An administrator turned a flow off by the administrative route. Turning it on again was 403
   `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
   read tells it beforehand, and whether a restore meets the same, was not tried. A co-owner with an ordinary account turned such flows on in Power

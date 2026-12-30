@@ -230,6 +230,17 @@ impl Completeness {
         words
     }
 
+    /// Whether all that has to be said is that a source does not apply.
+    pub fn lacks_nothing(&self) -> bool {
+        self.complete
+            && !self.lossy
+            && self.unresolved == 0
+            && self.sources.values().all(|source| match source.status {
+                SourceStatus::Read | SourceStatus::NotRequested => source.reason.is_none(),
+                status => status == SourceStatus::NotApplicable,
+            })
+    }
+
     /// Whether nothing at all has to be said about the scope.
     pub fn is_plainly_complete(&self) -> bool {
         self.complete

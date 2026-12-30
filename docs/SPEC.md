@@ -452,8 +452,8 @@ not the same as empty. Notes that were read in part are the reason `stopped-earl
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
 action itself is read first (Observed 2026-12-29).
 
-The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). A table shows
-`-` there, and JSON the 0 that it is.
+The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). Less than a millisecond is
+taken for the same (Assumption). A table shows `-` there, and JSON the 0 that it is.
 
 **`run actions`** returns actions in the order they started, in every output mode, with the
 service's own position kept as a field. One surveyed tool found failed actions returned
@@ -1610,6 +1610,8 @@ someone else.
   so whether a principal still exists is unknown, and `disabled` is null.
   A share in Dataverse has rights (`access`) and no role, and the flow service does not show it (Observed 2026-12-29). So
   `flow owners` needs both services, and is not complete with one. With `org:<host>`, or without a database, there is only one to ask. One principal is one row where both state the same Entra id.
+  For a flow without a row in Dataverse, where the environment has a database, Dataverse is asked who the people are: their names, and whether each account is
+  disabled. That adds to the list and is not needed for it to be whole, and it says how many it does not know.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and
@@ -1976,6 +1978,15 @@ a variable, if a query is found that lists what depends on them.
 - **9.1** The open questions of section 12.2 that a tenant made for tests can answer. **9.2** Those that need size, age or other people, on a
   tenant that was not made for tests, with a published build and reads only. **9.3** What such use shows to be wrong: a test with
   invented data, then the fix.
+
+### Asked for in use, and not planned
+
+Each needs a decision before it is built:
+
+- **A plan for many flows,** which a person reads and a later command carries out one flow at a time. It must not become a way to approve
+  what nobody read.
+- **Filters on the administrators' list,** by creator, state or name, applied after the read.
+- **One view of chosen flows** with state, trigger, the last run and its result, and whether the creator's account is disabled. It costs several requests a flow.
 
 ### 11.1 Live session A
 

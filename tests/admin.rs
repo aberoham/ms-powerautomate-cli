@@ -383,3 +383,136 @@ async fn a_service_that_was_not_signed_in_to_is_missed_before_anything_is_asked(
         assert!(sent(&world.flow).await.is_empty());
     }
 }
+
+const GONE: &str = "00000000-0000-4000-8000-0000000000c1";
+const STRANGER: &str = "00000000-0000-4000-8000-0000000000c2";
+
+/// In a large environment each page counts.
+#[tokio::test]
+async fn a_limit_ends_the_reading_and_deleted_flows_do_not_count() {
+    let world = world("admin-read", true).await;
+    let link = |page: u32| {
+        let host = "https://api.flow.microsoft.com";
+        json!(format!(
+            "{host}{}?api-version=2016-11-01&page={page}",
+            at("/v2/flows")
+        ))
+    };
+    let first = json!({"nextLink": link(2), "value": [
+        flow(THIRD, None, "Contoso Gone", "Deleted"),
+        flow(NAME, Some(FLOW), "Contoso Flow", "Started"),
+    ]});
+    let second = json!({"nextLink": link(3), "value": [
+        flow(OTHER, None, "Contoso Other", "Stopped"),
+    ]});
+    answer(&world.flow, &at("/v2/flows"), &[("page", "2")], 200, second).await;
+    answer(&world.flow, &at("/v2/flows"), &[], 200, first).await;
+    let limited = ["admin", "flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&world, &limited, 0).await;
+    assert_eq!(column(&listed, "name"), ["Contoso Flow", "Contoso Other"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+    // The third page is not there, and nobody asked for it.
+    assert_eq!(sent(&world.flow).await.len(), 2);
+}
+
+/// A flow without a row, and what Dataverse answers when asked who is asking.
+async fn without_a_row(status: u16) -> World {
+    let world = world("admin-read", true).await;
+    let mut one = whole(OTHER, None, "Contoso Other");
+    one["properties"]["createdTime"] = json!("2026-01-01T00:00:00.1234567Z");
+    answer(&world.flow, &at(&format!("/flows/{OTHER}")), &[], 200, one).await;
+    let has = |id: &str, role: &str, kind: &str| {
+        json!({"name": id, "properties": {
+            "roleName": role, "principal": {"id": id, "type": kind},
+        }})
+    };
+    let who = json!({"value": [
+        has(GONE, "Owner", "User"), has(PERSON, "CanEdit", "User"), has(STRANGER, "CanEdit", "User"),
+        has(THIRD, "CanEdit", "Group"),
+    ]});
+    let permissions = at(&format!("/flows/{OTHER}/permissions"));
+    answer(&world.flow, &permissions, &[], 200, who).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/WhoAmI",
+        &[],
+        status,
+        caller,
+    )
+    .await;
+    world
+}
+
+/// A flow without a row, whose people Dataverse knows all the same.
+#[tokio::test]
+async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow() {
+    let world = without_a_row(403).await;
+    let reference = format!("service:{OTHER}");
+    let args = ["admin", "flow", "owners", ENVIRONMENT, &reference];
+    // Without Dataverse the list is as whole as before.
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(column(&listed, "name"), vec![Value::Null; 4]);
+    let reason = &listed["outcome"]["sources"]["dataverse"]["reason"];
+    assert!(
+        reason.to_string().contains("could not be asked"),
+        "{reason}"
+    );
+
+    let world = without_a_row(200).await;
+    let user = |id: &str, name: &str, disabled: bool| {
+        json!({"systemuserid": id, "fullname": name, "isdisabled": disabled,
+            "azureactivedirectoryobjectid": id})
+    };
+    let users = json!({"value": [
+        user(GONE, "Sam Example", true), user(PERSON, "Alex Example", false),
+    ]});
+    let at = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, at, &[], 200, users).await;
+    let listed = run(&world, &args, 0).await;
+    let names = [
+        json!("Sam Example"),
+        json!("Alex Example"),
+        Value::Null,
+        Value::Null,
+    ];
+    assert_eq!(column(&listed, "name"), names);
+    let disabled = [json!(true), json!(false), Value::Null, Value::Null];
+    assert_eq!(column(&listed, "disabled"), disabled);
+    assert_eq!(listed["outcome"]["complete"], true);
+    let shown = world.run(&args).await;
+    let note = shown.captured.stderr.text();
+    assert!(note.contains("does not know 1 of these ids"), "{note}");
+    assert!(!note.contains("may not be everything"), "{note}");
+
+    // A person reads whole seconds, and a program what the service said.
+    let get = ["admin", "flow", "get", ENVIRONMENT, &reference];
+    let text = world.run(&get).await.captured.stdout.text();
+    assert!(text.contains("2026-01-01T00:00:00Z"), "{text}");
+    let told = run(&world, &get, 0).await;
+    assert!(told.to_string().contains("00:00:00.1234567Z"), "{told}");
+}
+
+#[tokio::test]
+async fn doctor_says_whether_administrative_reads_work() {
+    for (level, answered) in [("admin-read", true), ("admin-read", false), ("read", true)] {
+        let world = world(level, false).await;
+        let own = format!("/providers/Microsoft.ProcessSimple/environments/{ENVIRONMENT}/flows");
+        answer(&world.flow, &own, &[], 200, json!({"value": []})).await;
+        let rows = json!({"value": [flow(OTHER, None, "Contoso Other", "Started")]});
+        match answered {
+            true => answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await,
+            false => answer(&world.flow, &at("/v2/flows"), &[], 403, json!({})).await,
+        }
+        let told = run(&world, &["doctor", "--env", ENVIRONMENT], 0).await;
+        let rows = told["results"].as_array().unwrap();
+        let of = |check: &str| rows.iter().find(|row| row["check"] == check).cloned();
+        let mine = of("flows").unwrap()["evidence"].to_string();
+        assert!(mine.contains("your own flows"), "{mine}");
+        let all = of("flows of everybody");
+        assert_eq!(all.is_some(), level == "admin-read");
+        if let Some(all) = all {
+            assert_eq!(all["status"] == "have", answered, "{all}");
+        }
+    }
+}

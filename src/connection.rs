@@ -11,7 +11,7 @@ use crate::definition;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
-use crate::ids::FlowRef;
+use crate::ids::{FlowRef, Guid};
 use crate::inventory::unread;
 use crate::output::{Completeness, Source, SourceStatus};
 use crate::redact::{message_for_people, Redactor};
@@ -491,7 +491,7 @@ pub async fn owners(
         let read = on_service(session, place, &found, as_administrator).await;
         attempt(Surface::Service, read)
     };
-    let (others, dataverse) = if !has_database(place) {
+    let (others, mut dataverse) = if !has_database(place) {
         let why = "the environment has no database";
         (Vec::new(), plain(SourceStatus::NotApplicable, why))
     } else if found.workflow.is_none() {
@@ -535,6 +535,17 @@ pub async fn owners(
             _ => rows.push(other),
         }
     }
+    // The flow has no row, and the people can have one all the same.
+    if has_database(place) && dataverse.status == SourceStatus::NotApplicable {
+        let told = match name_them(session, place, &mut rows).await {
+            Ok(0) => "Whether each of these accounts is enabled is from there".to_owned(),
+            Ok(left) => format!("It does not know {left} of these ids as people"),
+            Err(error) if stop(&error) => return Err(error),
+            Err(_) => "It could not be asked who these people are".to_owned(),
+        };
+        let why = dataverse.reason.take().unwrap_or_default();
+        dataverse.reason = Some(format!("{why}. {told}"));
+    }
     let mut required = Vec::new();
     let mut sources = BTreeMap::new();
     for (surface, source) in [(Surface::Service, service), (Surface::Dataverse, dataverse)] {
@@ -546,6 +557,34 @@ pub async fn owners(
     }
     let outcome = Completeness::of(sources, &required, false);
     Ok((found, Rows { rows, outcome }))
+}
+
+/// Gives each person their name and whether the account is disabled, as Dataverse
+/// says. Returns how many it does not know.
+async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<usize> {
+    let is_person = |row: &Owner| row.kind.as_deref() == Some("User");
+    let ids: Vec<Guid> = rows
+        .iter()
+        .filter(|row| is_person(row))
+        .filter_map(|row| Guid::parse(row.entra.as_deref()?))
+        .collect();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    Surface::Dataverse.is_had(&session.credential)?;
+    let known = Organisation::of(session, place).await?.people(&ids).await?;
+    let mut left = 0;
+    for row in rows.iter_mut().filter(|row| is_person(row)) {
+        let id = row.entra.as_ref().map(|id| id.to_ascii_lowercase());
+        match id.and_then(|id| known.get(&id)) {
+            Some(one) => {
+                row.name = row.name.take().or_else(|| one.name.clone());
+                row.disabled = one.disabled;
+            }
+            None => left += 1,
+        }
+    }
+    Ok(left)
 }
 
 async fn on_service(
