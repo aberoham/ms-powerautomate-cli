@@ -2090,6 +2090,14 @@ async fn w47_a_file_about_anything_else_refuses_the_plan() {
             changed("/content/definition", Value::Null),
             "has no definition",
         ),
+        (
+            changed("/content/definition/actions/Ask/else", json!(["No"])),
+            "what it is",
+        ),
+        (
+            changed("/content/definition/actions/Choose/cases", json!("One")),
+            "what it is",
+        ),
         // Whole, but for a name that stands there twice.
         (
             saved_file()
@@ -2126,6 +2134,34 @@ async fn w47_a_file_about_anything_else_refuses_the_plan() {
         json!("Request"),
     );
     with_saved(half, &old, &["--dry-run"], 1).await;
+}
+
+/// The file knows secrets that the administrator's answer does not hold.
+#[tokio::test]
+async fn w47_a_secret_that_only_the_file_holds_is_not_printed_and_the_plan_shows_its_hash() {
+    let mut named = summed();
+    named["properties"]["displayName"] = json!("Uses canary-password-01");
+    let file = saved_file().to_string();
+    // `World::run` fails on any canary, in either stream.
+    let (world, told) = with_saved(named, &file, &["--dry-run"], 0).await;
+    let plan = &told["results"]["plan"];
+    assert!(plan["target"].to_string().contains("redacted"), "{plan}");
+    let hash = plan["saved_definition"]["sha256"].as_str().unwrap();
+    let at = world.config_dir().join("before.json");
+    let whole = [
+        "admin",
+        "flow",
+        "delete",
+        ENVIRONMENT,
+        FLOW,
+        "--saved-definition",
+        at.to_str().unwrap(),
+        "--dry-run",
+    ];
+    let run = world.run(&whole).await;
+    let shown = run.captured.stdout.text() + &run.captured.stderr.text();
+    assert!(shown.contains(hash), "{shown}");
+    assert!(shown.contains("saved file:"), "{shown}");
 }
 
 /// Once the plan is approved, the file is read again like the flow.

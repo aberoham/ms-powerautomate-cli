@@ -33,30 +33,36 @@ fn count(kinds: &mut Kinds, step: &Value) -> Option<()> {
     Some(())
 }
 
+/// What an object holds, and nothing when it is not there. `None` for anything
+/// that is not an object.
+fn members(value: &Value) -> Option<Vec<&Value>> {
+    match value {
+        Value::Null => Some(Vec::new()),
+        value => Some(value.as_object()?.values().collect()),
+    }
+}
+
 /// The triggers and the actions of a definition. `None` when one of them does
-/// not say what it is.
+/// not say what it is, or when steps stand in something that is not an object.
 fn kinds_of(definition: &Value) -> Option<[Kinds; 2]> {
-    fn walk(actions: &Value, kinds: &mut Kinds) -> Option<()> {
-        let actions = match actions {
-            Value::Null => return Some(()),
-            actions => actions.as_object()?,
-        };
-        for action in actions.values() {
+    fn walk(holder: &Value, kinds: &mut Kinds) -> Option<()> {
+        members(holder)?;
+        for action in members(&holder["actions"])? {
             count(kinds, action)?;
-            walk(&action["actions"], kinds)?;
-            walk(&action["else"]["actions"], kinds)?;
-            walk(&action["default"]["actions"], kinds)?;
-            for case in action["cases"].as_object().into_iter().flatten() {
-                walk(&case.1["actions"], kinds)?;
+            walk(action, kinds)?;
+            walk(&action["else"], kinds)?;
+            walk(&action["default"], kinds)?;
+            for case in members(&action["cases"])? {
+                walk(case, kinds)?;
             }
         }
         Some(())
     }
     let [mut triggers, mut actions] = [Kinds::new(), Kinds::new()];
-    for trigger in definition["triggers"].as_object().into_iter().flatten() {
-        count(&mut triggers, trigger.1)?;
+    for trigger in members(&definition["triggers"])? {
+        count(&mut triggers, trigger)?;
     }
-    walk(&definition["actions"], &mut actions)?;
+    walk(definition, &mut actions)?;
     Some([triggers, actions])
 }
 

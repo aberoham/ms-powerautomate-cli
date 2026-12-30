@@ -241,6 +241,10 @@ impl WritePlan {
         if let Some(tag) = &request.if_match {
             lines.push(("if-match", tag.clone()));
         }
+        if let Some(file) = &self.saved_definition {
+            lines.push(("saved file", file.path.to_string_lossy().into_owned()));
+            lines.push(("its sha-256", file.sha256.clone()));
+        }
         lines.push(("digest", self.digest.clone()));
         for (name, value) in lines {
             writeln!(out, "  {:<13} {}", format!("{name}:"), clean(&value))?;

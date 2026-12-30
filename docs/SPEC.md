@@ -1376,7 +1376,7 @@ plan and in the result.
 - **It must be of the same flow.** The file comes from the flow service. Its tenant, its environment and `ids.service` are there and are those of
   the plan. An id is compared only with the id of its own kind (R-18). A file that states a row is refused. **What `content` says of
   the environment, of who made the flow and when, must be there and must not differ,** so that a file put together from two flows is refused.
-  `content` has no id of the flow. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
+  `content.definition` is there. `content` has no id of the flow. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
 - **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
   says, so the plan says "a file that says it is of this flow", and when it says it was read. That time is printed only after it was
   parsed, in the tool's own form; one that is no time refuses the file. **The time of the flow's last change does not tell whether the file is
