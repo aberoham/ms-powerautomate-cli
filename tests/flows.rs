@@ -683,6 +683,16 @@ async fn a_limit_counts_what_repeats_once_and_reads_no_further_than_it_must() {
     let source = &listed["outcome"]["sources"]["flow-service"];
     assert_eq!(source["pages"], 2);
 
+    // One of one's own, and the other among the shared ones. More of those would fail.
+    let world = self::world().await;
+    let own = json!({"value": [alpha()]});
+    answer(&world.flow, &flows(), &PERSONAL, 200, own).await;
+    let shared = page(json!([alpha(), beta()]), "2");
+    answer(&world.flow, &flows(), &SHARED, 200, shared).await;
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+
     // The second fails.
     let world = self::world().await;
     let first = page(json!([alpha(), alpha()]), "2");

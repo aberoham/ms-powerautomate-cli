@@ -4,7 +4,7 @@ Answers seen on a live tenant, with the date, for the questions of [section 12.2
 specification. No name, address, id or count of the tenant is here.
 
 **Whose view it is.** The tenant was made for tests. The only account is an administrator with a Microsoft
-365 Business Basic licence. **Nothing here says what an ordinary maker gets.**
+365 Business Basic licence. **Nothing here says what an ordinary maker gets,** but for the section "On a tenant that was not made for tests".
 
 ## Signing in (2026-12-29)
 
