@@ -22,12 +22,10 @@ codesign --verify --strict --check-notarization paflow      # macOS
    see that it passed before you tell anyone.
 5. In [aberoham/homebrew-tap](https://github.com/aberoham/homebrew-tap), run the workflow **Update Paflow
    Formula**. It finds a stable release by itself on weekdays; a pre-release needs its tag.
-6. Set the version on `main` to the next one with `-dev` behind it, such as `0.1.0-rc.3-dev`, so that a build from
+6. Set the version on `main` to the next one with `-dev` behind it, such as `0.1.0-rc.5-dev`, so that a build from
    `main` does not call itself the release.
 
-**If a step fails,** run the failed jobs again; the unsigned archives are kept for that. `codesign` can fail with
-`errSecInternalComponent` on a Mac that has just started, and its own retries there do not help: the jobs passed on
-another one (2026-12-29). If only the last step
+**If a step fails,** read why, then run the failed jobs again; the unsigned archives are kept for that. If only the last step
 failed, look at the release page first, and delete a release that is not whole. The tag stays.
 
 ## Signing on macOS
@@ -48,6 +46,11 @@ and starts the finished program only after the credentials are gone.
 **Where it runs.** On GitHub's Intel image, or on the maintainer's own Apple silicon runner when the variable
 `MAC_RUNNER` names it. The checks of a pull request run there too, except those of a fork or a bot, which always get the Intel image. Without the variable, the first run of the finished Apple
 silicon program is the release's own check in step 4.
+
+**`errSecInternalComponent`** with "unable to build chain" means that macOS did not find Apple's intermediate certificate
+(Observed 2026-12-29). The job puts it into a keychain of its own, but `trustd` runs before that and may not look there.
+Waiting does not help. Restarting `trustd` does, and the signing script does that once. The image of the maintainer's runners
+also has the certificate in its System keychain, so there it should not come to that.
 
 How the environment, the credentials and the tag rules are set up is in the tap's
 [guide for a new project](https://github.com/aberoham/homebrew-tap/blob/main/docs/signing-a-new-project.md).
