@@ -411,15 +411,14 @@ is built (section 11).
 a flow whose state on **any** source it was read from is the one asked for. A flow whose state is
 missing or a new word stays in the list, as `unknown`.
 
-**The flow service list is two requests** (Community; Assumption, Q7b). A plain list omits
-solution flows unless `include=includeSolutionCloudFlows` is sent (m365#2585), and personal and
+**The flow service list is two requests** (Observed 2026-12-30, Q7b). A plain list was reported to omit
+solution flows unless `include=includeSolutionCloudFlows` is sent (Community, m365#2585; not so on the test tenant), and personal and
 shared flows have been read as two filtered queries, `$filter=search('personal')` and
 `$filter=search('team')`, whose results were once merged wrongly (m365#6171). `flow list --source
-service` sends both, each with the inclusion flag, pages each to its own end, removes duplicates
-by the row that a record states, else by its name, and only then applies `--limit`. One of the two failing is `stopped-early`
+service` sends both, each with the inclusion flag, and removes duplicates
+by the row that a record states, else by its name. It reads each to its end, or, with `--limit` and without `--state`, until it has so many flows of both together. One of the two failing is `stopped-early`
 with the other's rows. The probe `flow-list-variants` compares the two with the unfiltered
-request, as sets, in an environment known to hold a personal, a shared, a solution and
-a non-solution flow; only then may one request replace two.
+request, as sets: it lacked flows that were only shared, so one request does not replace two.
 
 **`run list`** reads the flow service by default. Microsoft calls the run history in the portal
 "transactional" and "lossless" (Docs); that the flow-service endpoint is that same view is an
@@ -1420,7 +1419,7 @@ plan and in the result.
 - Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
 - The plan names the connections that the flow uses, or says that the service did not.
 
-**`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and not yet run live.
+**`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and run live 2026-12-30.
 
 - **Only a flow with a row,** by a conditional `PATCH` of `clientdata`. It applies at once in both services, also while the flow is on, and the next
   run uses it. An old version gets 412 with `0x80060882`, and an invalid definition 400 with `0x80060467`, with nothing changed (Observed 2026-12-29).
@@ -1429,8 +1428,10 @@ plan and in the result.
 - A connection reference that is there must be in the file unchanged. One may be added, and the plan names all that the flow will use.
 - **The plan withholds the body.** It names up to 40 places that change, says how many there are, and gives the size and the SHA-256 of the body.
   The digest covers the body itself.
-- `applied` needs a read with another version and exactly the content that was sent. That Dataverse gives it back unchanged is an Assumption: only
-  definitions with a few steps were tried. If it does not, the result is `changed_by_other`, which has to be corrected here first.
+- `applied` needs a read with another version and exactly the content that was sent. Dataverse gives the same JSON back (Observed 2026-12-30, for
+  definitions with a few steps). If it does not for a larger one, the result is `changed_by_other`, which has to be corrected here first.
+- A flow that was made in Dataverse and never turned on answers 412 to its own version (Observed 2026-12-30). So it reads as changed by somebody else, and
+  `docs/troubleshooting.md` says what to do.
 
 **`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
 
@@ -1932,7 +1933,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and not yet run live. **8.4** A definition update. Built; to be run live. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and not yet run live. **8.4** A definition update. Built, and run live. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known
@@ -2005,7 +2006,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | **Answered: no.** It lacked flows that were only shared (`api-notes.md`). Both are sent |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of runs |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md` |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |

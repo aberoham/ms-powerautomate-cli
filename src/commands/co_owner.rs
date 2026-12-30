@@ -11,13 +11,13 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::flow::{need_to_change, EnableArgs, ENVIRONMENTS, UNGUARDED};
+use crate::commands::flow::{need_to_change, state_unknown, EnableArgs, ENVIRONMENTS, UNGUARDED};
 use crate::commands::{Options, Session, Target};
 use crate::connection::{self, Owner};
 use crate::credential::ResourceName;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::flow::{Place, Surface};
+use crate::flow::{Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef, Guid, WorkflowId};
 use crate::routes::{WriteRequest, ADMIN_CHANGE_PERMISSIONS};
 use crate::safety::{self, Answer, Consequence, Found, PlanInput, Planned, WritePlan};
@@ -188,6 +188,16 @@ pub async fn change(
             );
         }
         subject.ordinary()?;
+        match subject.flow.state {
+            State::On | State::Off => {}
+            State::Suspended => {
+                return refused(
+                    "a service suspended the flow. Power Automate shows why, and that has to be \
+                     dealt with first",
+                )
+            }
+            State::Deleted | State::Unknown => return Err(state_unknown()),
+        }
         let place = Place::find(&session, &target).await?;
         let row = subject.flow.workflow.clone();
         let row = row.ok_or(PaflowError::FlowNotFound)?;
@@ -244,6 +254,8 @@ pub async fn change(
             }
         }
         let mut described = subject.target();
+        // The one change of a flow with a row that the flow service makes.
+        described.retain(|(name, _)| *name != "changed on");
         described.push(("person", name.clone()));
         described.push(("person's id", entra.as_str().to_owned()));
         let mut warnings = Vec::new();
@@ -292,7 +304,7 @@ pub async fn change(
             Some(&body(add, &entra)),
             None,
         )?;
-        let whole = json!([shares.whole, name]).to_string();
+        let whole = json!([shares.whole, who.there.as_str(), name]).to_string();
         let input = PlanInput {
             command: match add {
                 true => "admin flow add-co-owner",

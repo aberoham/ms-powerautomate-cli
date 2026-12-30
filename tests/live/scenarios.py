@@ -196,7 +196,13 @@ def replaced(paflow, file, other):
     paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
 
 
-@scenario(writes=True, undo=lambda paflow: replaced(paflow, "{saved}", "{changed}"))
+def its_own_again(paflow):
+    """The stop can have come after the flow had its own definition again."""
+    if not paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}")["results"]["same"]:
+        replaced(paflow, "{saved}", "{changed}")
+
+
+@scenario(writes=True, undo=its_own_again)
 def flow_update(paflow):
     """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
     paflow("flow", "definition", "{env}", "workflow:{flow}", "--source", "dataverse", "--out", "{saved}")

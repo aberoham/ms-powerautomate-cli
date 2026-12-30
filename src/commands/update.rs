@@ -15,6 +15,7 @@ use crate::commands::flow::{need_to_update, save_copy, state_unknown, ChangeArgs
 use crate::commands::saved::SavedDefinition;
 use crate::commands::{Options, Session};
 use crate::connection;
+use crate::definition::in_a_path;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::flow::{State, Surface};
@@ -71,9 +72,11 @@ fn keeps_connections(now: &Value, wanted: &Value) -> Result<()> {
         .find(|(name, one)| wanted.get(*name) != Some(one))
     {
         None => Ok(()),
+        // In the form in which one that looks like a secret is hidden.
         Some((name, _)) => Err(refused(format!(
-            "the file removes or changes the connection reference {name}, and an update leaves \
-             those that are there as they are"
+            "the file removes or changes the connection reference {}, and an update leaves \
+             those that are there as they are",
+            in_a_path(name)
         ))),
     }
 }
@@ -128,7 +131,8 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
             ));
             }
             let now = subject.definition(tenant.clone());
-            let compared = file.saved.compare(&now)?;
+            let compared = file.saved.compare(&now);
+            let compared = compared.map_err(|error| refused(error.to_string()))?;
             let wanted = file.saved.content();
             if !wanted
                 .pointer("/properties/definition")

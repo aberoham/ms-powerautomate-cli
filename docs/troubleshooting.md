@@ -64,7 +64,7 @@ Of a change ([safety.md](safety.md)):
 | `DigestRequired` | It can start work or cannot be undone, so `--yes` alone is not enough. Nothing was changed | Read the plan from `--dry-run`, then add `--expect-digest` with its digest |
 | `UnconditionalNotAccepted` | The service cannot notice a change made at the last moment. Nothing was changed | Add `--accept-unconditional` if that is acceptable |
 | `DigestMismatch`, `PlanChanged` | The plan is another one than was approved. Nothing was changed | Make a new plan and compare |
-| `VersionChanged` | The flow changed after it was read, and the service refused | Make a new plan |
+| `VersionChanged` | The flow changed after it was read, and the service refused. Dataverse says the same of `flow update` for a flow that was made there and never turned on | Make a new plan. If that fails too, turn the flow on and off once |
 
 ## Exit codes
 

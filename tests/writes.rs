@@ -2829,6 +2829,7 @@ async fn w50_only_a_file_of_this_flow_that_keeps_its_connections_is_put_there() 
         let world = updates(1, vec![], ResponseTemplate::new(204)).await;
         let file = saved_row(&world, &stored(7, "More").1, change);
         let told = update(&world, &file, &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{why}");
         let message = told["error"]["message"].as_str().unwrap();
         assert!(message.contains(why), "{why}: {message}");
     }
@@ -2890,6 +2891,24 @@ async fn w50_the_places_of_a_plan_hide_a_secret_and_its_connections_are_whole() 
     ] {
         assert!(names.contains(name), "{names}");
     }
+}
+
+/// A reference whose key is a secret is not named when the file lacks it.
+#[tokio::test]
+async fn w50_a_refusal_hides_the_key_of_a_reference() {
+    let secret = "code=abc'def789\n";
+    let mut row = stored(7, "");
+    let mut content = row.1.clone();
+    content["properties"]["connectionReferences"][secret] =
+        json!({"connection": {"name": "made-up-last"}});
+    row.0["clientdata"] = json!(content.to_string());
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(&world.dataverse, &row_path(), vec![Some(row.0); 2]).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await.to_string();
+    assert!(told.contains("removes or changes the connection"), "{told}");
+    assert!(!told.contains("def789"), "{told}");
 }
 
 /// When one service begins to say that the flow is on, the approved plan is not
@@ -3160,6 +3179,8 @@ async fn w51_a_person_is_made_a_co_owner_by_one_request_and_taken_back_by_anothe
         let plan = share(&world, what, &["--dry-run"], 0).await["results"]["plan"].clone();
         // The plan names who gains or loses the flow, and whose it is.
         assert_eq!(plan["target"]["person"], "Alex Example");
+        // The request goes to the flow service, though the row was read.
+        assert_eq!(plan["target"]["changed on"], Value::Null);
         assert_eq!(plan["target"]["person's id"], COLLEAGUE);
         assert_eq!(plan["target"]["owner"], STRANGER);
         let connections = plan["target"]["connections"].to_string();
@@ -3381,9 +3402,41 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
         assert!(message.contains("which connections"), "{message}");
     }
 
-    // Whoever has it is a part of what was approved.
+    // What it needs is told once.
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let need = format!("admin flow add-co-owner {ENVIRONMENT} {FLOW} --user {COLLEAGUE}");
+    let told = world.run(&["doctor", "--for", &need, "--json"]).await;
+    let told = told.captured.stdout.text();
+    assert!(told.contains("flow-service and dataverse"), "{told}");
+    assert!(!told.contains("where the environment has it"), "{told}");
+
+    // A state that only Dataverse tells counts too.
+    for (state, why) in [(2, "suspended"), (9, "whether the flow is on")] {
+        let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+        let mut flow = row(1, 7);
+        flow["_ownerid_value"] = json!(STRANGER);
+        flow["statecode"] = json!(state);
+        Mock::given(method("GET"))
+            .and(path(row_path()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+            .with_priority(1)
+            .mount(&world.dataverse)
+            .await;
+        let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains(why), "{message}");
+    }
+
+    // Whoever has it is a part of what was approved, and so is the person's row.
+    let mut again = colleague();
+    again["systemuserid"] = json!("00000000-0000-4000-8000-0000000000ca");
+    let world = with_shares(Given::default(), Given::co_owner(), again, ok()).await;
+    let elsewhere = share(&world, "add-co-owner", &["--dry-run"], 0).await;
     let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
     let plan = share(&world, "add-co-owner", &["--dry-run"], 0).await;
+    let digest = |told: &Value| told["results"]["plan"]["digest"].clone();
+    assert_ne!(digest(&plan), digest(&elsewhere));
     let mut other = Given::default();
     other.service.push((PERSON, "CanEdit"));
     let world = with_shares(other, Given::co_owner(), colleague(), ok()).await;

@@ -786,7 +786,8 @@ class Recording(Folder):
         with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print") as said:
             # At the change itself, whose answer was lost, and at each look after it.
             for self.fails, stops, self.late in ((None, False, False), (5, True, False), (5, True, True), (6, True, False), (6, True, True),
-                                                 (7, True, False), (8, True, False)):
+                                                 (7, True, False), (8, True, False), (9, True, False), (11, True, False),
+                                                 (12, True, False), (12, True, True), (13, True, False), (15, True, False)):
                 self.count, self.held = 0, "before"
                 for file in (clean.SAVED_DEFINITION, clean.CHANGED_DEFINITION):
                     (self.folder / file).unlink(missing_ok=True)
@@ -796,8 +797,10 @@ class Recording(Folder):
                     self.assertFalse(stops)
                 except run.Stopped:
                     self.assertTrue(stops)
-                    self.assertEqual(tables.CHANGED_TEXT, self.held)
+                    self.assertEqual("before" if self.fails >= 12 else tables.CHANGED_TEXT, self.held)
+                    said.reset_mock()
                     run.put_back(run.scenarios.flow_update, paflow)
+                    self.assertIn("is as it was", said.call_args[0][0])
                     self.assertFalse(paflow.good)
                 self.assertEqual("before", self.held, self.fails)
             # Another run changed it, and this one nothing: it is left.
