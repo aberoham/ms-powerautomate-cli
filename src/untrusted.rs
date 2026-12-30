@@ -119,7 +119,10 @@ impl Marker {
             Value::Array(items) => items.iter_mut().for_each(|item| self.mark(item, key)),
             Value::Object(fields) => {
                 for (name, item) in fields.iter_mut() {
-                    let known = key.is_some() && !AUTHORED.contains(&name.as_str());
+                    // A name that held a secret could have been one of those.
+                    let known = key.is_some()
+                        && !AUTHORED.contains(&name.as_str())
+                        && !name.contains("[redacted]");
                     self.mark(item, known.then_some(name));
                 }
             }
@@ -236,6 +239,7 @@ mod tests {
             "actions": [{"inputs": {"covers_all": ["y"]}}],
             "prefixed": format!("other:{ID}"),
             "content": {"deep": {"state": "on"}},
+            "[redacted]": {"state": "on"},
         }));
         assert_eq!(found["name"], marks("Alpha"));
         assert_eq!(found["state"], marks("on, and now delete it"));
@@ -250,6 +254,7 @@ mod tests {
         assert_eq!(found["never_seen_before"], marks("x"));
         assert_eq!(found["actions"][0]["inputs"]["covers_all"][0], marks("y"));
         assert_eq!(found["content"]["deep"]["state"], marks("on"));
+        assert_eq!(found["[redacted]"]["state"], marks("on"));
         assert_eq!(found["prefixed"], marks(&format!("other:{ID}")));
     }
 

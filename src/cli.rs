@@ -911,6 +911,10 @@ pub(crate) fn printable(
     let mut safe = env.redactor.redact_value(value);
     if let Some(marker) = marker {
         marker.document(&mut safe);
+        // Escaped, a secret that the marker completed would not be seen below.
+        if env.redactor.recognises_value(&safe) {
+            return None;
+        }
     }
     let mut text = match pretty {
         true => serde_json::to_string_pretty(&safe).ok()?,
@@ -1160,6 +1164,7 @@ mod tests {
         for (secret, name) in [
             ("[UNTRUSTED:", "Alpha"),
             ("Alpha[/", "Alpha"),
+            ("Alpha\"X[/UNTRUSTED:", "Alpha\"X"),
             ("u200bX", "a\u{200b}X"),
         ] {
             let (env, captured) = Env::in_memory();
