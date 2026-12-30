@@ -6,7 +6,7 @@ description: Look into Power Automate cloud flows with the `paflow` command-line
 # paflow
 
 `paflow` works as the signed-in account, usually a person, and sees what that account may see. Almost every command only reads.
-Eight change something in the tenant: `flow disable`, `flow enable`, `flow delete`, `run cancel`, `admin flow disable`, `admin flow enable`,
+Nine change something in the tenant: `flow disable`, `flow enable`, `flow update`, `flow delete`, `run cancel`, `admin flow disable`, `admin flow enable`,
 `admin flow delete` and `admin flow restore`.
 
 ## Start

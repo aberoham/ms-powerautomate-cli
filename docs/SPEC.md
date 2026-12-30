@@ -369,6 +369,7 @@ the phase in section 11.
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
 | `run cancel <env> <flow> <run>` | write | F | 8 |
+| `flow update <env> <flow> --definition FILE` | write | D | 8 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
 | `run content <env> <flow> <run> <action> [--repetition NAME] --input\|--output --out FILE [--force]` | read | F, C | 2 |
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
@@ -1411,6 +1412,18 @@ plan and in the result.
 - Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
 - The plan names the connections that the flow uses, or says that the service did not.
 
+**`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and not yet run live.
+
+- **Only a flow with a row,** by a conditional `PATCH` of `clientdata`. It applies at once in both services, also while the flow is on, and the next
+  run uses it. An old version gets 412 with `0x80060882`, and an invalid definition 400 with `0x80060467`, with nothing changed (Observed 2026-12-29).
+- **Not on the flow service.** Its `PATCH` applied with an `If-Match` that named no version of the flow (Observed 2026-12-29), so section 7.2 rules it out.
+- The file is an envelope of section 4.9 from Dataverse, of the same tenant, place and flow. Its `content` is sent whole. The name and the state in it are not.
+- A connection reference that is there must be in the file unchanged. One may be added, and the plan names all that the flow will use.
+- **The plan withholds the body.** It names up to 40 places that change, says how many there are, and gives the size and the SHA-256 of the body.
+  The digest covers the body itself.
+- `applied` needs a read with another version and exactly the content that was sent. That Dataverse gives it back unchanged is an Assumption: only
+  definitions with a few steps were tried. If it does not, the result is `changed_by_other`, which has to be corrected here first.
+
 **`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
 
 - The flow is looked up as for every change, in Dataverse too where the environment has it. The run is on the flow service alone. There is no route for an administrator (404, Observed 2026-12-29).
@@ -1423,9 +1436,8 @@ plan and in the result.
 
 | Write | What must be known first |
 |---|---|
-| Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
-| Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
-| Rebinding a reference, setting a variable | A query that lists every flow and app that depends on one. None is known |
+| Co-owners | Answered for the administrator's route and a person (`docs/api-notes.md`). Open: the same by a maker for their own flow, and for a flow without a row |
+| Rebinding a reference, setting a variable | `RetrieveDependentComponents` lists the flows that depend on one (`docs/api-notes.md`). Open: whether it follows a flow that stops using it, whether it has apps, and what it leaves out for a caller who may not read them |
 
 Not candidates: create, run, resubmit, cancelling every run of a flow, changing the owner, solution
 import, connection create or delete, deleting run rows.
@@ -1681,6 +1693,7 @@ not be dropped without editing this table.
 | `w47` | The file of `--saved-definition` is named in the plan, the digest and the result, and refuses the plan when it is of anything else or old |
 | `w48` | A flow is turned on by its version or its route, only when plainly off, and a refused activation leaves it as it was |
 | `w49` | One run that is going is cancelled, once, and what became of it is what the read afterwards shows |
+| `w50` | A definition is replaced by the version that the plan was made from, after a copy; the plan does not show it; a file of another flow, or one that drops a connection, is refused |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1889,7 +1902,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. Built; to be run live. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known

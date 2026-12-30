@@ -121,6 +121,15 @@ Observed 2026-12-29 on flows made for this.
 
 Not tried: what a trigger does with events that came while the flow was off, and turning on a flow whose connection stopped working.
 
+## Replacing a definition (2026-12-29)
+
+- **With a row in Dataverse:** `PATCH` of `clientdata` with `If-Match` answers 204, on or off. Both services show the new definition at once, and the
+  next run used it. An old version gets 412 with `0x80060882`. An invalid definition gets 400 with `0x80060467`, and the row and its version stay.
+- **Without a row:** `PATCH` of the flow on the flow service answers 200 and applies at once. The record has no version, and **an `If-Match` that
+  names none of the flow's is ignored:** 200, and replaced. An invalid definition gets 400 with `TemplateValidationError`, and nothing changes.
+
+Not tried: whether Dataverse gives a large definition back exactly as it was sent.
+
 ## Deleting a flow
 
 Observed 2026-12-29 by an administrator, on flows made for this, some on and some off. The recording is
@@ -224,6 +233,12 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
   service's `permissions`.** A share made in the portal, as co-owner or run-only, was not seen: the tenant has no second person
   with a licence.
 - `modifyPermissions` with a service principal as `CanEdit` answered 200 and changed nothing.
+- **A person as co-owner,** by the administrators' `modifyPermissions` on a flow with a row: `CanEdit` gives them a share in Dataverse with
+  `ReadAccess`, `WriteAccess`, `AppendAccess`, `AppendToAccess`, `CreateAccess`, `DeleteAccess`, `ShareAccess` and `AssignAccess`, and `CanView` one with
+  `ReadAccess` alone. Taking it back removes it from both. The person is named by their Entra id. One that does not exist gets 400 with
+  `XrmApplyUserFailed`, and the type `Team` 400 with `InvalidRequestContent`. `GrantAccess` in Dataverse with read and write alone shows as `CanEdit` too.
+- **What depends on a reference or a variable:** `RetrieveDependentComponents` in Dataverse listed exactly the flows of the test that use one, those
+  that are off too. A variable has component type 380. That of a connection reference was looked up by its name in `solutioncomponentdefinitions`.
 - `permissions` gives an id, a type and a role, and no name.
 
 ## The routes for administrators (2026-12-29)

@@ -106,6 +106,19 @@ Turn on one flow of your own, after showing a plan. It can run at once
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 | `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
 
+## `paflow flow update`
+
+Replace the definition of one flow of your own with a saved one, after showing a plan
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+| `--definition <FILE>` | The definition to put there: a file that 'flow definition --source dataverse' saved of this flow, as you changed it |
+| `--backup-dir <DIR>` | Save the copy in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
+
 ## `paflow flow delete`
 
 Delete one flow that is off, after showing a plan and saving a copy

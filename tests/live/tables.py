@@ -429,7 +429,7 @@ WRITE = {
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
-                    "flow enable", "admin flow enable", "run cancel"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+                    "flow enable", "admin flow enable", "flow update", "run cancel"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"],
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
