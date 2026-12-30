@@ -515,6 +515,52 @@ impl<'a> Organisation<'a> {
         Ok((all, source))
     }
 
+    /// The person whom Entra gives this id, as this organisation knows them.
+    pub async fn person(&self, entra: &Guid) -> Result<Option<Principal>> {
+        let filter = format!("azureactivedirectoryobjectid eq {}", entra.as_str());
+        let query = [
+            (
+                "$select",
+                "systemuserid,fullname,isdisabled,applicationid,azureactivedirectoryobjectid",
+            ),
+            ("$filter", &*filter),
+        ];
+        let listing = self.all(&USERS, &query).await?;
+        if let Some(why) = &listing.stopped {
+            return Err(PaflowError::NotSent(format!(
+                "Dataverse did not say in full who has that id: {why}"
+            )));
+        }
+        let [record] = &listing.rows[..] else {
+            if listing.rows.is_empty() {
+                return Ok(None);
+            }
+            return Err(PaflowError::NotSent(
+                "Dataverse knows several users with that id".to_owned(),
+            ));
+        };
+        let same = text(record, "azureactivedirectoryobjectid");
+        if !same.is_some_and(|id| id.eq_ignore_ascii_case(entra.as_str())) {
+            return Err(PaflowError::NotSent(
+                "Dataverse answered with another user than the one asked for".to_owned(),
+            ));
+        }
+        if text(record, "applicationid").is_some() {
+            return Err(PaflowError::NotSent(
+                "that is an application, and the service does not share a flow with one".to_owned(),
+            ));
+        }
+        Ok(Some(Principal {
+            id: id(record, "systemuserid")?,
+            kind: Some("User"),
+            name: text(record, "fullname"),
+            entra: Some(entra.as_str().to_owned()),
+            disabled: record["isdisabled"].as_bool(),
+            owner: false,
+            access: Vec::new(),
+        }))
+    }
+
     pub async fn references(&self) -> Result<Rows<ConnectionReference>> {
         let query = [
             (

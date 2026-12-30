@@ -656,6 +656,53 @@ class Recording(Folder):
             with self.assertRaises(run.Stopped), mock.patch("builtins.print"):
                 run.another_text(json.dumps({"content": content(text)}))
 
+    def test_only_the_person_who_is_signed_in_becomes_a_co_owner(self):
+        path = tables.MODIFY.replace("{id}", "{}")
+        ours = path.format(SETTINGS.env_id, SETTINGS.flow_id)
+
+        def put(person, role="CanEdit"):
+            return {"put": [{"properties": {"principal": {"id": person, "type": "User"}, "roleName": role}}]}
+
+        def out(person):
+            return {"delete": [{"id": person}]}
+
+        me, add, remove = SETTINGS.user_id.lower(), "admin add-co-owner", "admin remove-co-owner"
+        both = {**put(me), **out(me)}
+        with mock.patch.dict(os.environ, {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}):
+            for command, at, body, passes in [
+                    (add, ours, put(me), True), (remove, ours, out(me), True), (add, ours, out(me), False), (remove, ours, put(me), False),
+                    (add, ours, put(STRANGER), False), (remove, ours, out(STRANGER), False), (add, ours, put(me, "CanView"), False), (add, ours, both, False),
+                    (add, path.format(SETTINGS.env_id, STRANGER), put(me), False), (add, ours.replace("scopes/admin/", ""), put(me), False),
+                    (add, path.format(f"Default-{SETTINGS.tenant_id}", SETTINGS.bare_flow_id), put(me), False)]:
+                (self.folder / addon.PERMIT).write_text(addon.permit_text(command, "flow-service", ""))
+                request = self.flow(FLOW, "POST")
+                request.request.path, request.request.content = at, json.dumps(body).encode()
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, (command, at, body))
+
+    def test_a_co_owner_gets_the_permit_of_the_plan_for_that_person(self):
+        permits = []
+
+        def program(command, **_):
+            permit = self.folder / addon.PERMIT
+            permits.append(permit.read_text() if permit.exists() else None)
+            (self.folder / f"{len(permits):03}-1.json").write_text("{}")
+            plan = {"results": {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        def change(what, person):
+            return "admin", "flow", what, "{env}", "workflow:{flow}", "--user", person
+
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            paflow(*change("add-co-owner", "{person}"), "--dry-run")
+            paflow(*change("add-co-owner", "{unknown}"), "--yes")
+            paflow(*change("remove-co-owner", "{person}"), "--yes")
+            paflow(*change("add-co-owner", "{person}"), "--yes")
+            paflow(*change("add-co-owner", "{person}"), "--yes")
+        self.assertEqual([None, None, None, addon.permit_text("admin add-co-owner", "flow-service", ""), None], permits)
+
     def test_a_flow_is_put_back_after_a_stop_in_the_middle(self):
         """The flow is `held`, and each update that is approved changes it. The step that fails is named by its number."""
         def content(text):

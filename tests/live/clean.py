@@ -528,7 +528,7 @@ class Cleaner:
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")
-            if column not in ("workflowid", "systemuserid", "teamid"):
+            if column not in ("workflowid", "systemuserid", "teamid", "azureactivedirectoryobjectid"):
                 return self.stop(at, "a filter that is not in FILTERS", text)
             made.append(f"{column} eq {self.kind_id(one, at)}")
         return " or ".join(made)

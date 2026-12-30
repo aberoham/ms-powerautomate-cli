@@ -66,6 +66,9 @@ definition back. The proxy lets through only the content of the file that the st
 plan was made from. When a step in the middle fails, `run.py` puts the saved definition back through the same plan, unless somebody else
 changed the flow since. If that fails too, it says where the saved definition is, and does not start again before you have moved it away.
 
+`admin_co_owner` makes the person who is signed in a co-owner of `PAFLOW_LIVE_FLOW_ID`, and takes that back. For it, that flow must belong to somebody
+else, such as an application made for tests. The proxy lets no other person through.
+
 `flow_delete` **deletes the two flows of the variables,** which must be off. Make two for it, and set the variables to
 them for that run. `admin_delete` **deletes both** in the same way.
 

@@ -34,6 +34,7 @@ const PLACEHOLDERS: [(&str, &str); 12] = [
         "{default_env}",
         "Default-00000000-0000-4000-8000-000000000002",
     ),
+    ("{person}", "00000000-0000-4000-8000-000000000011"),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
 ];
 /// Stands for the path of a saved copy.

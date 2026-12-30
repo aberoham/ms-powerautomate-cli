@@ -492,6 +492,8 @@ an admin form for some calls and not for others).
 | `admin flow enable <env> <flow>` | write | D, or F for a flow without a row | 8 |
 | `admin flow delete <env> <flow>` | write | D, or F for a flow without a row | 4 |
 | `admin flow restore <env> <flow>` | write | F, for a flow without a row | 7 |
+| `admin flow add-co-owner <env> <flow> --user ID` | write | F, for a flow with a row; read back from D too | 8 |
+| `admin flow remove-co-owner <env> <flow> --user ID` | write | the same | 8 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
@@ -1235,7 +1237,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   an edit newer than the saved copy.
 - **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
   is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, is
-  changed only by `admin flow disable`, `admin flow enable`, `admin flow delete` and `admin flow restore`, at the access level `admin-write`.
+  changed only by the commands below `admin`, at the access level `admin-write`.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
@@ -1438,11 +1440,27 @@ plan and in the result.
 - **The service guards it:** a run that has ended gets 400, and one that is cancelled already 200 (Observed 2026-12-29). So no unconditional request
   has to be accepted. `applied` needs a read that says `Cancelled`.
 
+**`admin flow add-co-owner <env> <flow> --user <id>`** and **`admin flow remove-co-owner`** give one person a flow beside its owner, and take it
+back. Built 2026-12-30, and not yet run live.
+
+- **By `modifyPermissions` of the flow service,** in the administrators' form, with the role `CanEdit`. The service writes the share into Dataverse
+  itself, with eight rights, and removes it there too (Observed 2026-12-29). `GrantAccess` in Dataverse would be the supported way. It shows as `CanEdit` too, but
+  whether such a share is all that a co-owner needs was not tried.
+- **This is the one change of a flow with a row that is not made in Dataverse.** It changes no content of the row, and the request takes no
+  precondition. So it is approved as an unconditional deletion is, and the fingerprint covers the flow and everybody who has it, on both services.
+  Both have to answer in full.
+- **The plan names the person,** by the name that Dataverse has for the id. Somebody whom Dataverse does not know there, or without a name, is refused, and so
+  are an application and, for adding, an account that is not plainly enabled. Somebody who left can be removed.
+- **Only plain cases.** The owner is refused, and so is anybody who has the flow in another way than as a co-owner in both services.
+- `applied` needs both services to show it, and everybody else as before. A share that only one shows at the deadline is `changed_by_other`.
+- **Not for a maker's own flow,** and not for a flow without a row: with a person neither was tried. That the permission `User` of the
+  registration is enough for it is an Assumption, since another client made the requests that were observed.
+
 **Later, each when its question is answered.**
 
 | Write | What must be known first |
 |---|---|
-| Co-owners | Answered for the administrator's route and a person (`docs/api-notes.md`). Open: the same by a maker for their own flow, and for a flow without a row |
+| Co-owners of the caller's own flow, or of a flow without a row | The same with a person. The tenant made for tests has nobody else whose account may be used |
 | Rebinding a reference, setting a variable | `RetrieveDependentComponents` lists the flows that depend on one (`docs/api-notes.md`). Open: whether it follows a flow that stops using it, whether it has apps, and what it leaves out for a caller who may not read them |
 
 Not candidates: create, run, resubmit, cancelling every run of a flow, changing the owner, solution
@@ -1700,6 +1718,7 @@ not be dropped without editing this table.
 | `w48` | A flow is turned on by its version or its route, only when plainly off, and a refused activation leaves it as it was |
 | `w49` | One run that is going is cancelled, once, and what became of it is what the read afterwards shows |
 | `w50` | A definition is replaced by the version that the plan was made from, after a copy; the plan does not show it; a file of another flow, or one that drops a connection, is refused |
+| `w51` | A person is made a co-owner, or no longer, by one request that both services are read before and after; somebody who is not plainly known, an answer in part, and a share of another kind are refused |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1908,7 +1927,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. Built; to be run live. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and not yet run live. **8.4** A definition update. Built; to be run live. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known

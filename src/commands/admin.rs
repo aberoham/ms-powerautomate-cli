@@ -13,8 +13,8 @@ use crate::commands::flow::{
 };
 use crate::commands::run::{self, Filter};
 use crate::commands::{
-    connection, default_environment, enable, finish_table, flow, restore, Options, Session, Table,
-    Target,
+    co_owner, co_owner::CoOwnerArgs, connection, default_environment, enable, finish_table, flow,
+    restore, Options, Session, Table, Target,
 };
 use crate::credential::ResourceName;
 use crate::env::Env;
@@ -54,6 +54,13 @@ pub enum FlowCommand {
                  without a row in Dataverse"
     )]
     Restore(ChangeArgs),
+    #[command(
+        about = "Make a person a co-owner of a flow, whoever owns it, after showing a plan. Only a \
+                 flow with a row in Dataverse"
+    )]
+    AddCoOwner(CoOwnerArgs),
+    #[command(about = "Take a flow back from a co-owner, whoever owns it, after showing a plan")]
+    RemoveCoOwner(CoOwnerArgs),
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -125,6 +132,9 @@ impl AdminCommand {
             Self::Flow(FlowCommand::Enable(args)) => args.change.need_as_administrator(target),
             Self::Flow(FlowCommand::Delete(args)) => args.need_as_administrator(target),
             Self::Flow(FlowCommand::Restore(args)) => restore::need(&args.read(target)?),
+            Self::Flow(FlowCommand::AddCoOwner(args) | FlowCommand::RemoveCoOwner(args)) => {
+                args.need(target)
+            }
             Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
             Self::Run(RunCommand::List(args)) => need_admin(&args.flow, target).map(|()| SERVICE),
             Self::Flow(FlowCommand::Owners(flow)) => {
@@ -157,6 +167,12 @@ pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Res
         }
         AdminCommand::Flow(FlowCommand::Restore(args)) => {
             restore::restore(env, options, args).await
+        }
+        AdminCommand::Flow(FlowCommand::AddCoOwner(args)) => {
+            co_owner::change(env, options, args, true).await
+        }
+        AdminCommand::Flow(FlowCommand::RemoveCoOwner(args)) => {
+            co_owner::change(env, options, args, false).await
         }
         AdminCommand::Flow(FlowCommand::Uses(args)) => uses(env, options, args).await,
         AdminCommand::Run(RunCommand::List(args)) => runs(env, options, args).await,

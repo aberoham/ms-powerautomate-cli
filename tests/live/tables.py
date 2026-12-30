@@ -257,7 +257,7 @@ CONNECTION = {
 }
 PERMISSION = {
     "name": "id", "id": "permission", "type": {"/providers/Microsoft.ProcessSimple/environments/flows/permissions"},
-    "properties": {"roleName": {"Owner"}, "permissionType": {"Principal"}, "principal": {"id": "id", "type": {"User"}, "tenantId": "id"}},
+    "properties": {"roleName": {"Owner", "CanEdit"}, "permissionType": {"Principal"}, "principal": {"id": "id", "type": {"User"}, "tenantId": "id"}},
 }
 RIGHTS = {"ReadAccess, WriteAccess"}
 SHARES = {"@odata.context": "context", "PrincipalAccesses": [{"AccessMask": RIGHTS, "Principal": {
@@ -341,10 +341,15 @@ class Change:
     sends: object
     # With `If-Match` and one version.
     guarded: bool
+    # On the flow service, and yet of the flow that has a row.
+    has_row: bool = False
 
 
 # Stands for the content of the file that `run.py` permits.
 THE_DEFINITION = "the definition"
+# Stands for the id in Entra of the person who is signed in.
+THE_PERSON = "the person"
+MODIFY = "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/modifyPermissions"
 CHANGES = [
     Change("disable", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
            {"statecode": 0, "statuscode": 1}, True),
@@ -360,6 +365,10 @@ CHANGES = [
     Change("admin enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", None, None, False),
     Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
     Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
+    Change("admin add-co-owner", "POST", "flow-service", MODIFY,
+           {"put": [{"properties": {"principal": {"id": "id", "type": {"User"}}, "roleName": {"CanEdit"}}}]},
+           {"put": [{"properties": {"principal": {"id": THE_PERSON, "type": "User"}, "roleName": "CanEdit"}}]}, False, True),
+    Change("admin remove-co-owner", "POST", "flow-service", MODIFY, {"delete": [{"id": "id"}]}, {"delete": [{"id": THE_PERSON}]}, False, True),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
@@ -434,12 +443,12 @@ WRITE = {
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
-                    "flow enable", "admin flow enable", "flow update", "run cancel"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+                    "flow enable", "admin flow enable", "flow update", "run cancel", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": {**CHANGES[0].body, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
-                   "run": "run", "started": "time", "connections": {"none"}, "applies": "told"},
+                   "run": "run", "started": "time", "connections": {"none"}, "applies": "told", "person": "name", "person's id": "id"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -467,6 +476,8 @@ OUTPUT = {
     ("admin", "flow", "disable"): WRITE,
     ("admin", "flow", "delete"): WRITE,
     ("admin", "flow", "restore"): WRITE,
+    ("admin", "flow", "add-co-owner"): WRITE,
+    ("admin", "flow", "remove-co-owner"): WRITE,
     ("flow", "enable"): WRITE,
     ("admin", "flow", "enable"): WRITE,
     ("run", "cancel"): WRITE,

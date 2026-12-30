@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 37,
+    "count": 39,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -420,6 +420,18 @@
      },
      {
       "check": "admin flow restore",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow add-co-owner",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow remove-co-owner",
       "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
       "section": "Commands",
       "status": "missing"

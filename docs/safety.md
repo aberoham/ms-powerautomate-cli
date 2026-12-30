@@ -4,7 +4,8 @@
 that is off, and `paflow flow enable <environment> <flow>` turns one on. `paflow run cancel <environment> <flow> <run>` cancels one run.
 `paflow flow update <environment> <flow> --definition <file>` replaces the definition of one.
 `paflow admin flow disable`, `enable` and `delete` do the same with other people's flows, and
-`paflow admin flow restore` brings back a deleted one. **No other command changes anything in a tenant.** This page says what
+`paflow admin flow restore` brings back a deleted one. `paflow admin flow add-co-owner` and `remove-co-owner` give a person a flow
+beside its owner, and take it back. **No other command changes anything in a tenant.** This page says what
 stands between typing such a command and the change.
 
 ## The steps
@@ -13,8 +14,8 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on and
-   cancelling a run ask for more: see below.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on, a co-owner
+   and cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
 4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
@@ -30,7 +31,7 @@ stands between typing such a command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | it was as asked already: off, on, cancelled, with that definition or, for a restore, not deleted. Nothing was sent | 0 |
+| `not_needed` | it was as asked already: off, on, cancelled, with that definition, with or without that co-owner or, for a restore, not deleted. Nothing was sent | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
@@ -77,7 +78,7 @@ held by them. [auth.md](auth.md) says what is.
 ## Where the flow is changed
 
 - **A flow with a row in Dataverse,** in Dataverse. The request names the version that the plan was made
-  from, so Dataverse refuses it if the flow has changed.
+  from, so Dataverse refuses it if the flow has changed. A co-owner alone is added and removed on the flow service, which tells Dataverse.
 - **A flow without one,** on the flow service. Its environment has no database, or the flow is older than the database.
   `paflow` then needs the flow service to state no row and a search in Dataverse to find none that you can read. That request cannot name a version. **A change that
   somebody makes in the moment after the last read is not noticed,** and the plan says so.
@@ -97,7 +98,7 @@ administrator a summary of the steps at most. The plan says what the copy will h
 It names the file in the plan and the result. It does not check what the steps do. An owner or a co-owner of the flow can, with
 the command that the plan prints. If the owner has left, an administrator can first make somebody a co-owner, for example with
 `Set-AdminFlowOwnerRole` in PowerShell (Docs). **A co-owner can also change the flow and use the connections in it** (Docs), so choose
-who, and take it back if the flow stays. `paflow` does not do that for you. That a new co-owner can save the definition follows
+who, and take it back if the flow stays. For a flow without a row `paflow` does not do that for you. That a new co-owner can save the definition follows
 from their right to edit the flow (Derived).
 
 ## Turning a flow off
@@ -180,6 +181,23 @@ The plan of a deletion says which of the two it is.
 `applied` means that the service accepted the deletion **and** no longer finds the flow. If the answer was lost and the
 flow is not found, the result is `unknown`, because a flow that is hidden from you looks the same. If the flow service says that it was
 deleted, but not in answer to this request, the result is `changed_by_other`.
+
+## Giving a flow to a co-owner, and taking it back
+
+`paflow admin flow add-co-owner <environment> <flow> --user <id>` makes one person a co-owner, whoever owns the flow, and
+`paflow admin flow remove-co-owner` takes that back. They need the access level `admin-write`. `<id>` is the person's object id in Entra, and the
+plan shows the name that Dataverse has for it. **Read that name before you approve.**
+
+- The flow service writes the share into Dataverse too (Observed 2026-12-29). There a co-owner can read, change, share, assign and delete
+  the flow. What they change runs with the connections that the flow uses (Derived).
+- **It gives access, and nothing guards the request,** so type the start of the flow's id, or give `--yes` with `--expect-digest` and
+  `--accept-unconditional`. The plan stands for the flow and for everybody who has it: if either changes, nothing is sent.
+- Only a flow with a row in Dataverse, and only a person whom Dataverse knows in that environment. Nobody has tried others. An application is
+  refused, because the service says yes to one and changes nothing (Observed 2026-12-29).
+- A person who may only read the flow, or whom only one of the two services knows, is refused, and `paflow admin flow owners` shows how they have it.
+- Taking it back leaves what a team, a security role or an app gives them, what they changed, and whom they gave the flow to.
+
+`applied` means that both services show the co-owner, or neither does any more, and that nobody else came or went meanwhile.
 
 ## Bringing back a deleted flow
 

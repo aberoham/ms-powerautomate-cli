@@ -213,6 +213,8 @@ class Recorder:
         path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
         for change in clean.tables.CHANGES:
             host, ids = places[change.service]
+            if change.has_row:
+                ids = [named("ENV_ID"), named("FLOW_ID")]
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
             if not all(ids):
@@ -237,7 +239,10 @@ class Recorder:
                 exactly(request.content)
                 permitted = (self.out / CONTENT).read_text()
                 return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
-            return sent == change.sends
+            # In one spelling, and for this person alone.
+            person = os.environ.get("PAFLOW_LIVE_USER_ID", "").strip().lower()
+            known = json.dumps(change.sends).replace(clean.tables.THE_PERSON, person or "nobody")
+            return exactly(request.content) == exactly(known)
         except (OSError, TypeError, ValueError):
             return False
 

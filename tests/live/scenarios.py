@@ -1,7 +1,7 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{out}`, a file that is not there yet, `{saved}`, a file that
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{person}`, the id in Entra of whoever is signed in, `{out}`, a file that is not there yet, `{saved}`, a file that
 stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
@@ -202,6 +202,22 @@ def flow_update(paflow):
     paflow("flow", "definition", "{env}", "workflow:{flow}", "--source", "dataverse", "--out", "{saved}")
     replaced(paflow, "{changed}", "{saved}")
     replaced(paflow, "{saved}", "{changed}")
+
+
+def co_owner(paflow, what):
+    change = ("admin", "flow", what, "{env}", "workflow:{flow}", "--user", "{person}")
+    paflow(*change, "--dry-run")
+    paflow(*change, "--yes", expect=3)
+    paflow(*change, "--yes", "--expect-digest", "{digest}", "--accept-unconditional", shows={"write": "applied"})
+    paflow(*change, "--yes", shows={"write": "not_needed"})
+
+
+@scenario(writes=True, undo=lambda paflow: co_owner(paflow, "remove-co-owner"))
+def admin_co_owner(paflow):
+    """Needs a sign-in at admin-write. The flow with a row must be off and belong to somebody else, such as an application made for tests. The
+    person who is signed in becomes a co-owner of it, and is none afterwards."""
+    co_owner(paflow, "add-co-owner")
+    co_owner(paflow, "remove-co-owner")
 
 
 @scenario(writes=True)

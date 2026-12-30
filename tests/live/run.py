@@ -34,7 +34,7 @@ class Run:
         self.writes = writes
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
-                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{solution}": settings.solution_name,
+                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{person}": settings.user_id, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
                      "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION)}
@@ -62,10 +62,12 @@ class Run:
         if "{changed}" in args and not (self.raw / CHANGED_DEFINITION).exists():
             (self.raw / CHANGED_DEFINITION).write_text(another_text((self.raw / SAVED_DEFINITION).read_text(encoding="utf-8")), encoding="utf-8")
         # A run is named after its flow, and a definition after the file.
-        whole = args[:6 if args[:2] == ("flow", "update") else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
+        named = args[:2] == ("flow", "update") or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
+        whole = args[:6 + (args[0] == "admin") if named else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
         command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
-            surface = SURFACES[reference.partition(":")[0]]
+            # A co-owner is a matter of the flow service, also for a flow with a row.
+            surface = "flow-service" if command.endswith("co-owner") else SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             if command == "update":
