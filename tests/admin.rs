@@ -466,6 +466,7 @@ async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow()
     };
     let users = json!({"value": [
         user(FLOW, GONE, "Sam Example", true), user(NAME, PERSON, "Alex Example", false),
+        user(NAME, PERSON, "Alex Example", false),
     ]});
     // Asked by the id in Entra, and for each person once.
     let mut ids = [GONE, PERSON, STRANGER];

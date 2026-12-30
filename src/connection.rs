@@ -263,6 +263,8 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
         };
         names.push(match by.is_empty() {
             false => format!("{connector} ({}){whose}", by.join(", ")),
+            // Whoever starts the flow brings their own.
+            true if whose.contains("whoever") => format!("{connector}{whose}"),
             true => format!("{connector} (nothing is bound to it)"),
         });
     }
@@ -538,15 +540,20 @@ pub async fn owners(
     // The flow has no row, and the people can have one all the same.
     if has_database(place) && dataverse.status == SourceStatus::NotApplicable {
         let told = match name_them(session, place, &mut rows).await {
-            Ok(0) => "Whether each of these accounts is enabled is from there".to_owned(),
-            Ok(left) => format!(
-                "It does not say whether the accounts of {left} of these people are enabled"
+            Ok(None) => String::new(),
+            Ok(Some(0)) => ". Whether each of these accounts is enabled is from there".to_owned(),
+            Ok(Some(left)) => format!(
+                ". It does not say whether the accounts of {left} of these people are enabled"
             ),
             Err(error) if stop(&error) => return Err(error),
-            Err(_) => "It could not be asked who these people are".to_owned(),
+            Err(error) => {
+                let why = unread(Surface::Dataverse, session, &error).reason;
+                let why = why.map(|why| format!(": {why}")).unwrap_or_default();
+                format!(". It could not be asked who these people are{why}")
+            }
         };
         let why = dataverse.reason.take().unwrap_or_default();
-        dataverse.reason = Some(format!("{why}. {told}"));
+        dataverse.reason = Some(format!("{why}{told}"));
     }
     let mut required = Vec::new();
     let mut sources = BTreeMap::new();
@@ -562,8 +569,9 @@ pub async fn owners(
 }
 
 /// Gives each person their name and whether the account is disabled, as Dataverse
-/// says. Returns of how many people it did not say that.
-async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<usize> {
+/// says. Returns of how many people it did not say that, or `None` when there are
+/// no people.
+async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<Option<usize>> {
     let is_person = |row: &Owner| row.kind.as_deref() == Some("User");
     // One person can have the flow in two roles.
     let ids: BTreeSet<String> = rows
@@ -573,7 +581,7 @@ async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Resu
         .collect();
     let asked: Vec<Guid> = ids.iter().filter_map(|id| Guid::parse(id)).collect();
     if ids.is_empty() {
-        return Ok(0);
+        return Ok(None);
     }
     Surface::Dataverse.is_had(&session.credential)?;
     let known = Organisation::of(session, place)
@@ -589,7 +597,7 @@ async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Resu
             row.disabled = one.disabled;
         }
     }
-    Ok(left)
+    Ok(Some(left))
 }
 
 async fn on_service(
@@ -690,5 +698,9 @@ mod tests {
             "source": "Embedded"}}}});
         let names = named_in(Surface::Service, unbound.to_string().as_bytes()).unwrap();
         assert!(names[0].ends_with("(nothing is bound to it)"), "{names:?}");
+        let brought = json!({"properties": {"connectionReferences": {"shared_office365": {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_office365", "source": "Invoker"}}}});
+        let names = named_in(Surface::Service, brought.to_string().as_bytes()).unwrap();
+        assert_eq!(names, ["shared_office365, used as whoever starts the flow"]);
     }
 }

@@ -750,6 +750,8 @@ impl<'a> Organisation<'a> {
     /// twice, is left out.
     pub async fn people(&self, ids: &[Guid]) -> Result<HashMap<String, Known>> {
         let mut found: HashMap<String, Option<Known>> = HashMap::new();
+        // One page can repeat a row of another (R-15).
+        let mut seen = HashSet::new();
         for chunk in ids.chunks(CHUNK) {
             let each: Vec<String> = chunk
                 .iter()
@@ -766,6 +768,9 @@ impl<'a> Organisation<'a> {
                 let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
                     continue;
                 };
+                if !seen.insert(id(record, "systemuserid")?) {
+                    continue;
+                }
                 let known = Known {
                     name: text(record, "fullname"),
                     disabled: record["isdisabled"].as_bool(),

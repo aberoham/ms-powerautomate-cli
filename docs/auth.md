@@ -42,7 +42,7 @@ page gives `az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43` (Docs). T
 also leave the service out with `RESOURCES`.
 
 **If a permission does not exist under its name,** the script stops and prints the names the service offers.
-The two for the flow service have never been confirmed by a Microsoft page (`SPEC.md`, question Q1). Please
+Those for the flow service have never been confirmed by a Microsoft page (`SPEC.md`, question Q1). Please
 [open an issue](https://github.com/aberoham/ms-powerautomate-cli/issues) with the names it prints, and
 nothing else from your tenant.
 
