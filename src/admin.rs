@@ -185,15 +185,17 @@ pub async fn deleted(session: &Session, place: &Place, reference: &FlowRef) -> R
         }
     };
     // Counted before a name chooses: two entries can have one id and two names.
+    let key = |flow: &Flow| {
+        let id = flow.service.as_ref().map(|name| name.as_str().to_owned());
+        id.unwrap_or_else(|| flow.reference()).to_ascii_lowercase()
+    };
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     for (flow, _) in &rows {
-        *count
-            .entry(flow.reference().to_ascii_lowercase())
-            .or_default() += 1;
+        *count.entry(key(flow)).or_default() += 1;
     }
     let (mut gone, mut there) = (Vec::new(), Vec::new());
     for (flow, content) in rows.into_iter().filter(|(flow, _)| is_meant(flow)) {
-        if count.get(&flow.reference().to_ascii_lowercase()) != Some(&1) {
+        if count.get(&key(&flow)) != Some(&1) {
             return Err(PaflowError::NotSent(
                 "the service lists that flow more than once".to_owned(),
             ));

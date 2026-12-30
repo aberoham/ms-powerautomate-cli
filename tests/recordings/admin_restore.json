@@ -652,7 +652,7 @@
      },
      "response": {
       "error": {
-       "code": "FlowSoftDeleted",
+       "code": "FlowNotFound",
        "message": "A message of the service, number 1."
       }
      },
@@ -1294,6 +1294,7 @@
       "method": "POST",
       "route": "flow-service.admin-flow-restore",
       "target": {
+       "changed on": "flow-service, because the environment has no database",
        "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
@@ -1304,6 +1305,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
       "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
        "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
       ]
@@ -1894,6 +1896,7 @@
       "method": "POST",
       "route": "flow-service.admin-flow-restore",
       "target": {
+       "changed on": "flow-service, because the environment has no database",
        "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
@@ -1904,6 +1907,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
       "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
        "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
       ]
@@ -3152,6 +3156,7 @@
       "method": "POST",
       "route": "flow-service.admin-flow-restore",
       "target": {
+       "changed on": "flow-service, because the environment has no database",
        "creator": "00000000-0000-4000-8000-000000000011",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
@@ -3162,6 +3167,7 @@
       "tenant": "00000000-0000-4000-8000-000000000002",
       "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
       "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
        "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
       ]

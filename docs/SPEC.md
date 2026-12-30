@@ -1953,8 +1953,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | `workflow-kinds` | A | Mark anything not 0 |
 
 Questions that need a write (the statuses of start, stop and cancel; whether a `PATCH` of an
-active flow applies; whether the flow service honours `If-Match`; whether restore covers a
-Dataverse delete) are not asked until section 7.1 is satisfied.
+active flow applies; whether the flow service honours `If-Match`) are not asked until section 7.1 is satisfied.
 
 ### 12.3 Risks
 

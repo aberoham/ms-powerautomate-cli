@@ -122,7 +122,7 @@ Observed 2026-12-29 by an administrator, on flows made for this, some on and som
   does not mean that this request deleted anything, and `paflow` does not count it as accepted.
 - A deleted flow is gone from the list of the flow service at once.
 
-Not tried: restoring one, deleting one while a run is going, and deleting one that somebody else owns.
+Not tried: deleting one that somebody else owns by the maker's route. For restoring one, and one that is running, see the routes for administrators.
 
 ## Runs, actions and triggers
 
