@@ -265,10 +265,15 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
     };
     assert_eq!(
         ["Inner", "Skipped", "Alone", "Brief"].map(took),
-        ["-", "0ms", "1.0s", "-"],
+        // The time it started is the last that is said of a skipped one.
+        ["-", "2026-01-01T00:00:02Z", "1.0s", "-"],
         "{text}"
     );
-    assert!(shown.captured.stderr.text().contains("--repetitions"));
+    let note = shown.captured.stderr.text();
+    assert!(
+        note.contains("--repetitions") && note.contains("order"),
+        "{note}"
+    );
     assert_eq!(
         column(&run(&world, &args, 0).await, "duration_ms"),
         [0, 0, 1000, 0]

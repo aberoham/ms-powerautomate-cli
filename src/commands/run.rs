@@ -487,9 +487,11 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
             row.course.status.as_str().to_owned(),
             row.course.code.clone().unwrap_or_default(),
             row.course.started.clone().unwrap_or_default(),
-            match human && timeless(row) {
-                true => "-".to_owned(),
-                false => row.course.took(),
+            match row.course.status {
+                // It never ran, so it took no time and not 0ms.
+                Status::Skipped if human => String::new(),
+                _ if human && timeless(row) => "-".to_owned(),
+                _ => row.course.took(),
             },
             row.course.why(),
         ]);
@@ -499,7 +501,8 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
         writeln!(
             env.stderr,
             "note: '-' stands where the service gave less than a millisecond from the start to the \
-             end, as it does for an action in a loop. --repetitions shows how long each round of one took"
+             end, as it does for an action in a loop. Such actions can have one start too, and then \
+             their order here says nothing. --repetitions shows how long each round of one took"
         )?;
     }
     let results: Vec<Value> = rows.iter().map(Action::document).collect();

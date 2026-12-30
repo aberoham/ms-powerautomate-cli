@@ -542,12 +542,14 @@ pub async fn owners(
         let told = match name_them(session, place, &mut rows).await {
             Ok(None) => String::new(),
             Ok(Some((0, _))) => {
-                ". Whether each of these accounts is enabled is from there".to_owned()
+                ". Dataverse was asked about the people all the same, and says of each whether the \
+                 account is enabled"
+                    .to_owned()
             }
             Ok(Some((left, stopped))) => {
                 let why = stopped.map(|why| format!(": {why}")).unwrap_or_default();
                 format!(
-                    ". It does not say whether the accounts of {left} of these people are \
+                    ". Dataverse does not say whether the accounts of {left} of these people are \
                      enabled{why}"
                 )
             }
@@ -555,7 +557,7 @@ pub async fn owners(
             Err(error) => {
                 let why = unread(Surface::Dataverse, session, &error).reason;
                 let why = why.map(|why| format!(": {why}")).unwrap_or_default();
-                format!(". It could not be asked who these people are{why}")
+                format!(". Dataverse could not be asked who these people are{why}")
             }
         };
         let why = dataverse.reason.take().unwrap_or_default();
