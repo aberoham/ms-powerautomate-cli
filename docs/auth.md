@@ -107,7 +107,8 @@ paflow auth login --client-id <client id> --tenant-id <tenant id>
 ```
 
 It prints an address and a code to type there. With `--browser` it opens the browser of this computer
-instead, which is what to use where your organisation blocks device codes. You may be asked more than once
+instead, which is what to use where your organisation blocks device codes. **Security defaults block them** where they are on, as in
+a new tenant (Docs). You may be asked more than once
 if a service still needs consent. `paflow auth status` then shows which services you have.
 
 - `--resources flow-service,power-platform-api` leaves a service out.

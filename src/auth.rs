@@ -23,7 +23,7 @@ use url::Url;
 
 use crate::certificate::Certificate;
 use crate::env::{BrowserOpener, Clock};
-use crate::error::{OAuthError, PaflowError, Result};
+use crate::error::{OAuthError, PaflowError, Result, ASKING_FOR_A_CODE, SILENTLY, WITH_A_CODE};
 use crate::http::{HttpClient, Settings};
 use crate::ids::Guid;
 use crate::output::sanitize;
@@ -194,7 +194,7 @@ impl IdentityClient {
             ("refresh_token", refresh_token.expose()),
             ("scope", &scopes),
         ];
-        let step = "getting a token without asking you";
+        let step = SILENTLY;
         let (status, body) = self.post("token", &form).await?;
         self.answer(step, status, &body)
     }
@@ -246,7 +246,7 @@ impl IdentityClient {
         purpose: &str,
         prompt: &mut (dyn Write + Send),
     ) -> Result<SignedIn> {
-        let step = "asking for a device code";
+        let step = ASKING_FOR_A_CODE;
         let form = [("client_id", self.client_id.as_str()), ("scope", scopes)];
         let (status, body) = self.post("devicecode", &form).await?;
         if status != 200 {
@@ -267,7 +267,7 @@ impl IdentityClient {
         )?;
         prompt.flush()?;
 
-        let step = "signing in with the device code";
+        let step = WITH_A_CODE;
         let expired = || {
             PaflowError::message(
                 "the device code expired before the sign-in was finished; run the command again",

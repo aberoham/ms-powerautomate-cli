@@ -4,6 +4,7 @@
 
 - `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that
   `flow definition` saved and you changed. It saves a copy first, and never removes a connection reference.
+- When security defaults refuse a sign-in (`AADSTS530035`), `paflow` says that `--browser` can help: they block device codes.
 
 ## 0.1.0-rc.5
 
