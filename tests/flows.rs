@@ -641,13 +641,17 @@ async fn a_signature_of_a_flow_beyond_the_limit_is_not_shown() {
     let world = world().await;
     let mut other = on_service(TWO, "Beta", "Started");
     other["properties"]["flowTriggerUri"] =
-        json!("https://contoso.example/run?sp=x&sig=canary-signature");
-    let rows = json!({"value": [on_service(ONE, "Call canary-signature", "Started"), other]});
+        json!("https://contoso.example/run?sp=x&sig=canary%2Dsignature");
+    // Once as it is written in the address, and once decoded.
+    let name = "Call canary%2Dsignature or canary-signature";
+    let rows = json!({"value": [on_service(ONE, name, "Started"), other]});
     answer(&world.flow, &flows(), &[], 200, rows).await;
     for more in [&["--json"][..], &["--plain"], &[]] {
         // `World::run` looks for the canary.
         let args = [&["flow", "list", ENVIRONMENT, "--limit", "1"], more].concat();
-        assert_eq!(world.run(&args).await.outcome.exit_code, 0);
+        let shown = world.run(&args).await;
+        assert_eq!(shown.outcome.exit_code, 0);
+        assert!(!shown.captured.stdout.text().contains("%2Dsignature"));
     }
 }
 
@@ -672,6 +676,26 @@ async fn what_was_read_before_a_limit_stays_when_reading_on_fails() {
     assert_eq!(names(&listed), ["Alpha"]);
     assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
     assert_eq!(listed["outcome"]["complete"], false);
+
+    // It answers again with less, and then breaks off.
+    let world = self::world().await;
+    let beta = || on_service(TWO, "Beta", "Started");
+    for (priority, rows) in [(1, json!([alpha(), beta(), beta()])), (2, json!([alpha()]))] {
+        let page = json!({ "value": rows, "nextLink": next });
+        Mock::given(path(flows()))
+            .and(query_param("$filter", PERSONAL[0].1))
+            .respond_with(ResponseTemplate::new(200).set_body_json(page))
+            .up_to_n_times(1)
+            .with_priority(priority)
+            .mount(&world.flow)
+            .await;
+    }
+    answer(&world.flow, &flows(), &SHARED, 200, json!({"value": []})).await;
+    answer(&world.flow, &flows(), &[("page", "2")], 403, json!({})).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "3"];
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
 }
 
 #[tokio::test]

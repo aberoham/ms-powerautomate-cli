@@ -534,12 +534,11 @@ pub fn hide(transport: &Transport, record: &Value) {
         return;
     };
     if let Some((_, query)) = address.split_once('?') {
-        let secret = |part: &str| part.strip_prefix("sig=").map(str::to_owned);
-        if let Some(signature) = query.split('&').find_map(secret) {
+        if query.split('&').any(|part| part.starts_with("sig=")) {
             transport.redactor().register(&address);
-            transport.redactor().register(&signature);
         }
     }
+    transport.redactor().register_signatures(&address);
 }
 
 pub type Read = (Vec<Flow>, Source, bool);
@@ -563,18 +562,26 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
     Ok((rows, listing.source(""), listing.limited))
 }
 
-/// The list read again without its limit, or, when that failed, what was read
-/// before. That is then not the whole.
+/// The list read again without its limit. When that broke off or failed, what was
+/// read before stays too, and all of it is not called the whole.
 fn whole_or(first: Read, again: Result<Read>) -> Read {
-    let (rows, source, _) = first;
-    again.unwrap_or_else(|error| {
-        let source = Source {
-            status: SourceStatus::StoppedEarly,
-            reason: Some(format!("reading on failed: {error}")),
-            ..source
-        };
-        (rows, source, false)
-    })
+    let (mut rows, source, _) = first;
+    let (more, source) = match again {
+        Ok(again) if again.1.status == SourceStatus::Read => return again,
+        Ok((more, source, _)) => (more, source),
+        Err(error) => {
+            let source = Source {
+                status: SourceStatus::StoppedEarly,
+                reason: Some(format!("reading on failed: {error}")),
+                ..source
+            };
+            (Vec::new(), source)
+        }
+    };
+    rows.extend(more);
+    let rows = distinct(rows);
+    let items = Some(rows.len() as u64);
+    (rows, Source { items, ..source }, false)
 }
 
 /// Whether duplicates used up a part of the limit, which counts flows.
