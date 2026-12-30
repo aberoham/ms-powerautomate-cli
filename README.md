@@ -109,6 +109,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
+Every command and option is in the [command reference](docs/command-reference.md), what an error means is in
+[troubleshooting](docs/troubleshooting.md), and what is sent to Microsoft is in [routes](docs/routes.md).
 For a coding agent that uses `paflow` there is [SKILL.md](SKILL.md).
 [AGENTS.md](AGENTS.md) has the rules of the code and the checks for scripts and workflows.
 
