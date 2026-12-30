@@ -229,7 +229,8 @@ works as the account of that connection,** so the plan names the flows, the conn
 - The connection has to be one of yours, or shared with you, in that environment. `paflow connection list` shows them. One that does not work, or is of
   another connector, is refused.
 - You type the first eight characters of the reference's id, or give `--yes` with `--expect-digest`.
-- To go back, bind it to the connection that the plan names under `bound to`. That works only if you have that one too.
+- To go back, bind it to the connection that the plan names under `bound to`. That works only if you have that one too, and not if that says `none`:
+  Dataverse ignores a request to bind a reference to nothing (Observed 2026-12-30).
 - Nothing says beforehand whether the account of the new connection may do what the flows do.
 
 ## Bringing back a deleted flow

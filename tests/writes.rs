@@ -3560,7 +3560,10 @@ async fn variable(
         set.into_iter().map(Some).collect(),
     )
     .await;
-    let of = |(kind, id): &(u32, &str)| json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id});
+    let of = |(kind, id): &(u32, &str)| {
+        json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id,
+            "requiredcomponenttype": 380, "requiredcomponentobjectid": GREETING})
+    };
     let uses: Vec<Value> = uses.iter().map(of).collect();
     answer(
         &world.dataverse,
@@ -3943,7 +3946,10 @@ async fn bindable(
     let at = "/api/data/v9.2/solutioncomponentdefinitions";
     let asked = [("$filter", "name eq 'connectionreference'")];
     answer(&world.dataverse, at, &asked, 200, kinds).await;
-    let of = |(kind, id): &(u32, &str)| json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id});
+    let of = |(kind, id): &(u32, &str)| {
+        json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id,
+            "requiredcomponenttype": 10_042, "requiredcomponentobjectid": REFERENCE})
+    };
     let uses: Vec<Value> = uses.iter().map(of).collect();
     answer(
         &world.dataverse,
@@ -4032,6 +4038,30 @@ async fn w53_a_reference_is_bound_by_its_version_and_the_plan_names_who_uses_it(
     let world = bindable("write", there, mine(), ONE_USER, flows(), taken()).await;
     let told = rebind(&world, false, &["--yes"], 0).await;
     assert_eq!(told["results"]["write"], "not_needed");
+    assert!(changes(&world.dataverse).await.is_empty());
+    // Nor is the plan the same once one of the flows was changed, or the
+    // connection was.
+    let mut edited = row(1, 4);
+    edited["modifiedon"] = json!("2026-01-03T00:00:00Z");
+    let mut signed_in_again = mailbox(NEXT, "shared_office365", "Connected");
+    signed_in_again["properties"]["lastModifiedTime"] = json!("2026-01-03T00:00:00Z");
+    for (connections, flows) in [
+        (mine(), vec![edited]),
+        (vec![signed_in_again], vec![row(1, 3)]),
+    ] {
+        let world = bindable("write", before(), connections, ONE_USER, flows, taken()).await;
+        let told = rebind(&world, false, &approved, 1).await;
+        assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+    }
+    // What does not say what it is bound to shows nothing.
+    let mut each = vec![reference(Value::Null, 7); 6];
+    each.push(reference(json!(5), 7));
+    let world = bindable("write", each, mine(), ONE_USER, flows(), stale()).await;
+    let told = rebind(&world, false, &["--dry-run"], 0).await;
+    let digest = told["results"]["plan"]["digest"].as_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest];
+    let told = rebind(&world, false, &more, 4).await;
+    assert_eq!(told["results"]["write"], "unknown", "{told}");
     // Whoever begins to use it is a part of the plan.
     let world = bindable("write", before(), mine(), &[], vec![], taken()).await;
     let told = rebind(&world, false, &approved, 1).await;
@@ -4045,6 +4075,10 @@ async fn w53_a_connection_that_does_not_fit_and_flows_of_others_are_refusals() {
     let flows = || vec![row(1, 3)];
     for (connections, why) in [
         (vec![], "you have no connection"),
+        (
+            vec![good(), mailbox(NEXT, "shared_office365", "Error")],
+            "whole and in one way",
+        ),
         (
             vec![
                 good(),
@@ -4096,6 +4130,42 @@ async fn w53_a_connection_that_does_not_fit_and_flows_of_others_are_refusals() {
     .await;
     let told = rebind(&world, true, &["--dry-run"], 0).await;
     assert_eq!(told["results"]["plan"]["command"], "admin connref bind");
+    // A list of connections in part, though the one that is asked for is in it.
+    let world = bindable("write", before(), vec![], ONE_USER, flows(), taken()).await;
+    let at = format!("/connectivity/environments/{ENVIRONMENT}/connections");
+    let next = format!("https://api.powerplatform.com{at}?api-version=2024-10-01&page=2");
+    let part = json!({"value": [good()], "nextLink": next, "@odata.nextLink": next});
+    Mock::given(method("GET"))
+        .and(path(at.as_str()))
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&world.platform)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(at.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(part))
+        .with_priority(2)
+        .mount(&world.platform)
+        .await;
+    let told = rebind(&world, false, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("whole and in one way"), "{told}");
+    // What uses something else is no answer.
+    let world = bindable("write", before(), vec![good()], ONE_USER, flows(), taken()).await;
+    let other = json!({"value": [{"dependentcomponenttype": 29, "dependentcomponentobjectid": FLOW,
+        "requiredcomponenttype": 10_042, "requiredcomponentobjectid": OTHER}]});
+    let at = "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)";
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(other))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = rebind(&world, false, &["--dry-run"], 1).await;
+    assert!(
+        told.to_string().contains("what uses something else"),
+        "{told}"
+    );
     // An organisation alone has no connections to look at.
     let organisation = format!("org:{HOST}");
     let args = ["connref", "bind", &organisation, "contoso_mail"];

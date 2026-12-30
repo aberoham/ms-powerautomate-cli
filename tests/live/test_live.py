@@ -745,7 +745,7 @@ class Recording(Folder):
                     ("PATCH", ours, {**first, "statecode": 0}, tag, False), ("PATCH", ours, first, "", False), ("PATCH", ours, first, "*", False),
                     ("PATCH", ours, first, 'W/"8"', False), ("PATCH", f"{path}({STRANGER})", first, tag, False), ("POST", path, first, "", False),
                     ("DELETE", ours, first, tag, False), ("PATCH", f"/api/data/v9.2/workflows({SETTINGS.flow_id})", first, tag, False)]:
-                (self.folder / addon.PERMIT).write_text(addon.permit_text("set", "dataverse", tag))
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("set", "dataverse", tag, body["value"]))
                 request = self.flow(HOST, verb)
                 request.request.path, request.request.content = at, json.dumps(body).encode()
                 request.request.headers = {"if-match": version} if version else {}
@@ -761,13 +761,20 @@ class Recording(Folder):
             for at, body, version, passes in [
                     (ours, first, tag, True), (ours, second, tag, True), (ours, {"connectionid": "0" * 32}, tag, False), (ours, {"connectionid": None}, tag, False),
                     (ours, first, "", False), (ours, first, 'W/"8"', False), (f"{path}({STRANGER})", first, tag, False)]:
-                (self.folder / addon.PERMIT).write_text(addon.permit_text("bind", "dataverse", tag))
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("bind", "dataverse", tag, body["connectionid"]))
                 request = self.flow(HOST, "PATCH")
                 request.request.path, request.request.content = at, json.dumps(body).encode()
                 request.request.headers = {"if-match": version} if version else {}
                 self.killed.clear()
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, (at, body, version))
+            # A permit for the one does not let the other through.
+            (self.folder / addon.PERMIT).write_text(addon.permit_text("bind", "dataverse", tag, SETTINGS.second_connection))
+            request = self.flow(HOST, "PATCH")
+            request.request.path, request.request.content, request.request.headers = ours, json.dumps(first).encode(), {"if-match": tag}
+            self.killed.clear()
+            addon.Recorder(self.folder, True).request(request)
+            self.assertTrue(self.killed)
         one = run.Run("paflow", self.folder, {}, SETTINGS, True)
         one.one_of_the_two_connections({"bound to": SETTINGS.second_connection})
         with self.assertRaises(run.Stopped):

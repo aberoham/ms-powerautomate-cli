@@ -129,10 +129,10 @@ def exactly(text):
     return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": text}), sort_keys=True)
 
 
-def permit_text(command, service, version):
+def permit_text(command, service, version, wanted=""):
     """Each service has one of the two flows of the variables, so this names one change of one flow, and of the version
-    that the plan was made from, where there is one."""
-    return f"{command} {service} {version}"
+    that the plan was made from, where there is one. `wanted` is the text or the connection that it is to get."""
+    return f"{command} {service} {version} {wanted}"
 
 
 class Recorder:
@@ -150,6 +150,9 @@ class Recorder:
     def made_for_tests(self, row):
         inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
         names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), row.get("connectionreferencedisplayname"), row.get("displayname"), inner.get("displayName")]
+        ours = {os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() for name in ("FIRST_CONNECTION", "SECOND_CONNECTION")} - {""}
+        if str(row.get("name")).lower() in ours:
+            return True
         own = self.environment and self.environment in (str(row.get("id")).lower(), str(row.get("name")).lower())
         return bool(own) or any(isinstance(name, str) and name.startswith("paflow-") for name in names)
 
@@ -266,7 +269,8 @@ class Recorder:
         if not change or not permit.exists():
             return False
         version = flow.request.headers.get("if-match", "")
-        if permit.read_text() != permit_text(change.command, change.service, version):
+        wanted = "".join(json.loads(flow.request.content).values()) if change.command in ("set", "bind") else ""
+        if permit.read_text() != permit_text(change.command, change.service, version, wanted):
             return False
         permit.unlink()
         return True

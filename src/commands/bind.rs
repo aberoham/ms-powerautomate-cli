@@ -89,14 +89,17 @@ impl BindArgs {
 /// The one connection of that id among those that this account has.
 async fn connection(session: &Session, place: &Place, wanted: &str) -> Result<Connection> {
     let all = connection::list(session, place).await?;
+    // What is missing could speak of this connection too.
+    if !all.outcome.complete {
+        return Err(refused(
+            "the list of your connections did not come whole and in one way. Try again",
+        ));
+    }
     let same = |one: &Connection| one.id.eq_ignore_ascii_case(wanted);
     let mut found = all.rows.into_iter().filter(same);
     match (found.next(), found.next()) {
         (Some(one), None) => Ok(one),
         (Some(_), Some(_)) => Err(refused("the service told of that connection twice")),
-        (None, _) if !all.outcome.complete => Err(refused(
-            "that connection is not among those that could be read, and the list did not come whole",
-        )),
         (None, _) => Err(refused(
             "you have no connection of that id in this environment. 'paflow connection list' shows \
              those that you have",
@@ -221,7 +224,8 @@ pub async fn bind(
             tag,
             next.connector,
             next.statuses,
-            next.owner
+            next.owner,
+            next.changed
         ]);
         let input = PlanInput {
             command: match administrator {
@@ -266,6 +270,11 @@ pub async fn bind(
             Ok(now) => now,
             Err(error) => return Found::Unreadable(error.to_string()),
         };
+        if now.bound.is_none() {
+            return Found::Unreadable(
+                "Dataverse did not say what the reference is bound to".to_owned(),
+            );
+        }
         let moved = tag != *old_tag;
         let bound = now.connection.as_deref();
         match bound.is_some_and(|bound| bound.eq_ignore_ascii_case(wanted)) {

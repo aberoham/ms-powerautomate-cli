@@ -439,10 +439,17 @@ impl<'a> Organisation<'a> {
         let incomplete = |why: &str| {
             PaflowError::NotSent(format!("Dataverse did not say in full what uses it: {why}"))
         };
+        let asked = kind;
         let kind = kind.to_string();
         let query = [("@id", of.as_str()), ("@type", &*kind)];
         let mut listing = self.all(&DEPENDENTS, &query).await?;
         let rows = listing.read(|record| {
+            let about = record["requiredcomponenttype"].as_u64() == Some(u64::from(asked));
+            if !about || id(record, "requiredcomponentobjectid")? != *of {
+                return Err(PaflowError::message(
+                    "Dataverse answered with what uses something else",
+                ));
+            }
             let kind = record["dependentcomponenttype"].as_u64();
             let kind = kind.ok_or_else(|| {
                 PaflowError::message("Dataverse did not say what kind of thing uses it")

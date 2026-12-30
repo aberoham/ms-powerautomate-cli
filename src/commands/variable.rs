@@ -208,12 +208,14 @@ impl Users {
         let flows: Vec<_> = found
             .flows
             .iter()
+            // Who changed what one does since a plan was approved made another plan.
             .map(|flow| {
                 json!([
                     flow.workflow.as_ref().map(WorkflowId::as_str),
                     flow.name,
                     flow.owner,
-                    flow.raw_state
+                    flow.raw_state,
+                    flow.modified
                 ])
             })
             .collect();

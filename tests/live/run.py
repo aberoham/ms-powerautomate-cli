@@ -83,7 +83,10 @@ class Run:
                 # The proxy lets through what is in this file, and nothing else.
                 content = json.loads(Path(self.filled(whole[-1])).read_text(encoding="utf-8"))["content"]
                 (self.raw / addon.CONTENT).write_text(json.dumps(content))
-            (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface, self.version))
+            wanted = self.filled(whole[-1]) if command in ("set", "bind") else ""
+            if command == "set":
+                wanted = Path(wanted).read_text(encoding="utf-8")
+            (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface, self.version, wanted))
             # One plan, one change: the same command again gets no second one.
             self.checked.discard(whole)
         args = [*args, "--json"]
