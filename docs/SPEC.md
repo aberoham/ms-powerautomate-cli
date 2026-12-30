@@ -1328,9 +1328,9 @@ reads.
 - **A delete cancels runs that are in progress or waiting** (Docs). The plan says whether one was seen, by two reads of the
   flow service, one for each status, or that this could not be read. It is asked for the first plan alone, so that the
   last read before the change is that of the flow, and it decides nothing.
-- **A delete says what cannot come back**: the run history; for a flow outside a solution, the
-  flow's id and its owner. For such a flow the plan names `admin flow restore`. A flow that had a row in Dataverse is not
-  restored by the service (below), and the plan says so.
+- **A delete says what may come back.** For a flow without a row the plan names `admin flow restore`, and says not to count on it: a flow that is
+  made again has another id, another owner and no runs. A flow that had a row in Dataverse is not restored by the service (below), and the
+  plan says so.
 - **A managed flow is not deleted** (section 7.2), and "managed: unknown" is a refusal.
 - **Below the access level `write` no plan is made**, not even with `--dry-run`. A write never
   starts a sign-in (section 5.2).

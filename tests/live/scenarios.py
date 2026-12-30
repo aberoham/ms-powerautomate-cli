@@ -163,6 +163,18 @@ def admin_delete(paflow):
 
 
 @scenario(writes=True)
+def admin_restore(paflow):
+    """Needs a sign-in at admin-write. The flow without a row must be off. It is deleted and brought back, and off afterwards."""
+    flow = ("{default_env}", "service:{bare_flow}")
+    paflow("admin", "flow", "delete", *flow, "--dry-run")
+    paflow("admin", "flow", "delete", *flow, "--yes", "--expect-digest", "{digest}", "--accept-unconditional")
+    paflow("admin", "flow", "restore", *flow, "--dry-run")
+    paflow("admin", "flow", "restore", *flow, expect=3)
+    paflow("admin", "flow", "restore", *flow, "--yes")
+    paflow("admin", "flow", "restore", *flow, "--yes")
+
+
+@scenario(writes=True)
 def flow_delete(paflow):
     """Both flows must be off, and made to be deleted. Both are gone afterwards."""
     for flow, more in ((("{env}", "workflow:{flow}"), ()),

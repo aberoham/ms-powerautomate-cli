@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ms_powerautomate_cli::env::{ManualInterrupt, ScriptedInput};
 use serde_json::{json, Value};
-use wiremock::matchers::{any, method, path};
+use wiremock::matchers::{any, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{answer, document, sent, World, ENVIRONMENT, HOST, ORGANISATION, PERSON};
 
@@ -1727,8 +1727,17 @@ async fn lists(world: &World, answers: Vec<Value>) {
     let at = format!(
         "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{ENVIRONMENT}/v2/flows"
     );
-    let all = answers.into_iter().map(|rows| Some(json!({"value": rows})));
-    reads(&world.flow, &at, all.collect()).await;
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| {
+        let turn = count.fetch_add(1, Ordering::SeqCst).min(answers.len() - 1);
+        ResponseTemplate::new(200).set_body_json(json!({"value": answers[turn]}))
+    };
+    Mock::given(method("GET"))
+        .and(path(at))
+        .and(query_param("include", "softDeletedFlows"))
+        .respond_with(next)
+        .mount(&world.flow)
+        .await;
 }
 
 fn deleted(id: &str, name: &str) -> Value {
@@ -1789,6 +1798,11 @@ async fn w46_a_deleted_flow_is_brought_back_by_one_request_and_read_back() {
 async fn w46_nothing_is_sent_for_a_flow_that_is_not_plainly_deleted() {
     let mut with_row = deleted(FLOW, "Alpha");
     with_row["properties"]["workflowEntityId"] = json!(OTHER);
+    let without = |field: &str| {
+        let mut gone = deleted(FLOW, "Alpha");
+        gone["properties"].as_object_mut().unwrap().remove(field);
+        json!([gone])
+    };
     for (rows, exit, verdict) in [
         (json!([theirs("Stopped", false)]), 0, Some("not_needed")),
         (json!([deleted(OTHER, "Beta")]), 1, None),
@@ -1799,6 +1813,17 @@ async fn w46_nothing_is_sent_for_a_flow_that_is_not_plainly_deleted() {
             None,
         ),
         (json!([deleted(FLOW, "Alpha"), {"properties": {}}]), 1, None),
+        (
+            json!([
+                deleted(FLOW, "Alpha"),
+                deleted(&FLOW.to_uppercase(), "Beta")
+            ]),
+            1,
+            None,
+        ),
+        (without("state"), 1, None),
+        (without("creator"), 1, None),
+        (without("lastModifiedTime"), 1, None),
     ] {
         let world = administrator(false).await;
         lists(&world, vec![rows.clone()]).await;
@@ -1859,4 +1884,53 @@ async fn w46_a_name_means_one_deleted_flow_and_a_changed_one_needs_a_new_plan() 
     let told = run(&world, &["--yes"], 1).await;
     assert_eq!(told["error"]["code"], "PlanChanged");
     assert!(changes(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn w46_only_the_same_flow_seen_again_counts_as_brought_back() {
+    let mut another = theirs("Stopped", false);
+    another["name"] = json!(OTHER);
+    another["properties"]["workflowEntityId"] = json!(FLOW);
+    let mut silent = theirs("Stopped", false);
+    silent["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("state");
+    let gone = json!([deleted(FLOW, "Alpha")]);
+    // It is not found by itself, and the list no longer has it either.
+    for (now, later) in [
+        (Some(another), &gone),
+        (Some(silent), &gone),
+        (None, &json!([])),
+    ] {
+        let world = administrator(false).await;
+        lists(&world, vec![gone.clone(), gone.clone(), later.clone()]).await;
+        reads(&world.flow, &admin_path(), vec![now]).await;
+        takes(
+            &world.flow,
+            "POST",
+            &restoring(),
+            ResponseTemplate::new(409),
+        )
+        .await;
+        let told = admin(&world, "restore", &["--yes"], 4).await;
+        assert_eq!(told["results"]["write"], "unknown", "{told}");
+    }
+}
+
+#[tokio::test]
+async fn w46_dataverse_has_to_agree_that_there_is_no_row() {
+    let rows = "/api/data/v9.2/workflows";
+    for (found, exit) in [(json!([]), 0), (json!([row(0, 7)]), 1)] {
+        let world = administrator(true).await;
+        lists(&world, vec![json!([deleted(FLOW, "Alpha")])]).await;
+        answer(&world.dataverse, rows, &[], 200, json!({"value": found})).await;
+        let told = admin(&world, "restore", &["--dry-run"], exit).await;
+        assert_eq!(told["results"]["write"] == "planned", exit == 0, "{told}");
+    }
+    // One that Dataverse does not answer for is left alone.
+    let world = administrator(true).await;
+    lists(&world, vec![json!([deleted(FLOW, "Alpha")])]).await;
+    answer(&world.dataverse, rows, &[], 403, json!({})).await;
+    admin(&world, "restore", &["--dry-run"], 1).await;
 }

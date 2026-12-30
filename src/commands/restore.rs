@@ -7,12 +7,14 @@
 use crate::admin::{self, Gone};
 use crate::capability::Need;
 use crate::cli::Outcome;
+use crate::cloud::PUBLIC;
 use crate::commands::flow::{need_to_change, ChangeArgs};
 use crate::commands::{Options, Session};
 use crate::env::Env;
+use crate::environment::Database;
 use crate::error::{PaflowError, Result};
-use crate::flow::{Flow, Place, State, Surface};
-use crate::ids::{EnvironmentRef, FlowRef};
+use crate::flow::{self, Flow, Place, State, Surface};
+use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::routes::{WriteRequest, ADMIN_RESTORE_FLOW};
 use crate::safety::{self, Answer, Consequence, Found, PlanInput, Planned, WritePlan};
 use crate::token::Resource;
@@ -69,19 +71,38 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
         let missing = |what: &str| PaflowError::NotSent(format!("the service did not say {what}"));
         let id = flow.service.as_ref().ok_or_else(|| missing("its id"))?;
         let id = id.as_str().to_owned();
+        let creator = flow.creator_in_entra.as_ref();
+        let creator = creator
+            .ok_or_else(|| missing("who made it"))?
+            .as_str()
+            .to_owned();
+        let modified = flow.modified.clone();
+        let modified = modified.ok_or_else(|| missing("when it was last changed"))?;
+        // Dataverse has to agree that it has no row, as before any change.
+        match &place.environment(Surface::Service)?.database {
+            Database::None => {}
+            Database::Organisation { .. } => {
+                let guid = Guid::parse(&id)
+                    .ok_or_else(|| missing("an id of the flow that Dataverse could know"))?;
+                let host = place.organisation(&session.transport).await?.host;
+                flow::has_no_row(&session.transport, host, &guid).await?;
+            }
+            Database::Unreadable => {
+                return Err(missing("clearly whether the environment has a database"))
+            }
+        }
         let environment = place.environment(Surface::Service)?.id.as_str().to_owned();
         let cloud = session.transport.cloud();
         let ids = [environment.as_str(), id.as_str()];
         let resource = Resource::FlowService;
         let request = WriteRequest::new(cloud, &ADMIN_RESTORE_FLOW, resource, &ids, None, None)?;
-        let creator = flow.creator_in_entra.as_ref();
         let target = [
             ("environment", Some(environment.clone())),
             ("flow", Some(id.clone())),
             ("name", flow.name.clone()),
-            ("creator", creator.map(|id| id.as_str().to_owned())),
+            ("creator", Some(creator)),
             ("state", Some(flow.state.as_str().to_owned())),
-            ("last changed", flow.modified.clone()),
+            ("last changed", Some(modified)),
         ];
         let fingerprint = safety::digest(&[id.as_bytes(), content.to_string().as_bytes()]);
         let input = PlanInput {
@@ -110,15 +131,39 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
     };
     let keep = |_: &mut Env, _: &Before| Ok(None);
     let look = async |before: &Before, _: &Answer| {
-        // By itself, a deleted flow is not found.
-        match admin::one(&session, &before.place, &before.id).await {
-            Ok((flow, _)) => match flow.state {
-                State::Off => Found::AsIntended,
-                State::Deleted => Found::AsBefore,
-                _ => Found::SomethingElse { ours: false },
-            },
-            Err(error) if error.api().map(|refusal| refusal.status) == Some(404) => Found::AsBefore,
-            Err(error) => Found::Unreadable(error.to_string()),
+        let unreadable = |error: PaflowError| Found::Unreadable(error.to_string());
+        let id = &before.id;
+        let now = match admin::one(&session, &before.place, id).await {
+            Ok((flow, _)) => flow,
+            // A deleted flow is not found by itself, and neither is one that is
+            // hidden. The list tells them apart.
+            Err(error) if error.api().map(|refusal| refusal.status) == Some(404) => {
+                let reference = match FlowRef::parse(&PUBLIC, &format!("service:{id}")) {
+                    Ok(reference) => reference,
+                    Err(error) => return unreadable(error),
+                };
+                return match admin::deleted(&session, &before.place, &reference).await {
+                    Ok(Gone::Deleted { .. }) => Found::AsBefore,
+                    Ok(Gone::There(_)) => Found::Unreadable(
+                        "the service lists the flow and does not show it".to_owned(),
+                    ),
+                    Err(error) => unreadable(error),
+                };
+            }
+            Err(error) => return unreadable(error),
+        };
+        // It answers to other ids of a flow than the one that was asked for.
+        let same = now.service.as_ref().map(|name| name.as_str());
+        if !same.is_some_and(|now| now.eq_ignore_ascii_case(id)) {
+            return Found::Unreadable("the service answered with another flow".to_owned());
+        }
+        match now.state {
+            State::Off => Found::AsIntended,
+            State::Deleted => Found::AsBefore,
+            State::Unknown => {
+                Found::Unreadable("the service did not say whether the flow is on".to_owned())
+            }
+            State::On | State::Suspended => Found::SomethingElse { ours: false },
         }
     };
     safety::run(env, options, &session, approval, plan, keep, look).await

@@ -1572,7 +1572,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for 21 days, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -1894,7 +1894,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for 21 days, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2217,7 +2217,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for 21 days, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2805,7 +2805,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for 21 days, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },

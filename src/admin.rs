@@ -184,20 +184,31 @@ pub async fn deleted(session: &Session, place: &Place, reference: &FlowRef) -> R
             FlowRef::Workflow(_) | FlowRef::Unique(_) | FlowRef::Resource(_) => false,
         }
     };
+    // Counted before a name chooses: two entries can have one id and two names.
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for (flow, _) in &rows {
+        *count
+            .entry(flow.reference().to_ascii_lowercase())
+            .or_default() += 1;
+    }
     let (mut gone, mut there) = (Vec::new(), Vec::new());
     for (flow, content) in rows.into_iter().filter(|(flow, _)| is_meant(flow)) {
+        if count.get(&flow.reference().to_ascii_lowercase()) != Some(&1) {
+            return Err(PaflowError::NotSent(
+                "the service lists that flow more than once".to_owned(),
+            ));
+        }
         match flow.state {
             State::Deleted => gone.push((flow, content)),
+            State::Unknown => {
+                return Err(PaflowError::NotSent(
+                    "the service did not say in words that this version knows whether the flow is \
+                     deleted"
+                        .to_owned(),
+                ))
+            }
             _ => there.push(flow),
         }
-    }
-    let ids: HashSet<String> = gone.iter().map(|(flow, _)| flow.reference()).collect();
-    if ids.len() < gone.len()
-        || (!gone.is_empty() && there.iter().any(|flow| ids.contains(&flow.reference())))
-    {
-        return Err(PaflowError::NotSent(
-            "the service lists that flow more than once".to_owned(),
-        ));
     }
     if gone.len() > 1 {
         flow::only(gone.into_iter().map(|(flow, _)| flow).collect())?;
@@ -213,7 +224,7 @@ pub async fn deleted(session: &Session, place: &Place, reference: &FlowRef) -> R
         Some(flow) => Ok(Gone::There(Box::new(flow))),
         None => Err(PaflowError::NotSent(
             "the service lists no such deleted flow. It lists only flows without a row in \
-             Dataverse, and not for long: Microsoft says 21 days, and some were gone within hours"
+             Dataverse, and not for long: Microsoft says three weeks, and some were gone within hours"
                 .to_owned(),
         )),
     }

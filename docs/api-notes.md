@@ -214,8 +214,8 @@ one without it can read runs was not tried (Q1).
 - **`POST flows/<id>/restore`** by the administrative route answers 200 with the flow, for one without a row. It is `Stopped`, also when it was `Started` before it was
   deleted, and has its id, definition, times and runs. A second time: 409 `FlowNotInDeletedState`. One that never was: 404 `FlowNotFound`. **One that had a row in
   Dataverse: 500 `AzureResourceManagerServerError`,** by its `workflowid`, whether Dataverse or the flow service had deleted it; 404 by its other ids.
-- **How long a deleted flow is kept is not known.** Six were no longer in the list some hours after they were deleted, and a restore of three of them said `FlowNotFound`. Another
-  was still there after six hours. A second `DELETE` answers 204 and does not remove it from the list.
+- **How long a deleted flow is kept is not known.** Some were no longer in the list on the day that they were deleted, and a restore of them said `FlowNotFound`. Another
+  was still there. A second `DELETE` answers 204 and does not remove it from the list.
 - **A run in progress outlives `stop`,** and stays `Running`. Deleting the flow cancels it: after a restore it reads `Cancelled`.
 - `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. Only for a flow
   that is off and has a row in Dataverse was the definition in it. For any other it has a summary, and the connections with what the service knows of each connector.

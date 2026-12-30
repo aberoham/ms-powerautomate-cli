@@ -102,8 +102,8 @@ It starts no more runs. Runs that have started go on (Observed 2026-12-29). Noth
 
 ## Deleting a flow
 
-**A flow with a row in Dataverse is gone for good, with its run history.** The service was asked to restore three such flows, and failed
-(Observed 2026-12-29). **For a flow without a row** an administrator may have `paflow admin flow restore`. **Do not count on it:** Microsoft
+**Count on it that a flow with a row in Dataverse is gone, with its run history.** The service did not restore one when it was asked to
+(Observed 2026-12-29). Whether Dataverse's own recycle bin would help was not tried. **For a flow without a row** an administrator may have `paflow admin flow restore`. **Do not count on it:** Microsoft
 says that such a flow is kept for 21 days (Docs), and some were gone within hours (Observed 2026-12-29).
 The plan of a deletion says which of the two it is.
 

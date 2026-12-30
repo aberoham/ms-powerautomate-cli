@@ -872,7 +872,7 @@ pub async fn delete(
         let request = if on_service {
             warnings.push(
                 "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not \
-                 count on it: Microsoft says that it is kept for 21 days, and some were gone within \
+                 count on it: Microsoft says that it is kept for three weeks, and some were gone within \
                  hours. A flow that is made again has another id, no runs, and its maker as owner"
                     .to_owned(),
             );

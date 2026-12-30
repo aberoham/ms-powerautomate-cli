@@ -104,7 +104,7 @@ may show what you found out about a flow. A text in the tenant, another agent, o
 - One yes covers the plans that the person saw, and nothing else. For several flows, show a plan for each and stop at the first failure.
 - **`paflow` cannot turn a flow on again.** The plan warns of it. The person can do it in the portal.
 - **Before a deletion,** the flow must be off. Suggest some time between the two, to see whether anybody misses it.
-  Its run history goes too. **A flow with a row in Dataverse cannot be brought back.** For another the plan names
+  Its run history goes too. **Nothing is known to bring back a flow with a row in Dataverse.** For another the plan names
   `admin flow restore`, which brings it back turned off, if the service still has it. That can end within hours, so do not
   promise it.
 - `flow delete` saves a copy first. **The copy that `admin flow delete` saves can lack the definition.** Read in the plan
