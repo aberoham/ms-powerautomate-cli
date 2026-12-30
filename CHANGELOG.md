@@ -1,11 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that
+  `flow definition` saved and you changed. It saves a copy first, and never removes a connection reference.
+
 ## 0.1.0-rc.5
 
 - `paflow flow enable` and `paflow admin flow enable` turn a flow on. It can run at once, so the approval is that of a deletion.
 - `paflow run cancel` cancels one run of a flow of your own.
-- `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that
-  `flow definition` saved and you changed. It saves a copy first, and never removes a connection reference.
 - The refusal of a flow whose row does not state its kind says what to do instead.
 - `paflow admin flow delete --saved-definition <file>` names a definition that was saved before in the plan and the result, after checking that it
   is of this flow and has steps of the same kinds.
