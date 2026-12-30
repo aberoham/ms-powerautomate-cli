@@ -3145,7 +3145,15 @@ async fn w54_what_became_of_a_flow_without_a_row_is_read_and_not_guessed() {
         flow["properties"]["state"] = json!("Stopped");
         flow
     };
+    let described = |text| {
+        let mut flow = bare(text, 5);
+        flow["properties"]["description"] = json!("made up");
+        flow
+    };
     for (response, after, write, code) in [
+        (&refusal, described("one"), "changed_by_other", 4),
+        (&refusal, without("two"), "changed_by_other", 4),
+        (&ok, described("two"), "partially_applied", 4),
         (&refusal, bare("one", 5), "rejected_unchanged", 1),
         (&refusal, without("one"), "changed_by_other", 4),
         (&refusal, bare("two", 5), "changed_by_other", 4),
@@ -3176,21 +3184,30 @@ async fn w54_a_change_before_the_last_read_stops_it() {
 #[tokio::test]
 async fn w54_a_file_with_other_connections_is_refused() {
     type Change = fn(&mut Value);
-    let cases: [(&str, Change); 5] = [
-        ("not the same", |file| {
+    let cases: [(&str, Change); 7] = [
+        ("removes or changes", |file| {
             file["content"]["connectionReferences"] = json!({})
         }),
-        ("not the same", |file| {
+        ("removes or changes", |file| {
             file["content"]["connectionReferences"]["shared_office365"]["source"] = json!("Invoker")
         }),
-        ("not the same", |file| {
+        ("no step in the file uses", |file| {
             file["content"]["connectionReferences"]["second"] = json!({"connectionName": "x"})
         }),
         ("no step in the file uses", |file| {
-            file["content"]["definition"]["actions"]
-                .as_object_mut()
-                .unwrap()
-                .remove("Send");
+            let actions = &mut file["content"]["definition"]["actions"];
+            actions.as_object_mut().unwrap().remove("Send");
+        }),
+        // A text that is the same uses nothing.
+        ("no step in the file uses", |file| {
+            let actions = &mut file["content"]["definition"]["actions"];
+            actions.as_object_mut().unwrap().remove("Send");
+            actions["Say"]["inputs"] = json!("shared_office365");
+        }),
+        ("which connection that is", |file| {
+            let host = json!({"connection": {"name": "@parameters('$connections')['second']['connectionId']"}});
+            file["content"]["definition"]["actions"]["More"] =
+                json!({"type": "ApiConnection", "inputs": {"host": host}});
         }),
         ("another flow", |file| file["ids"]["service"] = json!(OTHER)),
     ];
@@ -3214,6 +3231,81 @@ async fn w54_a_file_with_other_connections_is_refused() {
     assert!(told.contains("outside the definition"), "{told}");
 }
 
+/// A connection that the flow lost is put back from a file that has it, and is
+/// named. What neither side says is not sent as an empty list, which would take
+/// the connections away (Observed 2026-12-30).
+#[tokio::test]
+async fn w54_a_lost_connection_is_put_back_and_a_missing_list_is_not_an_empty_one() {
+    let ok = ResponseTemplate::new(200).set_body_json(json!({}));
+    let mut lost = bare("one", 0);
+    lost["properties"]["connectionReferences"] = json!({});
+    let mut all = vec![lost; 6];
+    all.push(bare("one", 5));
+    let world = bare_updates(all, ok.clone()).await;
+    let file = saved_bare(&world, &bare("one", 0), |_| {});
+    let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+    let effects = plan["effects"].to_string();
+    assert!(
+        effects.contains("adds the connection reference shared_office365"),
+        "{effects}"
+    );
+    let digest = plan["digest"].as_str().unwrap();
+    let whole = ["--yes", "--accept-unconditional", "--expect-digest", digest];
+    let told = update(&world, &file, &whole, 0).await;
+    assert_eq!(told["results"]["write"], "applied", "{told}");
+
+    let unsaid = |text: &str, uses: bool| {
+        let mut flow = bare(text, 0);
+        let fields = flow["properties"].as_object_mut().unwrap();
+        fields.remove("connectionReferences");
+        if !uses {
+            let actions = fields["definition"]["actions"].as_object_mut().unwrap();
+            actions.remove("Send");
+        }
+        flow
+    };
+    let world = bare_updates(vec![unsaid("one", true)], ok.clone()).await;
+    let file = saved_bare(&world, &unsaid("two", true), |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await.to_string();
+    assert!(told.contains("which connection that is"), "{told}");
+    let mut all = vec![unsaid("one", false); 6];
+    all.push(unsaid("two", false));
+    let world = bare_updates(all, ok).await;
+    let file = saved_bare(&world, &unsaid("two", false), |_| {});
+    approved_update(&world, &file, 0).await;
+    let made = changes(&world.flow).await;
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    assert!(
+        body["properties"].get("connectionReferences").is_none(),
+        "{body}"
+    );
+}
+
+/// A flow that is older than the database of its environment has no row. The file
+/// that `flow definition` saves of it names no organisation.
+#[tokio::test]
+async fn w54_a_flow_without_a_row_beside_a_database_takes_its_own_file() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    Mock::given(method("GET"))
+        .and(path(flow_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(bare("one", 0)))
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    rows_of_the_id(&world, json!([])).await;
+    takes(
+        &world.dataverse,
+        "GET",
+        &row_path(),
+        ResponseTemplate::new(404),
+    )
+    .await;
+    let file = saved_bare(&world, &bare("two", 0), |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["write"], "planned", "{told}");
+}
+
 /// Only here, and only where the service names the person: whoever else owns
 /// the flow is said in the plan.
 #[tokio::test]
@@ -3230,7 +3322,8 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
     for (shares, may) in [
         (vec![one(PERSON, "User", "CanEdit")], true),
         (vec![one(PERSON, "User", "CanView")], false),
-        (vec![one(OTHER, "Group", "CanEdit")], false),
+        (vec![one(PERSON, "Group", "CanEdit")], false),
+        (vec![one(PERSON, "User", "Owner")], false),
         (vec![], false),
     ] {
         let world = bare_updates(vec![theirs("one")], ResponseTemplate::new(200)).await;

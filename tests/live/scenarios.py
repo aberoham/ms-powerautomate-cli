@@ -197,7 +197,7 @@ WITH_ROW, WITHOUT_ROW = ("{env}", "workflow:{flow}"), ("{default_env}", "service
 
 def replaced(paflow, file, other, flow=WITH_ROW, more=()):
     """The flow has the definition of `other`, and then that of `file`."""
-    same = {"same": True, "content": []} if flow == WITH_ROW else {"content": lambda content: not beside_the_time(content)}
+    same = {"same": True, "content": []} if flow == WITH_ROW else {"name": None, "state": None, "content": lambda content: not beside_the_time(content)}
     paflow("flow", "update", *flow, "--definition", file, "--dry-run")
     # The digest holds the state of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
     paflow("flow", "diff", *flow, other, shows=same)
@@ -226,7 +226,8 @@ ACCEPTED = ("--accept-unconditional",)
 
 
 def its_own_again_without_a_row(paflow):
-    if beside_the_time(paflow("flow", "diff", *WITHOUT_ROW, "{saved}")["results"]["content"]):
+    found = paflow("flow", "diff", *WITHOUT_ROW, "{saved}")["results"]
+    if beside_the_time(found["content"]) or found["name"] or found["state"]:
         replaced(paflow, "{saved}", "{changed}", WITHOUT_ROW, ACCEPTED)
 
 

@@ -149,11 +149,11 @@ For a flow with a row in Dataverse, save it with `--source dataverse`.
   value from it.
 - **What was changed in the flow after the file was read is replaced too.** The plan says when the file says that it was read. Look for places
   that you did not change.
-- A file that removes a connection reference, or points one at another, is refused. For a flow with a row in Dataverse it can add one. For another it cannot,
-  and each reference must still be used by a step, because the service takes away one that is not.
+- A file that removes a connection reference, or points one at another, is refused. It can add one.
+  For a flow without a row each reference must still be used by a step, because the service takes away one that is not.
 - The name and the state are not changed, whatever the file says of them. A managed or a suspended flow is refused.
 - A copy is saved first, as before a deletion. What stands under `definition` in it, in a file of its own, is what this command takes.
-- A definition that the service finds invalid is refused, and the flow stays as it was (Observed 2026-12-29).
+- A definition that the service finds invalid is refused, and the definition stays as it was (Observed 2026-12-29). `paflow` reads the flow after a refusal too, and says so if something else changed.
 
 ## Cancelling a run
 

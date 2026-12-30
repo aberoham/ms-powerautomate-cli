@@ -6,6 +6,7 @@
 //! that it alone has is read once more as the last thing before the request, and
 //! whoever approves has to accept that a moment remains.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use clap::Args;
@@ -31,13 +32,17 @@ const NAMED: usize = 40;
 /// How a connection looks, which is not what it is.
 const LOOKS: [&str; 3] = ["brandColor", "displayName", "iconUri"];
 
-/// What the service writes into its record of a flow by itself.
-const BY_ITSELF: [&str; 5] = [
+/// What the service writes into its record of a flow by itself, much of it from the
+/// definition.
+const BY_ITSELF: [&str; 8] = [
     "definitionSummary",
     "flowTriggerUri",
     "lastModifiedTime",
     "licenseData",
+    "provisioningMethod",
+    "referencedResources",
     "throttleData",
+    "triggerSchema",
 ];
 
 #[derive(Debug, Clone, Args)]
@@ -125,48 +130,103 @@ fn bare(mut references: Map<String, Value>) -> Map<String, Value> {
     references
 }
 
-/// Whether a step of the definition names this reference: by its key alone, or
-/// as in `@parameters('$connections')['key']['connectionId']`.
-fn names(definition: &Value, key: &str) -> bool {
+/// The connection references that the steps of a definition name: by the key
+/// alone, or as in `@parameters('$connections')['key']['connectionId']`. Only
+/// where a step says what it calls, since a text elsewhere uses nothing.
+fn used_in(definition: &Value, found: &mut BTreeSet<String>) {
     match definition {
-        Value::String(text) => text == key || text.contains(&format!("['{key}']")),
-        Value::Array(all) => all.iter().any(|one| names(one, key)),
-        Value::Object(all) => all.values().any(|one| names(one, key)),
-        _ => false,
+        Value::Array(all) => all.iter().for_each(|one| used_in(one, found)),
+        Value::Object(all) => {
+            if let Some(host) = all.get("host") {
+                let keys = ["connectionName", "connectionReferenceName"];
+                let named = keys.iter().filter_map(|key| host[*key].as_str());
+                found.extend(named.map(str::to_owned));
+                let by_parameter = host["connection"]["name"].as_str();
+                let rest = by_parameter.and_then(|text| text.split_once("$connections')['"));
+                found.extend(rest.and_then(|(_, rest)| Some(rest.split_once("']")?.0.to_owned())));
+            }
+            all.values().for_each(|one| used_in(one, found));
+        }
+        _ => {}
     }
 }
 
-/// On the flow service the file has the same references as the flow, and every
-/// one is still used: the service takes one away that no step names (Observed
-/// 2026-12-30). Gives those of the flow, which are sent back as they are.
-fn same_connections(now: &Value, wanted: &Value) -> Result<Map<String, Value>> {
+/// The connection references that are sent to the flow service.
+struct Sent {
+    /// `None` when neither the flow nor the file says anything of them. Then they
+    /// are left out, and the service keeps what it has (Observed 2026-12-30).
+    all: Option<Map<String, Value>>,
+    /// Those that the file adds.
+    added: Vec<String>,
+    /// Those that no step of the flow as it is names in a form that is known.
+    unclear: Vec<String>,
+}
+
+/// On the flow service the file keeps every reference of the flow as it is, and
+/// each is still used: the service takes one away that no step names (Observed
+/// 2026-12-30). The file can have more, as when one was lost and is put back.
+fn connections_to_send(now: &Value, wanted: &Value) -> Result<Sent> {
     let on_service = |content| references(Surface::Service, content);
-    let there = on_service(now)?;
-    let (mine, theirs) = (bare(on_service(wanted)?), bare(there.clone()));
-    let mut keys = mine.keys().chain(theirs.keys());
-    if let Some(name) = keys.find(|name| mine.get(*name) != theirs.get(*name)) {
+    let (there, file) = (on_service(now)?, on_service(wanted)?);
+    let (theirs, mine) = (bare(there.clone()), bare(file.clone()));
+    if let Some((name, _)) = theirs
+        .iter()
+        .find(|(name, one)| mine.get(*name) != Some(one))
+    {
         return Err(refused(format!(
-            "the connection reference {} is not the same in the file and in the flow, and an \
-             update leaves the connections as they are",
+            "the file removes or changes the connection reference {}, and an update leaves those \
+             that are there as they are",
             in_a_path(name)
         )));
     }
-    let definition = &wanted["definition"];
-    if let Some(name) = there.keys().find(|name| !names(definition, name)) {
+    let [mut used, mut was_used] = [BTreeSet::new(), BTreeSet::new()];
+    used_in(&wanted["definition"], &mut used);
+    used_in(&now["definition"], &mut was_used);
+    if let Some(name) = used.iter().find(|name| !file.contains_key(*name)) {
+        return Err(refused(format!(
+            "a step in the file uses the connection reference {}, and neither the file nor the \
+             service says which connection that is",
+            in_a_path(name)
+        )));
+    }
+    let added: Vec<String> = file
+        .keys()
+        .filter(|name| !there.contains_key(*name))
+        .cloned()
+        .collect();
+    let unused = |name: &&String| !used.contains(*name);
+    let sure = |name: &&String| was_used.contains(*name) || added.contains(*name);
+    if let Some(name) = file.keys().filter(unused).find(sure) {
         return Err(refused(format!(
             "no step in the file uses the connection reference {}, and the service would take it \
              from the flow. Do that in Power Automate",
             in_a_path(name)
         )));
     }
-    Ok(there)
+    let unclear = file.keys().filter(unused).map(|name| in_a_path(name));
+    let unclear = unclear.collect();
+    let stated = |content: &Value| {
+        let at = content.pointer(references_in(Surface::Service));
+        at.is_some_and(|one| !one.is_null())
+    };
+    let all = (stated(now) || !added.is_empty()).then(|| {
+        // Those of the flow as they are, also in their looks.
+        let mut all = file;
+        all.extend(there);
+        all
+    });
+    Ok(Sent {
+        all,
+        added,
+        unclear,
+    })
 }
 
-/// Those places of a comparison that an update changes, and how many others
-/// there are that a person can have changed.
-fn that_count(surface: Surface, all: Vec<Difference>) -> (Vec<Difference>, usize) {
+/// Those places of a comparison that stand in the definition, and whether there
+/// are others that a person can have changed.
+fn that_count(surface: Surface, all: Vec<Difference>) -> (Vec<Difference>, bool) {
     if surface != Surface::Service {
-        return (all, 0);
+        return (all, false);
     }
     let field = |one: &Difference| {
         let path = one.path.strip_prefix("$.").unwrap_or_default();
@@ -178,38 +238,48 @@ fn that_count(surface: Surface, all: Vec<Difference>) -> (Vec<Difference>, usize
     let others = others
         .iter()
         .map(field)
-        .filter(|field| !BY_ITSELF.contains(&field.as_str()) && field != "connectionReferences");
-    (counting, others.count())
+        .any(|field| !BY_ITSELF.contains(&field.as_str()) && field != "connectionReferences");
+    (counting, others)
 }
 
 /// What the update of a flow without a row did, from what is there after it.
-fn on_service(before: &Subject, now: &Subject, wanted: &Value, answer: &Answer) -> Result<Found> {
-    let of = |subject: &Subject| -> Result<(Value, Map<String, Value>)> {
-        let content = crate::definition::content(Surface::Service, subject.raw())?;
+fn on_service(before: &Subject, now: &Subject, wanted: &Wanted, answer: &Answer) -> Result<Found> {
+    /// The definition, the references, and all the rest that the service does not
+    /// work out by itself.
+    fn parts(subject: &Subject) -> Result<(Value, Map<String, Value>, Value)> {
+        let mut content = crate::definition::content(Surface::Service, subject.raw())?;
         let uses = bare(references(Surface::Service, &content)?);
-        Ok((content["definition"].clone(), uses))
-    };
-    let ((was, uses), (is, used)) = (of(before)?, of(now)?);
-    let rest = |subject: &Subject| {
-        let flow = &subject.flow;
-        (
-            flow.raw_state.clone(),
-            flow.name.clone(),
-            flow.owner_in_entra.clone(),
-            flow.creator_in_entra.clone(),
-        )
-    };
-    let kept = uses == used && rest(before) == rest(now);
-    Ok(match (is == wanted["definition"], is == was) {
-        (true, _) if kept => Found::AsIntended,
+        let definition = content["definition"].take();
+        if let Some(fields) = content.as_object_mut() {
+            fields.retain(|name, _| {
+                !BY_ITSELF.contains(&name.as_str())
+                    && !["definition", "connectionReferences"].contains(&name.as_str())
+            });
+        }
+        Ok((definition, uses, content))
+    }
+    let ((was, uses, rest), (is, used, left)) = (parts(before)?, parts(now)?);
+    let intended = wanted.references.as_ref().unwrap_or(&uses);
+    let right = is == wanted.content["definition"];
+    Ok(if right && used == *intended && rest == left {
+        Found::AsIntended
+    } else if is == was && used == uses && rest == left {
         // A request that the service refuses can still move the time of the last
         // change (Observed 2026-12-30).
-        (_, true) if kept => Found::AsBefore,
-        (true, _) => Found::SomethingElse {
-            ours: !matches!(answer, Answer::Refused(_)),
-        },
-        _ => Found::SomethingElse { ours: false },
+        Found::AsBefore
+    } else {
+        // After a refusal it can be somebody else's as well.
+        Found::SomethingElse {
+            ours: right && !matches!(answer, Answer::Refused(_)),
+        }
     })
+}
+
+/// What is there when the update did what it was to do.
+struct Wanted {
+    content: Value,
+    /// On the flow service, without their looks.
+    references: Option<Map<String, Value>>,
 }
 
 pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Result<Outcome> {
@@ -274,12 +344,13 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
             }
             // Another connection is no small thing to pass over in silence, so it is
             // refused also when the definition is the same.
-            let there = match unguarded {
-                true => same_connections(&now.content()?, wanted)?,
-                false => Map::new(),
+            let connections = match unguarded {
+                true => Some(connections_to_send(&now.content()?, wanted)?),
+                false => None,
             };
+            let added = connections.as_ref().map_or(&[][..], |one| &one.added);
             let (places, others) = that_count(at.surface, compared.content);
-            if places.is_empty() {
+            if places.is_empty() && added.is_empty() {
                 let title = subject.title();
                 return Ok(Planned::NotNeeded(format!(
                     "{title} has this definition already"
@@ -287,8 +358,8 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
             }
             let cloud = session.transport.cloud();
             let resource = at.resource.clone();
-            let request = match unguarded {
-                false => {
+            let request = match &connections {
+                None => {
                     keeps_connections(&now.content()?, wanted)?;
                     let tag = subject.e_tag.clone();
                     let tag = tag.ok_or_else(|| {
@@ -305,25 +376,26 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                         Some(tag),
                     )?
                 }
-                true => {
-                    // Always with the references. Without them the service took them
-                    // from the flow although it refused the request (Observed
+                Some(connections) => {
+                    // The references go along as they are. An empty list took them from
+                    // the flow although the service refused the request (Observed
                     // 2026-12-30).
-                    let body = json!({ "properties": {
-                    "definition": wanted["definition"],
-                    "connectionReferences": there,
-                } });
+                    let mut body = json!({ "properties": { "definition": wanted["definition"] } });
+                    if let Some(all) = &connections.all {
+                        body["properties"]["connectionReferences"] = json!(all);
+                    }
                     let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
                     WriteRequest::new(cloud, &CHANGE_FLOW, resource, &ids, Some(&body), None)?
                 }
             }
             .withheld();
             let count = places.len();
-            let mut effects = vec![format!(
-                "Replaces the definition of {}. It differs in {count} {}:",
-                subject.title(),
-                if count == 1 { "place" } else { "places" }
-            )];
+            let title = subject.title();
+            let mut effects = vec![match count {
+                0 => format!("Sends the definition of {title} as it is, with more connections:"),
+                1 => format!("Replaces the definition of {title}. It differs in 1 place:"),
+                _ => format!("Replaces the definition of {title}. It differs in {count} places:"),
+            }];
             for one in places.iter().take(NAMED) {
                 // The comparison goes from the file to the flow, and the change from
                 // the flow to the file.
@@ -339,6 +411,9 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                     "and {} more, which are not named here. 'paflow flow diff' lists all",
                     count - NAMED
                 ));
+            }
+            for name in added {
+                effects.push(format!("adds the connection reference {}", in_a_path(name)));
             }
             let mut warnings = vec![
                 "the plan names the places and not what stands there. 'paflow flow diff \
@@ -371,7 +446,13 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                         .to_owned(),
                 );
             }
-            if others > 0 {
+            for name in connections.iter().flat_map(|one| &one.unclear) {
+                warnings.push(format!(
+                "it is not clear which step uses the connection reference {name}, and the service \
+                 takes away one that no step uses"
+            ));
+            }
+            if others {
                 warnings.push(
                 "the file also differs from the flow outside the definition. That is not changed"
                     .to_owned(),
@@ -406,15 +487,18 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                 consequence,
                 saved_definition: Some(file.file.clone()),
             };
-            let wanted = wanted.clone();
+            let wanted = Wanted {
+                content: wanted.clone(),
+                references: connections.and_then(|one| one.all).map(bare),
+            };
             let plan = WritePlan::new(&session, input);
             Ok(Planned::Change(Box::new(plan), (subject, wanted)))
         };
     let folder = args.backup_dir.clone();
     let of = tenant.clone();
     let keep =
-        |env: &mut Env, before: &(Subject, Value)| save_copy(env, &before.0, of, folder).map(Some);
-    let look = async |(before, wanted): &(Subject, Value), answer: &Answer| {
+        |env: &mut Env, before: &(Subject, Wanted)| save_copy(env, &before.0, of, folder).map(Some);
+    let look = async |(before, wanted): &(Subject, Wanted), answer: &Answer| {
         let unreadable = |error: PaflowError| Found::Unreadable(error.to_string());
         let now = match Subject::read(&session.transport, before.at.clone()).await {
             Ok(now) => now,
@@ -428,7 +512,9 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
         }
         match now.definition(tenant.clone()).content() {
             // A row that was written has another version.
-            Ok(content) if content == *wanted && now.e_tag != before.e_tag => Found::AsIntended,
+            Ok(content) if content == wanted.content && now.e_tag != before.e_tag => {
+                Found::AsIntended
+            }
             Ok(_) => Found::SomethingElse { ours: false },
             Err(error) => unreadable(error),
         }

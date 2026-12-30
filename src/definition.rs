@@ -250,7 +250,11 @@ impl Saved {
         if !same("tenant") {
             return other("tenant");
         }
-        if !same("environment") || !same("organisation") {
+        // The flow service does not name the organisation, and some of what is read
+        // there has it beside the environment, which is enough to tell two apart.
+        let named = |one: &Value| one.get("organisation").is_some();
+        let unsaid = self.surface == Surface::Service && !(named(&self.envelope) && named(now));
+        if !same("environment") || !(same("organisation") || unsaid) {
             return other("environment or organisation");
         }
         // The one of the flow service can change, so it counts only where no

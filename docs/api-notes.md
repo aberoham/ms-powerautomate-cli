@@ -188,7 +188,9 @@ Not tried: what a trigger does with events that came while the flow was off, and
 - A refused request with the references in it moves `lastModifiedTime`. The codes were `TemplateValidationError` and `InvalidOpenApiFlow`.
 - `PATCH` below `scopes/admin` is 404: there is no such route.
 
-Not tried: a co-owner, a definition of many different kinds of steps, and in Dataverse a large one.
+- References that were lost are put back by sending them again with the definition.
+
+Not tried: a co-owner, a flow without a row in an environment that has a database, a definition of many different kinds of steps, and in Dataverse a large one.
 
 ## Deleting a flow
 

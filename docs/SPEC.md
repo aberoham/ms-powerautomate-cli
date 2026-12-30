@@ -1437,13 +1437,15 @@ plan and in the result.
   The name and the state in it are not.
 - A connection reference that is there must be in the file unchanged. In Dataverse one may be added, and the plan names all that the flow will use.
 - **A flow without a row is changed on the flow service,** by a `PATCH` that nothing guards (section 7.2), with `--accept-unconditional`. Built, and run live 2026-12-30.
-  - The body is the definition of the file and the connection references **as they are in the flow.** They are always sent: a request without them that the service
-    refused with 400 took them from the flow all the same (Observed 2026-12-30).
-  - The file must have the same references, but for how a connection looks. A file in which no step uses one of them any more is refused, because the service then
-    takes it away, also when it is sent (Observed 2026-12-30).
-  - `applied` needs a read with exactly the definition that was sent, and the references, state, name, owner and creator as before. With the definition
-    and another of these it is `partially_applied`. A refused request can move the time of the last change and nothing else (Observed 2026-12-30), and
-    that is `rejected_unchanged`.
+  - The body is the definition of the file and the connection references **as they are in the flow.** An empty list that the service refused with 400 took them
+    from the flow all the same (Observed 2026-12-30). So a step that uses a reference which neither side names is a refusal, and where neither says
+    anything of references the field is left out, which keeps what is there.
+  - Every reference of the flow must be in the file, but for how a connection looks. The file can add one that a step uses, so that one that was lost can be put back
+    from the copy, and the plan names it. A file in which no step uses one any more is refused, because the service then
+    takes it away, also when it is sent (Observed 2026-12-30). Where no step of the flow as it is names it either, in a form that `paflow` knows, the plan says that instead.
+  - `applied` needs a read with exactly the definition and the references that were sent, and all the rest as before, but for what the service works out by itself.
+    With the definition and another rest it is `partially_applied`, or `changed_by_other` when the service refused. A refused request can move the time of the last
+    change and nothing else (Observed 2026-12-30), and that is `rejected_unchanged`.
   - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. A share with a
     group does not count, because the answer does not tell who is in it. That a co-owner's request is taken is an Assumption: the tenant made for tests has nobody
     else to own a flow.

@@ -653,7 +653,8 @@ async fn on_service(
 }
 
 /// Whether the flow service gives this person themselves the flow to edit. A flow
-/// that is shared with a group they are in does not show here.
+/// that is shared with a group they are in does not show here, and a list that did
+/// not end shows nothing.
 pub async fn is_co_owner(
     transport: &Transport,
     environment: &str,
@@ -665,13 +666,13 @@ pub async fn is_co_owner(
     let request = Request::new(transport.cloud(), &FLOW_PERMISSIONS, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
     let rows = listing.read(Owner::on_service)?;
-    Ok(rows.iter().any(|row| {
-        let role = row.role.as_deref();
-        let id = row.entra.as_deref().and_then(Guid::parse);
-        row.kind.as_deref() == Some("User")
-            && matches!(role, Some("CanEdit" | "Owner"))
-            && id.as_ref() == Some(person)
-    }))
+    Ok(listing.stopped.is_none()
+        && rows.iter().any(|row| {
+            let id = row.entra.as_deref().and_then(Guid::parse);
+            row.kind.as_deref() == Some("User")
+                && row.role.as_deref() == Some("CanEdit")
+                && id.as_ref() == Some(person)
+        }))
 }
 
 async fn on_dataverse(
