@@ -70,7 +70,8 @@ itself.**
   is read, so what the flow service alone knows is not seen.
 - A flow that is not an ordinary cloud flow, and one of which something is not known: its owner, whether it is
   managed, its definition, its version or, on the flow service, when it was last changed. The `admin` commands go on without a
-  definition where the service gives none.
+  definition where the service gives none. **A row in Dataverse can state no kind at all.** Such a flow is not refused, and the
+  plan says that it could be one of Copilot Studio: read its name before you approve.
 
 **An access level and `--no-write` are safety catches inside `paflow`.** Another program that reads the saved sign-in is not
 held by them. [auth.md](auth.md) says what is.

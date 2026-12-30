@@ -646,7 +646,10 @@ async fn w11_a_row_that_states_no_kind_is_changed_and_the_plan_says_so() {
     reads(&world.dataverse, &row_path(), vec![Some(silent.clone())]).await;
     let told = yes(&world, &["--dry-run"], 0).await;
     let target = &told["results"]["plan"]["target"];
-    assert_eq!(target["kind"], "not stated in Dataverse");
+    assert_eq!(
+        target["kind"],
+        "not stated in Dataverse, so it could be a flow of Copilot Studio"
+    );
 
     silent.as_object_mut().unwrap().remove("modernflowtype");
     let world = World::at_level(&ALL, "write").await;
