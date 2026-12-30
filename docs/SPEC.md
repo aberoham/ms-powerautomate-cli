@@ -1340,9 +1340,37 @@ reads.
   administrator without a role in that organisation is refused by it. A flow without a row is changed by the
   administrative `stop` and `DELETE`, unconditionally as above. Those answered as the maker's do (Observed 2026-12-29).
   - The administrative route gives no definition of such a flow, so the copy saved before a deletion is only a summary, and
-    the plan says so. Refusing would leave an administrator with no way to remove it.
+    the plan says so, and how to keep the definition: an owner or a co-owner saves it first with `flow definition`. Refusing would leave
+    an administrator with no way to remove it.
   - The plan names the creator where the record states no owner.
   - Whether a flow has no row is established as in the table above.
+- **The result says once what was done.** The plan goes to standard error, and standard output gets one line with the
+  result, the command and the flow, so that either can be kept without the other.
+
+**Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
+has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
+plan and in the result.
+
+- **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else. The bytes of `--raw` do not say which tenant
+  they came from. The file is read with the limits of `flow diff`, and a duplicate key is an error.
+- **It must be of the same flow.** The tenant and the environment (or, without one, the organisation) are those of the plan, the flow's id is
+  among the envelope's `ids`, and `content` holds a definition. Anything missing or different refuses the plan, exit 1. A
+  name is not compared, since it can change.
+- **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
+  says, so the plan says "a file that says it is of this flow". The plan gives the file's `read_at` and, when both sides have
+  one, the time of the flow's last change in the file and now. Different times are a warning and not a refusal: turning the flow
+  off, which has to come first, may move that time (Assumption).
+- **The digest covers the SHA-256 of the file,** and its path is shown but not covered. The file is read again after
+  the approval, and other bytes stop the deletion.
+- **It loosens nothing.** The flow must be off, the approval is the same, and the copy is saved as before. The warning that the copy
+  has no definition stays, and names the file instead of saying how to make one.
+- **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for
+  the secrets in it. Nothing of its content is printed; the result has `saved_definition` with `path`, `sha256` and `read_at`.
+- **Only for `admin flow delete`.** The copy that `flow delete` saves has the definition already. Where the administrative
+  command gets it too, the file is still checked and named.
+
+To settle first: whether `stop` moves the time of the last change, and whether the kinds of steps in the administrator's
+summary can be compared with the file, which would catch an old one better than a time does.
 
 **Later, each when its question is answered.**
 

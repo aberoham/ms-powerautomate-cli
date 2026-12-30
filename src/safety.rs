@@ -151,6 +151,19 @@ impl WritePlan {
         &self.request
     }
 
+    /// The command and the flow, in a few words.
+    fn subject(&self) -> String {
+        let of = |wanted| {
+            let mut found = self.target.iter().filter(|(name, _)| *name == wanted);
+            found.next().map(|(_, value)| value.as_str())
+        };
+        let id = of("flow").unwrap_or_default();
+        match of("name") {
+            Some(name) => format!("{} of \"{name}\" ({id})", self.command),
+            None => format!("{} of {id}", self.command),
+        }
+    }
+
     fn document(&self) -> Value {
         let target: serde_json::Map<String, Value> = self
             .target
@@ -750,10 +763,15 @@ fn report(
         let why = why.map_or(String::new(), |why| format!(": {why}"));
         writeln!(env.stderr, "read after it: {read}{}", clean(&why))?;
     }
-    for effect in &plan.effects {
-        writeln!(env.stdout, "{}", clean(effect))?;
-    }
-    writeln!(env.stdout, "{}: {}", verdict.as_str(), verdict.sentence())?;
+    // The plan was shown on standard error. This line stands alone where only
+    // standard output is kept.
+    writeln!(
+        env.stdout,
+        "{}: {}. {}",
+        verdict.as_str(),
+        clean(&plan.subject()),
+        verdict.sentence()
+    )?;
     Ok(Outcome::finished(code, None))
 }
 

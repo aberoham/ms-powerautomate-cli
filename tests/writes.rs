@@ -1205,6 +1205,19 @@ async fn admin(world: &World, what: &str, more: &[&str], code: i32) -> Value {
 }
 
 #[tokio::test]
+async fn w45_the_plan_and_the_result_each_say_once_what_was_done() {
+    let world = with_row(vec![Some(row(0, 8))], ResponseTemplate::new(204)).await;
+    let run = world.run(&[&RUN[..], &["--yes"]].concat()).await;
+    assert_eq!(run.outcome.exit_code, 0);
+    let plan = run.captured.stderr.text();
+    assert_eq!(plan.matches("Turns off \"Alpha\"").count(), 1, "{plan}");
+    assert_eq!(
+        run.captured.stdout.text(),
+        format!("applied: flow disable of \"Alpha\" ({FLOW}). Done, and read back.\n")
+    );
+}
+
+#[tokio::test]
 async fn w34_an_administrators_change_needs_its_own_level_and_an_environment() {
     for access in ["read", "write", "admin-read"] {
         let world = World::at_level(&ALL, access).await;
@@ -1305,6 +1318,11 @@ async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
     let warnings = plan["warnings"].to_string();
     assert!(
         warnings.contains("did not give the flow's definition"),
+        "{warnings}"
+    );
+    // Whoever approves it is told how to keep the steps, while that is possible.
+    assert!(
+        warnings.contains("'paflow flow definition' before you delete it"),
         "{warnings}"
     );
     assert!(warnings.contains("no run of it was seen"), "{warnings}");
