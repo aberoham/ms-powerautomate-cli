@@ -73,7 +73,10 @@ impl Row {
         let details = self.details.as_ref();
         document["triggers"] = json!(details.and_then(|one| one.triggers.as_ref()));
         document["connectors"] = json!(details.and_then(|one| one.connectors.as_ref()));
-        document["suspension_reason"] = json!(details.and_then(|one| one.reason.as_ref()));
+        // The list can have told it already.
+        if let Some(reason) = details.and_then(|one| one.reason.as_ref()) {
+            document["suspension_reason"] = json!(reason);
+        }
         document["recent_runs"] = json!(self.recent.as_ref().map(Recent::document));
         document["creator"] = json!({
             "name": self.creator.as_ref().and_then(|one| one.name.as_ref()),
@@ -335,6 +338,21 @@ async fn people(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn why_a_flow_was_suspended_is_told_also_when_its_details_were_not_read() {
+        let flow = json!({"name": "00000000-0000-4000-8000-00000000004a", "properties": {
+            "state": "Suspended", "flowSuspensionReason": "Contoso policy"}});
+        let row = Row {
+            reference: "service:A".to_owned(),
+            flow: Some(Flow::read(Surface::Service, &flow).unwrap()),
+            details: None,
+            recent: None,
+            creator: None,
+        };
+        assert_eq!(row.document()["suspension_reason"], "Contoso policy");
+        assert!(row.document()["recent_runs"].is_null());
+    }
 
     #[test]
     fn of_two_rows_for_one_flow_the_one_that_was_read_stays() {

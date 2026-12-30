@@ -562,7 +562,7 @@ class Cleaner:
             own = re.sub(r"(?<!\w)(?:" + "|".join(sorted(tables.CODES)) + r")(?!\w)", " ", own)
             self.sentences.append((at, own))
             # The only numbers that `paflow` says are a status, after `HTTP`, and how long runs are kept.
-            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b|\bin 1 place:|^1 flow uses it: ", " ", own)
+            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b|\bthe newest 10 runs\b|\bin 1 place:|^1 flow uses it: ", " ", own)
             if re.search(r"\d", plain):
                 return self.stop(at, "a number that is not a status")
             if re.search(r"[^\w .,:;()'\"/<>=|_-]", plain):
