@@ -1445,7 +1445,8 @@ plan and in the result.
     from the copy, and the plan names it. A file in which no step uses one any more is refused, because the service then
     takes it away, also when it is sent (Observed 2026-12-30). Where no step of the flow as it is names it either, in a form that `paflow` knows, the plan says that instead.
   - `applied` needs a read with exactly the definition and the references that were sent, and all the rest as before, but for what the service works out by itself.
-    With the definition and another rest it is `partially_applied`, or `changed_by_other` when the service refused. A refused request can move the time of the last
+    When the definition or the references came to be as asked and another part is not, it is `partially_applied`, or `changed_by_other` when the service refused
+    or when nothing that was asked for is new. A refused request can move the time of the last
     change and nothing else (Observed 2026-12-30), and that is `rejected_unchanged`.
   - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. A share with a
     group does not count, because the answer does not tell who is in it. That a co-owner's request is taken is an Assumption: the tenant made for tests has nobody
