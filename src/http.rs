@@ -634,6 +634,14 @@ impl Transport {
                 let refusal = || {
                     let mut refusal = self.refusal(route, &host, &reply, Duration::ZERO);
                     if request.shown == Shown::Not {
+                        // One of Dataverse's own numbers, and nothing that
+                        // could be the value.
+                        let number = refusal.code.strip_prefix("0x");
+                        if !number.is_some_and(|number| {
+                            number.len() == 8 && number.bytes().all(|b| b.is_ascii_hexdigit())
+                        }) {
+                            refusal.code.clear();
+                        }
                         refusal.message =
                             "its words are left out, because they could repeat the value"
                                 .to_owned();

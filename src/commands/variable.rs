@@ -158,7 +158,7 @@ impl Users {
     pub fn read(found: &Dependents, caller: Option<&Guid>) -> Result<Self> {
         let theirs = |flow: &&Flow| flow.owner.as_ref() != caller;
         if caller.is_some() {
-            let strange = found.flows.iter().filter(theirs).count() + found.hidden;
+            let strange = found.flows.iter().filter(theirs).count() + found.hidden.len();
             if strange > 0 || !found.others.is_empty() {
                 return Err(PaflowError::NotSent(format!(
                     "flows of other people, or other things, use it too: {}. Only your own flows \
@@ -176,7 +176,7 @@ impl Users {
                 format!("\"{name}\" ({})", flow.state.as_str())
             })
             .collect();
-        let mut sentence = match found.flows.len() + found.hidden {
+        let mut sentence = match found.flows.len() + found.hidden.len() {
             0 => "No flow uses it.".to_owned(),
             1 => "1 flow uses it".to_owned(),
             count => format!("{count} flows use it"),
@@ -187,14 +187,14 @@ impl Users {
                 sentence.push_str(&format!(", and {} more", found.flows.len() - NAMED));
             }
             sentence.push('.');
-        } else if found.hidden > 0 {
+        } else if !found.hidden.is_empty() {
             sentence.push('.');
         }
         let mut warnings = Vec::new();
-        if found.hidden > 0 {
+        if !found.hidden.is_empty() {
             warnings.push(format!(
                 "of those that use it, this account may not read {}. They are not named",
-                found.hidden
+                found.hidden.len()
             ));
         }
         for (kind, count) in &found.others {
@@ -296,7 +296,7 @@ pub async fn set(
             ("new value", shown(Some(wanted))),
         ]);
         let mut warnings = users.warnings;
-        if !uses.flows.is_empty() || uses.hidden > 0 {
+        if !uses.flows.is_empty() || !uses.hidden.is_empty() {
             warnings.push(
                 "a flow that is on takes the new value by itself, though not at once. It took up to a \
                  minute when that was tried"

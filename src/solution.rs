@@ -216,7 +216,7 @@ pub struct SetValue {
 pub struct Dependents {
     pub flows: Vec<Flow>,
     /// Rows that this account is not shown. They can be flows.
-    pub hidden: usize,
+    pub hidden: Vec<Guid>,
     /// How many of each other type of component.
     pub others: BTreeMap<u64, usize>,
     /// The type and the id of each.
@@ -353,6 +353,7 @@ impl<'a> Organisation<'a> {
         let mut ids = parts.read(|record| id(record, "objectid"))?;
         ids.retain(|id| seen.insert(id.clone()));
         let (rows, missing) = self.flows_of(&mut parts, &ids).await?;
+        let missing = missing.len();
         let covers = "the flows that this solution has as its parts and that your security roles \
                       let you read";
         let mut outcome = Self::outcome(&parts, covers);
@@ -367,13 +368,13 @@ impl<'a> Organisation<'a> {
         Ok(Rows { rows, outcome })
     }
 
-    /// The flows among these rows of the `workflow` table, by name, and how many
+    /// The flows among these rows of the `workflow` table, by name, and which
     /// of the ids this account was shown nothing for. What was not read to its
     /// end is told in `parts`, and is in neither.
-    async fn flows_of(&self, parts: &mut Listing, ids: &[Guid]) -> Result<(Vec<Flow>, usize)> {
+    async fn flows_of(&self, parts: &mut Listing, ids: &[Guid]) -> Result<(Vec<Flow>, Vec<Guid>)> {
         let transport = &self.session.transport;
         let mut found = HashSet::new();
-        let mut twice = false;
+        let (mut seen, mut twice) = (HashSet::new(), false);
         let mut rows = Vec::new();
         let mut asked: Vec<&Guid> = Vec::new();
         for chunk in ids.chunks(CHUNK) {
@@ -403,14 +404,10 @@ impl<'a> Organisation<'a> {
                 parts.stopped.clone_from(&listing.stopped);
             }
             for (id, has_kind, flow) in read {
-                if !has_kind {
-                    continue;
-                }
-                if found.insert(id) {
+                // Two need not agree, on who owns it for one.
+                twice |= !seen.insert(id.clone());
+                if has_kind && found.insert(id) {
                     rows.extend(flow);
-                } else {
-                    // The two need not agree, on who owns it for one.
-                    twice = true;
                 }
             }
             // Of a list that was cut, nobody knows what the rest would show.
@@ -419,7 +416,8 @@ impl<'a> Organisation<'a> {
             }
         }
         rows.sort_by(|one, other| one.name.cmp(&other.name));
-        let missing = asked.iter().filter(|id| !found.contains(**id)).count();
+        let missing = asked.into_iter().filter(|id| !found.contains(*id));
+        let missing = missing.cloned().collect();
         if twice && parts.stopped.is_none() {
             parts.stopped = Some("Dataverse gave one row twice".to_owned());
         }
@@ -463,7 +461,7 @@ impl<'a> Organisation<'a> {
         }
         let mut others = BTreeMap::new();
         // Classic workflows are in the table of the flows.
-        let classic = ids.len() - flows.len() - hidden;
+        let classic = ids.len() - flows.len() - hidden.len();
         if classic > 0 {
             others.insert(u64::from(WORKFLOW), classic);
         }

@@ -120,6 +120,7 @@ class Run:
         if self.writes and "--dry-run" in args and expect == 0:
             if command == "set":
                 self.made_for_tests(shown, self.variable, "variable", "paflow_")
+                self.one_of_the_two_texts(number)
             else:
                 self.made_for_tests(shown, self.filled(reference).partition(":")[2])
             if command.endswith("-co-owner"):
@@ -156,6 +157,21 @@ class Run:
         if said and set(said) == {(self.service_id, self.fill["{flow}"])}:
             return
         print("  BAD the two ids of the flow are not of one flow")
+        self.good = False
+        raise Stopped
+
+    def one_of_the_two_texts(self, number):
+        """Stops when the variable held anything but a text of this project in this step: somebody else changed it since."""
+        held = []
+        for file in self.raw.glob(f"{number:03}-*.json"):
+            exchange = json.loads(file.read_text())
+            if exchange.get("target", "").partition("?")[0].endswith("/environmentvariablevalues"):
+                record = (exchange.get("response") or {}).get("json")
+                rows = record.get("value") if isinstance(record, dict) else None
+                held += [row.get("value") for row in rows] if rows else [None]
+        if held and all(text in tables.VALUE_TEXTS for text in held):
+            return
+        print("  BAD the variable has another value, so somebody else changed it")
         self.good = False
         raise Stopped
 

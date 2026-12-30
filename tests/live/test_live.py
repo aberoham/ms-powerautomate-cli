@@ -752,6 +752,17 @@ class Recording(Folder):
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, (verb, at, body, version))
 
+    def test_a_value_of_somebody_else_is_not_replaced(self):
+        for rows, passes in [([{"value": tables.VALUE_TEXTS[1]}], True), ([{"value": "a third"}], False), ([{"value": None}], False), ([], False)]:
+            read = exchange("/api/data/v9.2/environmentvariablevalues?$filter=x", {"value": rows}, host=HOST)
+            (self.folder / "001-00001.json").write_text(json.dumps(read))
+            one = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            if passes:
+                one.one_of_the_two_texts(1)
+                continue
+            with self.assertRaises(run.Stopped):
+                one.one_of_the_two_texts(1)
+
     def test_a_co_owner_gets_the_permit_of_the_plan_for_that_person(self):
         permits = []
 

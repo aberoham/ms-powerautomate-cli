@@ -3842,13 +3842,24 @@ async fn w52_what_dataverse_says_in_two_ways_or_not_at_all_is_a_refusal() {
         assert!(told["results"]["plan"].is_null(), "{told}");
         assert!(!told.to_string().contains("planted-"), "{told}");
     }
-    // One flow twice, with two owners.
+    // One flow twice, with two owners, and once without saying what it is.
     let mut strange = row(1, 3);
     strange["_ownerid_value"] = json!(STRANGER);
+    let mut vague = strange.clone();
+    vague.as_object_mut().unwrap().remove("category");
     let set = || vec![set_here("planted-old", 7)];
-    let world = variable("write", 0, set(), MINE, vec![row(1, 3), strange], taken()).await;
-    let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
-    assert!(told.to_string().contains("one row twice"), "{told}");
+    for other in [strange, vague] {
+        let world = variable("write", 0, set(), MINE, vec![row(1, 3), other], taken()).await;
+        let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+        assert!(told.to_string().contains("one row twice"), "{told}");
+    }
+    // A code that could be the value is not told either.
+    let body = json!({"error": {"code": "plantedcode", "message": "no"}});
+    let refusal = ResponseTemplate::new(400).set_body_json(body);
+    let world = variable("write", 0, set(), MINE, vec![row(1, 3)], refusal).await;
+    let told = approved_give(&world, false, "plantedcode", 1).await;
+    assert_eq!(told["results"]["write"], "rejected_unchanged", "{told}");
+    assert!(!told.to_string().contains("plantedcode"), "{told}");
 
     // What could not be read, and is no flow once it can, is another plan.
     let uses: &[(u32, &str)] = &[(29, OTHER)];
@@ -3859,6 +3870,22 @@ async fn w52_what_dataverse_says_in_two_ways_or_not_at_all_is_a_refusal() {
     let plan = give(&world, true, "planted-new", &["--dry-run"], 0).await;
     let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
     let world = variable("admin-write", 0, set(), uses, vec![classic], taken()).await;
+    let more = ["--yes", "--expect-digest", digest];
+    let told = give(&world, true, "planted-new", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+
+    // Nor may two of them change places.
+    let uses: &[(u32, &str)] = &[(29, FLOW), (29, OTHER)];
+    let classic = |id: &str| {
+        let mut row = row(1, 3);
+        row["workflowid"] = json!(id);
+        row["category"] = json!(0);
+        vec![row]
+    };
+    let world = variable("admin-write", 0, set(), uses, classic(FLOW), taken()).await;
+    let plan = give(&world, true, "planted-new", &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let world = variable("admin-write", 0, set(), uses, classic(OTHER), taken()).await;
     let more = ["--yes", "--expect-digest", digest];
     let told = give(&world, true, "planted-new", &more, 1).await;
     assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
