@@ -1798,6 +1798,9 @@ async fn w46_a_deleted_flow_is_brought_back_by_one_request_and_read_back() {
 async fn w46_nothing_is_sent_for_a_flow_that_is_not_plainly_deleted() {
     let mut with_row = deleted(FLOW, "Alpha");
     with_row["properties"]["workflowEntityId"] = json!(OTHER);
+    // The same flow under another name, with a row.
+    let mut beside = deleted(FLOW, "Beta");
+    beside["properties"]["workflowEntityId"] = json!(OTHER);
     let without = |field: &str| {
         let mut gone = deleted(FLOW, "Alpha");
         gone["properties"].as_object_mut().unwrap().remove(field);
@@ -1823,6 +1826,8 @@ async fn w46_nothing_is_sent_for_a_flow_that_is_not_plainly_deleted() {
         ),
         (without("state"), 1, None),
         (without("creator"), 1, None),
+        (without("isManaged"), 1, None),
+        (json!([deleted(FLOW, "Alpha"), beside]), 1, None),
         (without("lastModifiedTime"), 1, None),
     ] {
         let world = administrator(false).await;

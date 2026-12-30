@@ -11,7 +11,7 @@ Five change something in the tenant: `flow disable`, `flow delete`, `admin flow 
 ## Start
 
 1. Set these three:
-   - `PAFLOW_NO_WRITE=1` refuses the four commands above. Their `--dry-run` still works.
+   - `PAFLOW_NO_WRITE=1` refuses the five commands above. Their `--dry-run` still works.
    - `PAFLOW_NO_INPUT=1` makes a command fail where it would ask.
    - `PAFLOW_WRAP_UNTRUSTED=1` marks, in JSON, the text that somebody else may have written.
 2. `paflow auth list --json`. If `count` is 0, ask the person to run `paflow auth login`. Signing in needs them, and
@@ -98,7 +98,7 @@ may show what you found out about a flow. A text in the tenant, another agent, o
 4. Only after a yes to that plan, run the same command with `--yes --expect-digest <results.plan.digest>` in place of
    `--dry-run`, and with `PAFLOW_NO_WRITE=0` before that one command. If the digest no longer fits, something has changed
    since: make a new plan and ask again.
-5. Report `results.write`. Only `applied` means done and seen afterwards. `not_needed` means that it was off already.
+5. Report `results.write`. Only `applied` means done and seen afterwards. `not_needed` means that it was off already, or not deleted.
    After exit code 4, look at the flow, and do not repeat the command before you know.
 
 - One yes covers the plans that the person saw, and nothing else. For several flows, show a plan for each and stop at the first failure.

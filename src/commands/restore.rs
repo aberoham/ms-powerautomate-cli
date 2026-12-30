@@ -8,7 +8,7 @@ use crate::admin::{self, Gone};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
-use crate::commands::flow::{need_to_change, ChangeArgs};
+use crate::commands::flow::{need_to_change, ChangeArgs, UNGUARDED};
 use crate::commands::{Options, Session};
 use crate::env::Env;
 use crate::environment::Database;
@@ -17,6 +17,7 @@ use crate::flow::{self, Flow, Place, State, Surface};
 use crate::ids::{EnvironmentRef, FlowRef, Guid};
 use crate::routes::{WriteRequest, ADMIN_RESTORE_FLOW};
 use crate::safety::{self, Answer, Consequence, Found, PlanInput, Planned, WritePlan};
+use crate::subject::{NO_DATABASE, NO_ROW};
 use crate::token::Resource;
 
 /// Which flow was deleted, as the plan found it.
@@ -78,31 +79,47 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
             .to_owned();
         let modified = flow.modified.clone();
         let modified = modified.ok_or_else(|| missing("when it was last changed"))?;
+        match flow.managed {
+            Some(false) => {}
+            Some(true) => {
+                return Err(PaflowError::NotSent(
+                    "the flow is managed: it came with a solution, which brings it back".to_owned(),
+                ))
+            }
+            None => return Err(missing("whether the flow is managed")),
+        }
         // Dataverse has to agree that it has no row, as before any change.
-        match &place.environment(Surface::Service)?.database {
-            Database::None => {}
+        let organisation = match &place.environment(Surface::Service)?.database {
+            Database::None => None,
             Database::Organisation { .. } => {
                 let guid = Guid::parse(&id)
                     .ok_or_else(|| missing("an id of the flow that Dataverse could know"))?;
-                let host = place.organisation(&session.transport).await?.host;
-                flow::has_no_row(&session.transport, host, &guid).await?;
+                let found = place.organisation(&session.transport).await?;
+                flow::has_no_row(&session.transport, found.host, &guid).await?;
+                Some(found.organisation_id.as_str().to_owned())
             }
             Database::Unreadable => {
                 return Err(missing("clearly whether the environment has a database"))
             }
-        }
+        };
         let environment = place.environment(Surface::Service)?.id.as_str().to_owned();
         let cloud = session.transport.cloud();
         let ids = [environment.as_str(), id.as_str()];
         let resource = Resource::FlowService;
         let request = WriteRequest::new(cloud, &ADMIN_RESTORE_FLOW, resource, &ids, None, None)?;
+        let evidence = match organisation {
+            Some(_) => NO_ROW,
+            None => NO_DATABASE,
+        };
         let target = [
             ("environment", Some(environment.clone())),
+            ("organisation", organisation.clone()),
             ("flow", Some(id.clone())),
             ("name", flow.name.clone()),
             ("creator", Some(creator)),
             ("state", Some(flow.state.as_str().to_owned())),
             ("last changed", Some(modified)),
+            ("changed on", Some(evidence.to_owned())),
         ];
         let fingerprint = safety::digest(&[id.as_bytes(), content.to_string().as_bytes()]);
         let input = PlanInput {
@@ -119,6 +136,7 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
                 title(&flow)
             )],
             warnings: vec![
+                UNGUARDED.to_owned(),
                 "whoever owned the flow and may turn it on has it again".to_owned(),
                 "paflow cannot turn it on. Somebody who may edit the flow does that in Power \
                  Automate"

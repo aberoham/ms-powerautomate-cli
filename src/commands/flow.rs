@@ -750,7 +750,8 @@ pub async fn disable(
     safety::run(env, options, &session, &args.approval, plan, keep, look).await
 }
 
-const UNGUARDED: &str = "this request carries no precondition; a change made after the last read \
+pub const UNGUARDED: &str =
+    "this request carries no precondition; a change made after the last read \
                          is not detected";
 
 /// Names no id: what a service sent is never put into a command (section 7.4).
