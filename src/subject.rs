@@ -383,8 +383,9 @@ impl Subject {
             ("managed", managed),
             (
                 "kind",
-                self.states_no_kind()
-                    .then(|| "not stated in Dataverse".to_owned()),
+                self.states_no_kind().then(|| {
+                    "not stated in Dataverse, so it could be a flow of Copilot Studio".to_owned()
+                }),
             ),
             ("state", Some(self.flow.state.as_str().to_owned())),
             ("changed on", Some(evidence.to_owned())),
