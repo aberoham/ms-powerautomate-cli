@@ -6,6 +6,8 @@ mod support;
 #[path = "support/world.rs"]
 mod world;
 
+use std::collections::BTreeSet;
+
 use ms_powerautomate_cli::capability::Need;
 use ms_powerautomate_cli::cli::{needed_by, samples};
 use ms_powerautomate_cli::credential::ResourceName;
@@ -199,24 +201,25 @@ async fn each_command_says_which_service_is_missing_and_changes_nothing() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The first of each group is enough: none asks for one that it did not name.
+/// One service of each group is enough: none asks for one that it did not name.
 #[tokio::test]
 async fn what_a_command_names_is_all_that_it_needs() {
     let mut wrong = Vec::new();
     for (line, flow, groups) in cases() {
-        for last in [false, true] {
-            let pick = |group: &&[ResourceName]| match last {
-                true => group[group.len() - 1].as_str(),
-                false => group[0].as_str(),
+        let mut choices: BTreeSet<BTreeSet<&str>> = BTreeSet::from([BTreeSet::new()]);
+        for group in groups {
+            let with = |chosen: &BTreeSet<&'static str>| {
+                let one =
+                    |name: &ResourceName| chosen.iter().copied().chain([name.as_str()]).collect();
+                group.iter().map(one).collect::<Vec<_>>()
             };
-            let services: Vec<&str> = groups.iter().map(pick).collect();
-            let ran = run(
-                &line,
-                &flow,
-                &with(&services, services.contains(&"dataverse")).await,
-            )
-            .await;
-            if ran.text.contains("SignInNeeded") {
+            choices = choices.iter().flat_map(with).collect();
+        }
+        for services in choices {
+            let services: Vec<&str> = services.into_iter().collect();
+            let world = with(&services, services.contains(&"dataverse")).await;
+            let ran = run(&line, &flow, &world).await;
+            if ran.text.contains("SignInNeeded") || ran.text.contains("not-consented") {
                 wrong.push(format!("{line} ({flow}) with {services:?}: {}", ran.text));
             }
         }
