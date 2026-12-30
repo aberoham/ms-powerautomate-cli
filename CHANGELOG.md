@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.8
 
 - `paflow admin flow overview` shows chosen flows with what starts each, its last run, how many of its newest ten runs failed, and whether Dataverse has
   its creator as disabled.
