@@ -656,6 +656,52 @@ class Recording(Folder):
             with self.assertRaises(run.Stopped), mock.patch("builtins.print"):
                 run.another_text(json.dumps({"content": content(text)}))
 
+    def test_the_reads_of_who_has_a_flow_are_not_shortened(self):
+        def row(who, role):
+            return {"name": who, "properties": {"roleName": role, "principal": {"id": who, "type": "User"}}}
+
+        recorder = addon.Recorder(self.folder, True)
+        flow = "/providers/Microsoft.ProcessSimple/scopes/admin/environments/e/flows/f"
+        for path, rows, kept in [
+                (f"{flow}/permissions?x=1", [row("a", "Owner"), row("b", "CanEdit"), row("c", "CanEdit")], 3),
+                ("/api/data/v9.2/systemusers?$filter=x", [{"systemuserid": "a", "fullname": "A"}, {"systemuserid": "b", "fullname": "B"}], 2),
+                (flow.replace("/flows/f", "/v2/flows"), [{"name": "a"}, {"name": "b"}], 1)]:
+            # And not in the next read of the same step either.
+            for _ in range(2):
+                request = self.flow(FLOW, "GET")
+                request.request.path = path
+                request.response = types.SimpleNamespace(content=json.dumps({"value": rows}).encode())
+                recorder.shorten(request, "001")
+                self.assertEqual(kept, len(json.loads(request.response.content)["value"]), path)
+                kept = kept if kept > 1 else 0
+
+    def test_a_recorded_co_owner_is_cleaned(self):
+        me, there = SETTINGS.user_id, planted("the person in Dataverse")
+        base = f"/providers/Microsoft.ProcessSimple/scopes/admin/environments/{SETTINGS.env_id}/flows/{SETTINGS.flow_id}"
+        body = {"put": [{"properties": {"principal": {"id": me, "type": "User"}, "roleName": "CanEdit"}}]}
+        rights = max(tables.RIGHTS, key=len)
+        share = urllib.parse.quote(json.dumps({"@odata.id": f"workflows({SETTINGS.flow_id})"}, separators=(",", ":")))
+        users = urllib.parse.urlencode({"$select": tables.USER_COLUMNS, "$filter": f"azureactivedirectoryobjectid eq {me}"})
+        steps = [step(["admin", "flow", "add-co-owner", "{env}", "workflow:{flow}", "--user", "{person}", "--yes"], [
+            exchange(f"/api/data/v9.2/systemusers?{users}", {"value": [{
+                "systemuserid": there, "ownerid": there, "fullname": "Dana Quill", "isdisabled": False, "azureactivedirectoryobjectid": me}]}, host=HOST),
+            exchange(f"/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)?@flow={share}", {"PrincipalAccesses": [{
+                "AccessMask": rights, "Principal": {"@odata.type": "#Microsoft.Dynamics.CRM.systemuser", "ownerid": there}}]}, host=HOST),
+            exchange(f"{base}/permissions?api-version=2016-11-01", {"value": [{"name": me, "properties": {
+                "roleName": "CanEdit", "principal": {"id": me, "type": "User"}}}]}, host=FLOW),
+            exchange(f"{base}/modifyPermissions?api-version=2016-11-01", None, host=FLOW, method="POST", request={"json": body}),
+        ], {"write": "applied", "delivered": "yes", "read": "as-intended", "answer": {"kind": "accepted", "status": 200}, "plan": {
+            "command": "admin flow add-co-owner", "method": "POST", "body": body,
+            "target": {"flow": SETTINGS.flow_id, "name": SETTINGS.flow_name, "person": "Dana Quill", "person's id": me},
+            "effects": [f'Makes "Dana Quill" a co-owner of "{SETTINGS.flow_name}", in the flow service and in Dataverse.'],
+            "warnings": ["a co-owner can read, change, turn on, share and delete the flow, and see its runs with what was in them"]}})]
+        document, problems = self.cleaned(steps)
+        self.assertEqual([], [(str(problem), problem.shown) for problem in problems])
+        text = json.dumps(document).casefold()
+        for value in ("quill", me, there, SETTINGS.flow_id):
+            self.assertNotIn(value.casefold(), text)
+        self.assertIn("modifypermissions", text)
+
     def test_only_the_person_who_is_signed_in_becomes_a_co_owner(self):
         path = tables.MODIFY.replace("{id}", "{}")
         ours = path.format(SETTINGS.env_id, SETTINGS.flow_id)

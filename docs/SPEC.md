@@ -1451,9 +1451,14 @@ back. Built 2026-12-30, and not yet run live.
   Both have to answer in full.
 - **The plan names the person,** by the name that Dataverse has for the id. Somebody whom Dataverse does not know there, or without a name, is refused, and so
   are an application and, for adding, an account that is not plainly enabled. Somebody who left can be removed.
-- **Only plain cases.** The owner is refused, and so is anybody who has the flow in another way than as a co-owner in both services.
-- `applied` needs both services to show it, and everybody else as before. A share that only one shows at the deadline is `changed_by_other`.
-- **Not for a maker's own flow,** and not for a flow without a row: with a person neither was tried. That the permission `User` of the
+- **Only plain cases.** A co-owner is a person with `CanEdit` on the flow service and just those eight rights in Dataverse, the same person by both ids. The
+  owner is refused, and so is anybody who has the flow in another way: a share with fewer rights is called `CanEdit` too.
+- **For adding, Dataverse has to say which connections the flow uses,** or that it uses none.
+- **No copy is saved before a co-owner is removed.** Nothing of the flow's content goes. The plan, which is in the result, has the person's id, and
+  `add-co-owner` gives the same share again.
+- `applied` needs both services to show it, and everybody else as they were. A share that only one of them shows is waited for, and is
+  `changed_by_other` at the deadline.
+- **There is no form for makers,** and none for a flow without a row: with a person neither was tried. That the permission `User` of the
   registration is enough for it is an Assumption, since another client made the requests that were observed.
 
 **Later, each when its question is answered.**

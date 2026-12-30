@@ -253,7 +253,7 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
   service's `permissions`.** A share made in the portal, as co-owner or run-only, was not seen: the tenant has no second person
   with a licence.
 - `modifyPermissions` with a service principal as `CanEdit` answered 200 and changed nothing.
-- **A person as co-owner,** by the administrators' `modifyPermissions` on a flow with a row: `CanEdit` gives them a share in Dataverse with
+- **A person as co-owner,** by the administrators' `modifyPermissions` on a flow with a row, which answers 200: `CanEdit` gives them a share in Dataverse with
   `ReadAccess`, `WriteAccess`, `AppendAccess`, `AppendToAccess`, `CreateAccess`, `DeleteAccess`, `ShareAccess` and `AssignAccess`, and `CanView` one with
   `ReadAccess` alone. Taking it back removes it from both. The person is named by their Entra id. One that does not exist gets 400 with
   `XrmApplyUserFailed`, and the type `Team` 400 with `InvalidRequestContent`. `GrantAccess` in Dataverse with read and write alone shows as `CanEdit` too.

@@ -194,10 +194,11 @@ plan shows the name that Dataverse has for it. **Read that name before you appro
   `--accept-unconditional`. The plan stands for the flow and for everybody who has it: if either changes, nothing is sent.
 - Only a flow with a row in Dataverse, and only a person whom Dataverse knows in that environment. Nobody has tried others. An application is
   refused, because the service says yes to one and changes nothing (Observed 2026-12-29).
-- A person who may only read the flow, or whom only one of the two services knows, is refused, and `paflow admin flow owners` shows how they have it.
+- A person who has the flow in another way, such as to read it, with fewer rights, or on one of the two services alone, is refused, and `paflow admin flow owners` shows how they have it.
 - Taking it back leaves what a team, a security role or an app gives them, what they changed, and whom they gave the flow to.
 
-`applied` means that both services show the co-owner, or neither does any more, and that nobody else came or went meanwhile.
+`applied` means that both services show the co-owner, or neither does any more, and that everybody else has the flow as before.
+No copy is saved: the result has the id of the person, and the other command undoes it.
 
 ## Bringing back a deleted flow
 

@@ -259,9 +259,10 @@ PERMISSION = {
     "name": "id", "id": "permission", "type": {"/providers/Microsoft.ProcessSimple/environments/flows/permissions"},
     "properties": {"roleName": {"Owner", "CanEdit"}, "permissionType": {"Principal"}, "principal": {"id": "id", "type": {"User"}, "tenantId": "id"}},
 }
-RIGHTS = {"ReadAccess, WriteAccess"}
+EACH_RIGHT = {"ReadAccess", "WriteAccess", "AppendAccess", "AppendToAccess", "CreateAccess", "DeleteAccess", "ShareAccess", "AssignAccess"}
+RIGHTS = {"ReadAccess, WriteAccess", "ReadAccess, WriteAccess, AppendAccess, AppendToAccess, CreateAccess, DeleteAccess, ShareAccess, AssignAccess"}
 SHARES = {"@odata.context": "context", "PrincipalAccesses": [{"AccessMask": RIGHTS, "Principal": {
-    "@odata.type": {"#Microsoft.Dynamics.CRM.team"}, "ownerid": "id"}}]}
+    "@odata.type": {"#Microsoft.Dynamics.CRM.team", "#Microsoft.Dynamics.CRM.systemuser"}, "ownerid": "id"}}]}
 USER_COLUMNS = "systemuserid,fullname,isdisabled,applicationid,azureactivedirectoryobjectid"
 TEAM_COLUMNS = "teamid,name,azureactivedirectoryobjectid"
 USER = {"@odata.etag": "etag", "systemuserid": "id", "ownerid": "id", "fullname": "name", "isdisabled": "flag", "applicationid": "id",
@@ -323,6 +324,7 @@ ROUTES = [
     Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/stop", {}),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", {}),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", {}),
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/modifyPermissions", {}),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", {}),
 ]
 
@@ -349,6 +351,8 @@ class Change:
 THE_DEFINITION = "the definition"
 # Stands for the id in Entra of the person who is signed in.
 THE_PERSON = "the person"
+SHARED = {"put": [{"properties": {"principal": {"id": "id", "type": {"User"}}, "roleName": {"CanEdit"}}}]}
+TAKEN_BACK = {"delete": [{"id": "id"}]}
 MODIFY = "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/modifyPermissions"
 CHANGES = [
     Change("disable", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
@@ -366,9 +370,9 @@ CHANGES = [
     Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
     Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
     Change("admin add-co-owner", "POST", "flow-service", MODIFY,
-           {"put": [{"properties": {"principal": {"id": "id", "type": {"User"}}, "roleName": {"CanEdit"}}}]},
+           SHARED,
            {"put": [{"properties": {"principal": {"id": THE_PERSON, "type": "User"}, "roleName": "CanEdit"}}]}, False, True),
-    Change("admin remove-co-owner", "POST", "flow-service", MODIFY, {"delete": [{"id": "id"}]}, {"delete": [{"id": THE_PERSON}]}, False, True),
+    Change("admin remove-co-owner", "POST", "flow-service", MODIFY, TAKEN_BACK, {"delete": [{"id": THE_PERSON}]}, False, True),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
@@ -444,7 +448,7 @@ WRITE = {
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
                     "flow enable", "admin flow enable", "flow update", "run cancel", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
-        "url": "link", "body": {**CHANGES[0].body, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
+        "url": "link", "body": {**CHANGES[0].body, **SHARED, **TAKEN_BACK, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
@@ -500,7 +504,7 @@ OUTPUT = {
     ("flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
                           "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",
                           "seen_on": [{"flow-service", "dataverse"}]}],
-    ("admin", "flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner"}, "access": [{"ReadAccess", "WriteAccess"}],
+    ("admin", "flow", "owners"): [{"name": "name", "type": {"User", "Team"}, "role": {"Owner", "CanEdit"}, "access": [EACH_RIGHT],
                           "ids": {"entra": "id", "dataverse": "id"}, "disabled": "flag",
                           "seen_on": [{"flow-service", "dataverse"}]}],
     ("solution", "list"): [{"id": "id", "name": "name", "title": "name", "version": "version", "managed": "flag", "installed_at": "time"}],

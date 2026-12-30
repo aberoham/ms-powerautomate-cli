@@ -448,6 +448,9 @@ pub enum Found {
     SomethingElse {
         ours: bool,
     },
+    /// A part of what was asked for, as while one service tells another. Waited
+    /// for, and at the deadline it is something else.
+    Halfway,
     /// It does not show it, and why.
     Unreadable(String),
 }
@@ -480,7 +483,7 @@ impl Verdict {
             (Answer::Accepted(_), Found::AsBefore) => Self::NotApplied,
             (Answer::None(_), Found::AsBefore) => Self::Unknown,
             (_, Found::SomethingElse { ours: true }) => Self::PartiallyApplied,
-            (_, Found::SomethingElse { ours: false }) => Self::ChangedByOther,
+            (_, Found::SomethingElse { ours: false } | Found::Halfway) => Self::ChangedByOther,
         }
     }
 
@@ -652,7 +655,7 @@ pub async fn run<T>(
             Found::AsIntended | Found::SomethingElse { .. } => true,
             // What was refused does not arrive later.
             Found::AsBefore => matches!(answer, Answer::Refused(_)),
-            Found::Unreadable(_) => false,
+            Found::Halfway | Found::Unreadable(_) => false,
         };
         let took = env.clock.elapsed().saturating_sub(started);
         if settled || took >= DEADLINE {
@@ -805,7 +808,7 @@ fn report(
     let (read, why) = match found {
         Found::AsBefore => ("as-before", None),
         Found::AsIntended => ("as-intended", None),
-        Found::SomethingElse { .. } => ("something-else", None),
+        Found::SomethingElse { .. } | Found::Halfway => ("something-else", None),
         Found::Unreadable(why) => ("unreadable", Some(why)),
     };
     if options.output.format == OutputFormat::Json {

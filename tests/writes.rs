@@ -2977,7 +2977,9 @@ async fn w50_somebody_elses_flow_and_no_write_are_refused() {
 /// A person as Entra knows them, and as Dataverse does.
 const COLLEAGUE: &str = "00000000-0000-4000-8000-0000000000c1";
 const COLLEAGUE_THERE: &str = "00000000-0000-4000-8000-0000000000c2";
-const EDITS: &str = "ReadAccess, WriteAccess, ShareAccess";
+const EDITS: &str =
+    "ReadAccess, WriteAccess, AppendAccess, AppendToAccess, CreateAccess, DeleteAccess, \
+                     ShareAccess, AssignAccess";
 
 /// Who has the flow beside its owner, on each service: an id and a role, or rights.
 #[derive(Clone, Default)]
@@ -2995,16 +2997,28 @@ impl Given {
     }
 }
 
-type Shared = Arc<std::sync::Mutex<Given>>;
+/// What is there now, and what each later look at both services finds.
+type Shared = Arc<std::sync::Mutex<Vec<Given>>>;
 
 /// A stranger's flow with a row. What it is shared with is `before`, and
-/// `after` once a request to change that was sent, which gets `response`.
+/// `after`, in turn, once a request to change that was sent, which gets `response`.
+/// What the row says of its connections: one, by its reference.
+const CONNECTED: &str = r#"{"properties":{"definition":{},"connectionReferences":{"shared_a":{
+    "connection":{"connectionReferenceLogicalName":"contoso_a"},"api":{"name":"shared_a"}}}}}"#;
+
+impl From<Given> for Vec<Given> {
+    fn from(one: Given) -> Self {
+        vec![one]
+    }
+}
+
 async fn with_shares(
     before: Given,
-    after: Given,
+    after: impl Into<Vec<Given>>,
     person: Value,
     response: ResponseTemplate,
 ) -> World {
+    let after = after.into();
     let world = administrator(true).await;
     answer(
         &world.flow,
@@ -3016,8 +3030,9 @@ async fn with_shares(
     .await;
     let mut flow = row(1, 7);
     flow["_ownerid_value"] = json!(STRANGER);
+    flow["clientdata"] = json!(CONNECTED);
     reads(&world.dataverse, &row_path(), vec![Some(flow)]).await;
-    let state: Shared = Arc::new(std::sync::Mutex::new(before));
+    let state: Shared = Arc::new(std::sync::Mutex::new(vec![before]));
     let now = state.clone();
     let permissions = move |_: &Request| {
         let one = |(id, role): &(&str, &str)| {
@@ -3026,7 +3041,7 @@ async fn with_shares(
             }})
         };
         let mut all = vec![one(&(OTHER, "Owner"))];
-        all.extend(now.lock().unwrap().service.iter().map(one));
+        all.extend(now.lock().unwrap()[0].service.iter().map(one));
         ResponseTemplate::new(200).set_body_json(json!({"value": all}))
     };
     Mock::given(method("GET"))
@@ -3037,7 +3052,11 @@ async fn with_shares(
     let now = state.clone();
     let shares = move |_: &Request| {
         let one = |(id, rights): &(&str, &str)| json!({"AccessMask": rights, "Principal": {"ownerid": id}});
-        let all: Vec<Value> = now.lock().unwrap().dataverse.iter().map(one).collect();
+        let mut now = now.lock().unwrap();
+        let all: Vec<Value> = now[0].dataverse.iter().map(one).collect();
+        if now.len() > 1 {
+            now.remove(0);
+        }
         ResponseTemplate::new(200).set_body_json(json!({"PrincipalAccesses": all}))
     };
     Mock::given(method("GET"))
@@ -3143,6 +3162,8 @@ async fn w51_a_person_is_made_a_co_owner_by_one_request_and_taken_back_by_anothe
         assert_eq!(plan["target"]["person"], "Alex Example");
         assert_eq!(plan["target"]["person's id"], COLLEAGUE);
         assert_eq!(plan["target"]["owner"], STRANGER);
+        let connections = plan["target"]["connections"].to_string();
+        assert!(connections.contains("contoso_a"), "{connections}");
         assert_eq!(plan["body"], body);
         let effects = plan["effects"].to_string();
         assert!(effects.contains("Alex Example"), "{effects}");
@@ -3194,10 +3215,25 @@ async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
         (another, ok(), 4, "changed_by_other"),
         (Given::co_owner(), refused(), 4, "changed_by_other"),
     ] {
+        let after = vec![after];
         let world = with_shares(Given::default(), after, colleague(), response).await;
         let told = approved_share(&world, "add-co-owner", code).await;
         assert_eq!(told["results"]["write"], verdict, "{told}");
         assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+    // One service knows it a moment before the other.
+    for (what, before, after) in [
+        ("add-co-owner", Given::default(), Given::co_owner()),
+        ("remove-co-owner", Given::co_owner(), Given::default()),
+    ] {
+        let half = Given {
+            dataverse: vec![],
+            ..Given::co_owner()
+        };
+        let after = vec![half, after];
+        let world = with_shares(before, after, colleague(), ok()).await;
+        let told = approved_share(&world, what, 0).await;
+        assert_eq!(told["results"]["write"], "applied", "{what}");
     }
 }
 
@@ -3220,8 +3256,21 @@ async fn w51_nothing_is_sent_for_somebody_who_is_not_plainly_known() {
         service: vec![],
         ..Given::co_owner()
     };
+    // The service calls this `CanEdit` too.
+    let narrow = Given {
+        dataverse: vec![(COLLEAGUE_THERE, "ReadAccess, WriteAccess")],
+        ..Given::co_owner()
+    };
+    // Another row of Dataverse has the share.
+    let elsewhere = Given {
+        dataverse: vec![(STRANGER, EDITS)],
+        ..Given::co_owner()
+    };
     let ok = || ResponseTemplate::new(200);
     for (person, given, what, why) in [
+        (colleague(), narrow.clone(), "add-co-owner", "another way"),
+        (colleague(), narrow, "remove-co-owner", "another way"),
+        (colleague(), elsewhere, "remove-co-owner", "another way"),
         (gone, Given::default(), "add-co-owner", "no person"),
         (
             with("isdisabled", json!(true)),
@@ -3311,6 +3360,20 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
     let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
     let message = told["error"]["message"].to_string();
     assert!(message.contains("did not say in full"), "{message}");
+
+    // Whose connections somebody could use has to be known, or that there are none.
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let mut silent = row(1, 7);
+    silent["_ownerid_value"] = json!(STRANGER);
+    Mock::given(method("GET"))
+        .and(path(row_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(silent))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+    let message = told["error"]["message"].to_string();
+    assert!(message.contains("which connections"), "{message}");
 
     // Whoever has it is a part of what was approved.
     let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;

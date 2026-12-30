@@ -27,6 +27,24 @@ use crate::token::Resource;
 
 /// The role of a co-owner, in the service's words.
 const CO_OWNER: &str = "CanEdit";
+/// What a co-owner gets in Dataverse (Observed 2026-12-29). A share with fewer
+/// rights has the same role on the flow service.
+const RIGHTS: [&str; 8] = [
+    "ReadAccess",
+    "WriteAccess",
+    "AppendAccess",
+    "AppendToAccess",
+    "CreateAccess",
+    "DeleteAccess",
+    "ShareAccess",
+    "AssignAccess",
+];
+
+/// One person, by both of their ids.
+struct Who {
+    entra: Guid,
+    there: Guid,
+}
 
 #[derive(Debug, Clone, Args)]
 pub struct CoOwnerArgs {
@@ -78,7 +96,7 @@ struct Shares {
 }
 
 impl Shares {
-    async fn read(session: &Session, place: &Place, row: &WorkflowId, who: &Guid) -> Result<Self> {
+    async fn read(session: &Session, place: &Place, row: &WorkflowId, who: &Who) -> Result<Self> {
         let flow = FlowRef::Workflow(row.clone());
         let (_, found) = connection::owners(session, place, &flow, true).await?;
         if !found.outcome.complete {
@@ -91,26 +109,31 @@ impl Shares {
         Ok(Self::of(&found.rows, who))
     }
 
-    fn of(rows: &[Owner], who: &Guid) -> Self {
-        let theirs = |row: &&Owner| {
-            let entra = row.entra.as_deref();
-            entra.is_some_and(|id| id.eq_ignore_ascii_case(who.as_str()))
+    fn of(rows: &[Owner], who: &Who) -> Self {
+        let is = |id: &Option<String>, known: &Guid| {
+            let id = id.as_deref();
+            id.is_some_and(|id| id.eq_ignore_ascii_case(known.as_str()))
         };
+        // By either id: a row that has only one of the two is no plain case.
+        let theirs = |row: &&Owner| is(&row.entra, &who.entra) || is(&row.dataverse, &who.there);
         let (mine, others): (Vec<&Owner>, Vec<&Owner>) = rows.iter().partition(theirs);
         let list = |rows: &[&Owner]| {
             let mut all: Vec<String> = rows.iter().map(|row| row.document().to_string()).collect();
             all.sort();
             all
         };
-        let edits = |row: &Owner| {
-            let may = |right: &str| row.access.iter().any(|had| had == right);
-            may("ReadAccess") && may("WriteAccess")
+        let whole = |row: &Owner| {
+            let same = is(&row.entra, &who.entra) && is(&row.dataverse, &who.there);
+            let all = RIGHTS
+                .iter()
+                .all(|right| row.access.iter().any(|had| had == right));
+            same && row.kind.as_deref() == Some("User") && all && row.access.len() == RIGHTS.len()
         };
         let has = match mine[..] {
             [] => Has::Nothing,
             [row] => match row.role.as_deref() {
                 Some("Owner") => Has::Owner,
-                Some(CO_OWNER) if edits(row) => Has::CoOwner,
+                Some(CO_OWNER) if whole(row) => Has::CoOwner,
                 _ => Has::Other,
             },
             _ if mine.iter().any(|row| row.role.as_deref() == Some("Owner")) => Has::Owner,
@@ -128,6 +151,7 @@ impl Shares {
 struct Before {
     place: Place,
     row: WorkflowId,
+    who: Who,
     others: Vec<String>,
 }
 
@@ -152,7 +176,7 @@ pub async fn change(
     let approval = &args.enable.change.approval;
     safety::allowed(options, &session.credential, true, approval.dry_run())?;
     args.need(options.target(None))?;
-    let who = args.person()?;
+    let entra = args.person()?;
     let (target, reference): (EnvironmentRef, FlowRef) =
         args.enable.change.read(options.target(None))?;
     let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
@@ -167,8 +191,19 @@ pub async fn change(
         let place = Place::find(&session, &target).await?;
         let row = subject.flow.workflow.clone();
         let row = row.ok_or(PaflowError::FlowNotFound)?;
+        // A name can mean another environment by now.
+        let environment = place.environment(Surface::Service)?.id.as_str().to_owned();
+        let found = place.organisation(&session.transport).await?;
+        let found = (
+            Some(environment.as_str()),
+            Some(found.organisation_id.as_str()),
+        );
+        let at = &subject.at;
+        if found != (at.environment.as_deref(), at.organisation.as_deref()) {
+            return refused("the environment is another one than a moment ago");
+        }
         let organisation = Organisation::of(&session, &place).await?;
-        let Some(person) = organisation.person(&who).await? else {
+        let Some(person) = organisation.person(&entra).await? else {
             return refused(
                 "Dataverse shows no person with that id in this environment, so the plan could not say \
                  who it is",
@@ -180,6 +215,10 @@ pub async fn change(
         let name = person.name.clone();
         let Some(name) = name.filter(|name| !name.trim().is_empty()) else {
             return refused("Dataverse did not say the name of this person");
+        };
+        let who = Who {
+            entra: entra.clone(),
+            there: person.id.clone(),
         };
         // Last, because it is what the request changes.
         let shares = Shares::read(&session, &place, &row, &who).await?;
@@ -206,11 +245,15 @@ pub async fn change(
         }
         let mut described = subject.target();
         described.push(("person", name.clone()));
-        described.push(("person's id", who.as_str().to_owned()));
+        described.push(("person's id", entra.as_str().to_owned()));
         let mut warnings = Vec::new();
         match connection::named_in(subject.at.surface, subject.raw()) {
             Some(names) if names.is_empty() => described.push(("connections", "none".to_owned())),
             Some(names) => described.push(("connections", names.join(", "))),
+            None if add => return refused(
+                "Dataverse did not say which connections the flow uses, and a co-owner could use \
+                     them",
+            ),
             None => {
                 warnings.push("the service did not say which connections the flow uses".to_owned())
             }
@@ -240,14 +283,13 @@ pub async fn change(
             }
         };
         warnings.push(UNGUARDED.to_owned());
-        let environment = subject.at.environment.as_deref().unwrap_or_default();
-        let ids = [environment, row.as_str()];
+        let ids = [environment.as_str(), row.as_str()];
         let request = WriteRequest::new(
             session.transport.cloud(),
             &ADMIN_CHANGE_PERMISSIONS,
             Resource::FlowService,
             &ids,
-            Some(&body(add, &who)),
+            Some(&body(add, &entra)),
             None,
         )?;
         let whole = json!([shares.whole, name]).to_string();
@@ -267,6 +309,7 @@ pub async fn change(
         let before = Before {
             place,
             row,
+            who,
             others: shares.others,
         };
         let plan = WritePlan::new(&session, input);
@@ -274,7 +317,7 @@ pub async fn change(
     };
     let keep = |_: &mut Env, _: &Before| Ok(None);
     let look = async |before: &Before, _: &Answer| {
-        let now = match Shares::read(&session, &before.place, &before.row, &who).await {
+        let now = match Shares::read(&session, &before.place, &before.row, &before.who).await {
             Ok(now) => now,
             Err(error) => return Found::Unreadable(error.to_string()),
         };
@@ -286,7 +329,9 @@ pub async fn change(
         match (add, now.has) {
             (true, Has::CoOwner) | (false, Has::Nothing) => Found::AsIntended,
             (true, Has::Nothing) | (false, Has::CoOwner) => Found::AsBefore,
-            _ => Found::SomethingElse { ours: false },
+            // One service can know it before the other does.
+            (_, Has::Other) => Found::Halfway,
+            (_, Has::Owner) => Found::SomethingElse { ours: false },
         }
     };
     safety::run(env, options, &session, approval, plan, keep, look).await
