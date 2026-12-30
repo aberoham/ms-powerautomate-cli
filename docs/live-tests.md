@@ -61,6 +61,10 @@ drops every request that is not a `GET`.
 `flow_enable` and `admin_enable` turn both flows on and off again. For `run_cancel`, set `PAFLOW_LIVE_BARE_FLOW_ID` to a flow with a long wait in it and
 `PAFLOW_LIVE_RUN_ID` to a run of **that** flow that is going. It is cancelled.
 
+`flow_update` saves the definition of `PAFLOW_LIVE_FLOW_ID`, puts another text into its one `Compose` action, and puts the saved
+definition back. The proxy lets through only the content of the file that the step names. When a step fails, look at the flow:
+what it had is in `saved.json` beside the recording.
+
 `flow_delete` **deletes the two flows of the variables,** which must be off. Make two for it, and set the variables to
 them for that run. `admin_delete` **deletes both** in the same way.
 

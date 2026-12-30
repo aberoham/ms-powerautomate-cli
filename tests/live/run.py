@@ -21,8 +21,9 @@ import time
 
 import addon
 import scenarios
+import tables
 import tenant
-from clean import LIVE, ROOT, SAVED_CONTENT, UNKNOWN
+from clean import CHANGED_DEFINITION, LIVE, ROOT, SAVED_CONTENT, SAVED_DEFINITION, UNKNOWN
 
 
 class Run:
@@ -35,7 +36,7 @@ class Run:
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
-                     "{out}": str(raw / SAVED_CONTENT)}
+                     "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION)}
         self.steps, self.good = [], True
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
@@ -53,13 +54,20 @@ class Run:
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
         (self.raw / SAVED_CONTENT).unlink(missing_ok=True)
-        # A run is named after its flow.
-        whole = args[:4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
+        (self.raw / addon.CONTENT).unlink(missing_ok=True)
+        if "{changed}" in args and not (self.raw / CHANGED_DEFINITION).exists():
+            (self.raw / CHANGED_DEFINITION).write_text(another_text((self.raw / SAVED_DEFINITION).read_text(encoding="utf-8")), encoding="utf-8")
+        # A run is named after its flow, and a definition after the file.
+        whole = args[:6 if args[:2] == ("flow", "update") else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
         command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
             surface = SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
+            if command == "update":
+                # The proxy lets through what is in this file, and nothing else.
+                content = json.loads(open(self.filled(whole[-1]), encoding="utf-8").read())["content"]
+                (self.raw / addon.CONTENT).write_text(json.dumps(content))
             (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
             # One plan, one change: the same command again gets no second one.
             self.checked.discard(whole)
@@ -94,6 +102,18 @@ class Run:
             print("  BAD the flow was not made for tests")
             self.good = False
             raise Stopped
+
+
+def another_text(saved):
+    """A saved definition with `CHANGED_TEXT` in its one `Compose` action."""
+    envelope = json.loads(saved)
+    actions = envelope["content"]["properties"]["definition"]["actions"].values()
+    texts = [action for action in actions if action["type"] == "Compose" and isinstance(action["inputs"], str)]
+    if len(texts) != 1 or texts[0]["inputs"] == tables.CHANGED_TEXT:
+        print("  BAD the flow does not have one Compose action with a text of its own")
+        raise Stopped
+    texts[0]["inputs"] = tables.CHANGED_TEXT
+    return json.dumps(envelope, indent=1)
 
 
 # Where the flow of a reference is changed, and so which of the two flows of the variables it is.

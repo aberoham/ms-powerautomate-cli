@@ -105,6 +105,8 @@ DEFINITION = {
         "type": {"object"}, "properties": {}, "required": []}}}},
     "actions": {"*": {"type": {"Compose", "OpenApiConnection", "Wait"}, "inputs": "inputs", "runAfter": {}}},
 }
+# What `flow_update` puts into the one `Compose` action. `tests/recordings.rs` has it too.
+CHANGED_TEXT = "paflow put this here"
 # The flow whose runs are recorded. It is public, so the names in it are kept, and the whole of it is left out.
 RUN_FLOW = json.loads((Path(__file__).resolve().parent / "run-flow.json").read_text(encoding="utf-8"))
 
@@ -341,6 +343,8 @@ class Change:
     guarded: bool
 
 
+# Stands for the content of the file that `run.py` permits.
+THE_DEFINITION = "the definition"
 CHANGES = [
     Change("disable", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
            {"statecode": 0, "statuscode": 1}, True),
@@ -354,6 +358,7 @@ CHANGES = [
            {"statecode": 1, "statuscode": 2}, True),
     Change("enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", None, None, False),
     Change("admin enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", None, None, False),
+    Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
     Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
@@ -430,11 +435,11 @@ WRITE = {
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
                     "flow enable", "admin flow enable", "flow update", "run cancel"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
-        "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
-        "effects": ["told"], "warnings": ["told"],
+        "url": "link", "body": {**CHANGES[0].body, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
+        "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
-                   "run": "run", "started": "time", "connections": {"none"}},
+                   "run": "run", "started": "time", "connections": {"none"}, "applies": "told"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -465,6 +470,12 @@ OUTPUT = {
     ("flow", "enable"): WRITE,
     ("admin", "flow", "enable"): WRITE,
     ("run", "cancel"): WRITE,
+    ("flow", "update"): WRITE,
+    ("flow", "definition"): {
+        "file": "out", "bytes": "size", "format": {"paflow.definition/1"}, "source": {"dataverse"}, "reference": "reference",
+        "name": "name", "state": STATES, "possible_secrets": []},
+    ("flow", "diff"): {"same": "flag", "source": {"dataverse"}, "state": "never", "name": "never",
+                       "content": [{"path": "place", "change": {"changed"}}]},
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("admin", "run", "list"): [ONE_RUN],

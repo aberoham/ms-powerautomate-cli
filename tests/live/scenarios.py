@@ -1,7 +1,8 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{out}`, a file that is not there yet, `{saved}`, a file that
+stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -171,6 +172,20 @@ def flow_enable(paflow):
 def admin_enable(paflow):
     """Needs a sign-in at admin-write. Both flows must be off, start by hand alone, and are off afterwards."""
     turned_on_and_off(paflow, "admin", "flow")
+
+
+@scenario(writes=True)
+def flow_update(paflow):
+    """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
+    flow = ("{env}", "workflow:{flow}")
+    paflow("flow", "definition", *flow, "--source", "dataverse", "--out", "{saved}")
+    for file, other in (("{changed}", "{saved}"), ("{saved}", "{changed}")):
+        paflow("flow", "update", *flow, "--definition", file, "--dry-run")
+        paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
+        paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
+        paflow("flow", "diff", *flow, file)
+        paflow("flow", "diff", *flow, other)
+        paflow("flow", "update", *flow, "--definition", file, "--yes")
 
 
 @scenario(writes=True)

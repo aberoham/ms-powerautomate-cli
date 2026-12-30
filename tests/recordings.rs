@@ -38,6 +38,10 @@ const PLACEHOLDERS: [(&str, &str); 12] = [
 ];
 /// Stands for the path of a saved copy.
 const SAVED: &str = "(saved copy)";
+/// Stands for when a definition was read.
+const READ_AT: &str = "(when it was read)";
+/// What `flow_update` puts into the one `Compose` action, as `tests/live/run.py` does.
+const CHANGED_TEXT: &str = "paflow put this here";
 /// The headers that a request must have as recorded, or not at all.
 const HEADERS: [&str; 6] = [
     "accept",
@@ -119,7 +123,7 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
                 && match &body {
                     None => request.body.is_empty(),
                     Some(body) => serde_json::from_slice::<Value>(&request.body)
-                        .is_ok_and(|sent| sent == *body),
+                        .is_ok_and(|sent| unfolded(sent) == unfolded(body.clone())),
                 }
                 && HEADERS.iter().all(|name| same(name))
                 && request
@@ -136,12 +140,59 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
         .await;
 }
 
+/// A definition is sent as JSON in a string, and the spaces in it say nothing.
+fn unfolded(mut body: Value) -> Value {
+    if let Some(inner) = body.get("clientdata").and_then(Value::as_str) {
+        if let Ok(inner) = serde_json::from_str(inner) {
+            body["clientdata"] = inner;
+        }
+    }
+    body
+}
+
+/// The files of a scenario that stay from step to step.
+struct Files(tempfile::TempDir);
+
+impl Files {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn saved(&self) -> std::path::PathBuf {
+        self.0.path().join("saved.json")
+    }
+
+    /// The saved definition with another text, made when it is first needed.
+    fn changed(&self) -> std::path::PathBuf {
+        let path = self.0.path().join("changed.json");
+        if !path.exists() && self.saved().exists() {
+            let mut envelope: Value =
+                serde_json::from_slice(&std::fs::read(self.saved()).unwrap()).unwrap();
+            let actions = &mut envelope["content"]["properties"]["definition"]["actions"];
+            let mut texts = 0;
+            for action in actions.as_object_mut().unwrap().values_mut() {
+                if action["type"] == "Compose" && action["inputs"].is_string() {
+                    action["inputs"] = CHANGED_TEXT.into();
+                    texts += 1;
+                }
+            }
+            assert_eq!(texts, 1);
+            std::fs::write(&path, envelope.to_string()).unwrap();
+        }
+        path
+    }
+}
+
 /// Runs one step. Gives the exit code, standard output and standard error, or what was wrong with
 /// the requests.
-async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String), String> {
+async fn play(
+    step: &Value,
+    digest: &mut String,
+    files: &Files,
+) -> Result<(i32, Value, String), String> {
     let words = step["args"].as_array().unwrap();
     let changes = words.iter().any(|word| {
-        ["disable", "enable", "delete", "restore", "cancel"]
+        ["disable", "enable", "delete", "restore", "cancel", "update"]
             .map(Some)
             .contains(&word.as_str())
     });
@@ -164,6 +215,7 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         mount(&world, index, exchange, &log).await;
     }
     let out = world.config_dir().join("saved.out");
+    let (saved, changed) = (files.saved(), files.changed());
     let args: Vec<String> = step["args"]
         .as_array()
         .unwrap()
@@ -176,6 +228,8 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
                 .fold(arg, fill)
                 .replace("{digest}", digest)
                 .replace("{out}", out.to_str().unwrap())
+                .replace("{saved}", saved.to_str().unwrap())
+                .replace("{changed}", changed.to_str().unwrap())
         })
         .collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -229,6 +283,20 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
             }
             plan[name] = "(hash)".into();
         }
+        // The size and the hash are those of the made-up definition.
+        if plan["body"].get("withheld").is_some() {
+            assert_eq!(plan["body"]["sha256"].as_str().unwrap().len(), 64);
+            plan["body"]["sha256"] = "(hash)".into();
+            plan["body"]["bytes"] = 1.into();
+        }
+        if let Some(file) = plan.get_mut("saved_definition") {
+            assert_eq!(file["sha256"].as_str().unwrap().len(), 64);
+            let read_at = file["read_at"].as_str().unwrap().to_owned();
+            *file = serde_json::json!({ "path": SAVED, "sha256": "(hash)", "read_at": READ_AT });
+            for warning in plan["warnings"].as_array_mut().unwrap() {
+                *warning = warning.as_str().unwrap().replace(&read_at, READ_AT).into();
+            }
+        }
     }
     let mut told = run.captured.stderr.text().trim().to_owned();
     // A copy is saved under another name each time.
@@ -238,15 +306,22 @@ async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String),
         assert!(Path::new(path).is_file(), "no copy was saved");
         told = told.replace(path, SAVED);
     }
-    let saved = printed.pointer_mut("/results/file");
-    assert_eq!(
-        saved.is_some(),
-        out.is_file(),
-        "a file, and only when it is told"
-    );
-    if let Some(saved) = saved {
-        assert_eq!(*saved, out.to_str().unwrap());
-        *saved = SAVED.into();
+    if step["args"][1] == "definition" {
+        assert_eq!(printed["results"]["file"], saved.to_str().unwrap());
+        assert!(saved.is_file(), "no definition was saved");
+        printed["results"]["file"] = SAVED.into();
+        printed["results"]["bytes"] = 1.into();
+    } else {
+        let file = printed.pointer_mut("/results/file");
+        assert_eq!(
+            file.is_some(),
+            out.is_file(),
+            "a file, and only when it is told"
+        );
+        if let Some(file) = file {
+            assert_eq!(*file, out.to_str().unwrap());
+            *file = SAVED.into();
+        }
     }
     Ok((run.outcome.exit_code, printed, told))
 }
@@ -277,7 +352,7 @@ async fn every_recording_plays_back() {
             "{file}"
         );
         assert!(!recording["steps"].as_array().unwrap().is_empty(), "{file}");
-        let mut digest = String::new();
+        let (mut digest, files) = (String::new(), Files::new());
         for (number, step) in recording["steps"]
             .as_array_mut()
             .unwrap()
@@ -285,7 +360,7 @@ async fn every_recording_plays_back() {
             .enumerate()
         {
             let shown = format!("{file}, step {}: paflow {}", number + 1, step["args"]);
-            let (exit, printed, told) = play(step, &mut digest)
+            let (exit, printed, told) = play(step, &mut digest, &files)
                 .await
                 .unwrap_or_else(|why| panic!("{shown}: {why}"));
             // An exit code is a promise to scripts, so that is changed by hand.
@@ -320,11 +395,12 @@ async fn another_request_than_the_recorded_ones_is_refused() {
     let text = std::fs::read(folder.join("synthetic_env_list.json")).unwrap();
     let recording: Value = serde_json::from_slice(&text).unwrap();
     let step = &recording["steps"][0];
-    assert!(play(step, &mut String::new()).await.is_ok());
+    let files = Files::new();
+    assert!(play(step, &mut String::new(), &files).await.is_ok());
 
     let mut fewer = step.clone();
     fewer["exchanges"].as_array_mut().unwrap().pop();
-    assert!(play(&fewer, &mut String::new())
+    assert!(play(&fewer, &mut String::new(), &files)
         .await
         .unwrap_err()
         .contains("not in the rec"));
@@ -332,14 +408,14 @@ async fn another_request_than_the_recorded_ones_is_refused() {
     let mut more = step.clone();
     let again = step["exchanges"][0].clone();
     more["exchanges"].as_array_mut().unwrap().push(again);
-    assert!(play(&more, &mut String::new())
+    assert!(play(&more, &mut String::new(), &files)
         .await
         .unwrap_err()
         .contains("recorded"));
 
     let mut other = step.clone();
     other["exchanges"][0]["requestHeaders"]["prefer"] = "respond-async".into();
-    assert!(play(&other, &mut String::new()).await.is_err());
+    assert!(play(&other, &mut String::new(), &files).await.is_err());
 }
 
 /// The names in the recordings were made up, so it is known what has to be marked.

@@ -39,6 +39,10 @@ UNKNOWN = f"{MADE_UP}ff"
 SAVED = "(saved copy)"
 # Where `run.py` has a content saved: `{out}`.
 SAVED_CONTENT = "saved.out"
+# `{saved}` and `{changed}`.
+SAVED_DEFINITION, CHANGED_DEFINITION = "saved.json", "changed.json"
+# When a definition was read, which is another time in each playback.
+READ_AT = "(when it was read)"
 # Serves what went into an action and what came out. It holds the id of its environment.
 CONTENT_HOST = r"(?:default)?[0-9a-f]{30}\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com"
 SAVED_COPY = re.compile(r"/[^\n]*/backups/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}\.json")
@@ -54,6 +58,7 @@ SOLUTION_NAME = "Contoso Solution"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
+    re.escape(tables.CHANGED_TEXT),
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     r"(?:default)?" + re.escape(MADE_UP.replace("-", "")) + r"\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com",
     re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
@@ -123,6 +128,8 @@ class Cleaner:
         for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME), (settings.solution_name, SOLUTION_NAME),
                           (settings.account, ACCOUNT)):
             self.note(real, new)
+        # Public, so it stands for itself.
+        self.note(tables.CHANGED_TEXT, tables.CHANGED_TEXT)
 
     def note(self, real, new):
         self.replaced[real.casefold()] = new
@@ -421,8 +428,20 @@ class Cleaner:
         return host and self.note(text, f"https://{host}/contents/{self.number('content', text)}")
 
     def kind_out(self, text, at):
-        """Where a content was saved: a path of this computer."""
-        return SAVED if text.endswith(f"/{SAVED_CONTENT}") else self.stop(at, "not the path that run.py gave")
+        """Where a content or a definition was saved: a path of this computer."""
+        return SAVED if text.endswith(tuple(f"/{name}" for name in (SAVED_CONTENT, SAVED_DEFINITION, CHANGED_DEFINITION))) else self.stop(at, "not the path that run.py gave")
+
+    def kind_never(self, text, at):
+        return self.stop(at, "a value where there was never one")
+
+    def kind_read_at(self, text, at):
+        return READ_AT if TIME.fullmatch(text) else self.stop(at, "not a time in a known form")
+
+    def kind_place(self, text, at):
+        """The one place in a definition that `flow_update` changes, as `paflow` writes it with the made-up name."""
+        found = re.fullmatch(r"\$\.properties\.definition\.actions(?:\.(\w+)|\['([^'\\]+)'\])\.inputs", text)
+        made = self.kind_name(found[1] or found[2], at) if found else self.stop(at, "a place that is not known")
+        return made and f"$.properties.definition.actions['{made}'].inputs"
 
     def kind_reference(self, text, at):
         """`service:<id>`, as `paflow` prints it."""
@@ -516,6 +535,10 @@ class Cleaner:
 
     def kind_told(self, text, at):
         """A sentence of `paflow`: values that are known by now, and words of its source. Nothing else."""
+        if text.startswith("changes $"):
+            made = self.kind_place(text.removeprefix("changes "), at)
+            return made and f"changes {made}"
+        text = re.sub(rf"(?<=\bit was read at ){TIME.pattern}(?=\. )", READ_AT, text)
         # Something as short as `US` or `002` would be found in ordinary words.
         known = sorted((value for value in self.replaced if len(value) > 3), key=len, reverse=True)
         pattern = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, known)) + r")(?!\w)", re.I)
@@ -525,7 +548,7 @@ class Cleaner:
             own = re.sub(r"(?<!\w)(?:" + "|".join(sorted(tables.CODES)) + r")(?!\w)", " ", own)
             self.sentences.append((at, own))
             # The only numbers that `paflow` says are a status, after `HTTP`, and how long runs are kept.
-            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b", " ", own)
+            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b|\bin 1 place:", " ", own)
             if re.search(r"\d", plain):
                 return self.stop(at, "a number that is not a status")
             if re.search(r"[^\w .,:;()'\"/<>=|_-]", plain):
@@ -550,8 +573,11 @@ class Cleaner:
                 self.stop(at, "a header that is not in LEFT_OUT", name)
         path = urllib.parse.unquote(raw["target"].partition("?")[0])
         route = route_of(raw["host"], path)
-        change = next((one for one in tables.CHANGES if route and (one.service, one.path) == (route.service, route.path)
-                       and one.method == raw["method"]), None)
+        known = [one for one in tables.CHANGES if route and (one.service, one.path) == (route.service, route.path)
+                 and one.method == raw["method"]]
+        # A row is changed in several ways, and the fields tell which.
+        fields = set((raw["request"] or {}).get("json") or {})
+        change = next((one for one in known if set(one.body or {}) == fields), known[0] if known else None)
         if raw["method"] != "GET" and not change:
             self.stop(at, "a change that is not in CHANGES")
         sent = raw["request"]

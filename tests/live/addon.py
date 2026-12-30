@@ -21,6 +21,8 @@ import clean
 SERVICES = r"(?:" + clean.CONTENT_HOST + r"|api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
 # Stands beside the recording while a step may change something, once.
 PERMIT = "may-change"
+# The one definition that such a step may send.
+CONTENT = "may-send"
 REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]
 RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
                     "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
@@ -209,8 +211,7 @@ class Recorder:
                 return change
         return None
 
-    @staticmethod
-    def as_known(change, request):
+    def as_known(self, change, request):
         """The body that the change has, and one version where it is for one."""
         tag = request.headers.get("if-match", "")
         if not (re.fullmatch(r'W/"[0-9]+"', tag) if change.guarded else tag == ""):
@@ -218,8 +219,12 @@ class Recorder:
         if change.sends is None:
             return not request.content
         try:
-            return json.loads(request.content) == change.sends
-        except ValueError:
+            sent = json.loads(request.content)
+            if change.sends == clean.tables.THE_DEFINITION:
+                permitted = json.loads((self.out / CONTENT).read_text())
+                return set(sent) == {"clientdata"} and json.loads(sent["clientdata"]) == permitted
+            return sent == change.sends
+        except (OSError, TypeError, ValueError):
             return False
 
     def permitted(self, flow):
