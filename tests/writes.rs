@@ -2415,22 +2415,36 @@ async fn w48_only_a_flow_that_is_plainly_off_is_turned_on() {
     let told = turn_on(&world, &[], &["--dry-run"], 1).await;
     assert!(told.to_string().contains("do not agree"), "{told}");
     // What its runs can reach is in the plan, or that nobody said.
-    let mut bound = row(0, 7);
-    let used = json!({"properties": {"definition": {}, "connectionReferences": {"shared_office365": {
-        "api": {"name": "shared_office365"},
-        "connection": {"connectionReferenceLogicalName": "contoso_mail"}}}}});
-    bound["clientdata"] = json!(used.to_string());
-    for (row, named) in [(bound, true), (row(0, 7), false)] {
+    let bound = |source: Value| {
+        let used = json!({"properties": {"definition": {}, "connectionReferences": {
+            "shared_office365": {
+                "api": {"name": "shared_office365"}, "runtimeSource": source,
+                "connection": {"connectionReferenceLogicalName": "contoso_mail"}}}}});
+        let mut row = row(0, 7);
+        row["clientdata"] = json!(used.to_string());
+        row
+    };
+    let mail = "shared_office365 (contoso_mail)";
+    for (row, named) in [
+        (bound(Value::Null), Some(mail.to_owned())),
+        (bound(json!("something new")), Some(mail.to_owned())),
+        (
+            bound(json!("embedded")),
+            Some(format!("{mail}, kept in the flow")),
+        ),
+        (
+            bound(json!("invoker")),
+            Some(format!("{mail}, used as whoever starts the flow")),
+        ),
+        (row(0, 7), None),
+    ] {
         let world = World::at_level(&ALL, "write").await;
         environment(&world, true).await;
         reads(&world.dataverse, &row_path(), vec![Some(row)]).await;
         let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
         match named {
-            true => assert_eq!(
-                plan["target"]["connections"],
-                "shared_office365 (contoso_mail)"
-            ),
-            false => assert!(plan["warnings"].to_string().contains("which connections")),
+            Some(named) => assert_eq!(plan["target"]["connections"], named),
+            None => assert!(plan["warnings"].to_string().contains("which connections")),
         }
     }
     let told = turn_on(&world, &[], &["--yes", "--no-write"], 1).await;

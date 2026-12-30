@@ -108,7 +108,8 @@ from their right to edit the flow (Derived).
 It starts no more runs. Runs that have started go on (Observed 2026-12-29). Nothing in the flow is changed or removed.
 `paflow flow enable` turns it on again. The service can refuse that to an account that it let turn the flow off: an administrator without an
 entitlement got `NoActiveEntitlements` (Observed 2026-12-30). An owner or a co-owner who has a
-licence may be able to do it then (Assumption).
+licence may be able to do it then: a co-owner with an ordinary account turned such flows on in Power Automate (Observed 2026-12-30). It can take some
+seconds until the flow reads as on.
 
 ## Turning a flow on
 

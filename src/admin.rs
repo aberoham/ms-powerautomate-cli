@@ -11,6 +11,7 @@ use crate::credential::Credential;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Flows, Place, State, Surface};
+use crate::http::Things;
 use crate::ids::{FlowRef, Guid, WorkflowId};
 use crate::output::{Completeness, Source, SourceStatus};
 use crate::routes::{Request, ADMIN_FLOW, ADMIN_FLOWS, FLOW_ACTIONS};
@@ -72,6 +73,19 @@ fn read(record: &Value) -> Result<Flow> {
     })
 }
 
+fn is_meant(row: &Flow, which: Which) -> bool {
+    match row.state {
+        State::Unknown => true,
+        state => (state == State::Deleted) == (which == Which::Deleted),
+    }
+}
+
+/// What a limit counts: the flows that are listed, each once.
+fn named(record: &Value, which: Which) -> Option<String> {
+    let row = read(record).ok().filter(|row| is_meant(row, which))?;
+    Some(row.reference().to_ascii_lowercase())
+}
+
 pub async fn list(
     session: &Session,
     place: &Place,
@@ -86,17 +100,24 @@ pub async fn list(
     };
     let resource = Resource::FlowService;
     let request = Request::new(transport.cloud(), &ADMIN_FLOWS, resource, &[id], query)?;
-    let mut listing = transport.list(&request, None, None).await?;
+    // A row that is dropped below has no name here, so that it does not count.
+    let mut counted = HashSet::new();
+    let things = Things {
+        name: match which {
+            Which::Present => |row| named(row, Which::Present),
+            Which::Deleted => |row| named(row, Which::Deleted),
+        },
+        seen: &mut counted,
+    };
+    let listed = transport.list_of(&request, None, limit, Some(things));
+    let mut listing = listed.await?;
     let mut rows = listing.read(read)?;
     let mut seen = HashSet::new();
     // With the option the list has all, and without it none that is deleted.
     // One whose state is not known could be meant, so it stays.
-    rows.retain(|row| match row.state {
-        State::Unknown => true,
-        state => (state == State::Deleted) == (which == Which::Deleted),
-    });
+    rows.retain(|row| is_meant(row, which));
     rows.retain(|row| seen.insert(row.reference().to_ascii_lowercase()));
-    let limited = limit.is_some_and(|limit| rows.len() > limit);
+    let limited = listing.limited || limit.is_some_and(|limit| rows.len() > limit);
     rows.truncate(limit.unwrap_or(usize::MAX));
     let mut source = listing.source(which.covers());
     source.items = Some(rows.len() as u64);

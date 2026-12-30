@@ -4,6 +4,7 @@
 use clap::Args;
 use serde_json::{json, Value};
 
+use crate::admin;
 use crate::capability::{Need, Seen, Status};
 use crate::cli::Outcome;
 use crate::commands::{default_environment, finish_table, Options, Session, Table};
@@ -368,8 +369,9 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
                         Status::Have,
                         match surface {
                             Surface::Service => {
-                                "a list was answered, and it is empty. It can lack flows, such as those \
-                                 that others share with you: see 'paflow flow list'"
+                                "a list of your own flows was answered, and it is empty. It can lack \
+                                 flows, such as those that others share with you: see 'paflow flow \
+                                 list'"
                             }
                             _ => {
                                 "a list was answered, with no flow in it that this account can see"
@@ -383,5 +385,33 @@ async fn flows_there(session: &Session, place: &Place, report: &mut Report) {
             _ => (Status::Missing, state.explanation().to_owned()),
         };
         report.add(section, "flows", found);
+    }
+    let level = session.credential.access;
+    if environment.is_some() && level.reads_as_administrator() {
+        let limit = Some(1);
+        let list = match admin::allowed(&session.credential) {
+            Ok(()) => admin::list(session, place, admin::Which::Present, limit).await,
+            Err(error) => {
+                let found = (Status::Missing, error.to_string());
+                report.add("Flow service", "flows of everybody", found);
+                return;
+            }
+        };
+        let found = match list {
+            Ok(list) if list.rows.is_empty() && !list.outcome.reasons.is_empty() => (
+                Status::Unknown,
+                "it answered, and broke off before the first flow".to_owned(),
+            ),
+            Ok(list) => (
+                Status::Have,
+                match list.rows.is_empty() {
+                    true => "the administrators' list was answered, and it is empty".to_owned(),
+                    false => "the administrators' list was answered, so administrative reads work"
+                        .to_owned(),
+                },
+            ),
+            Err(error) => verdict(&error),
+        };
+        report.add("Flow service", "flows of everybody", found);
     }
 }

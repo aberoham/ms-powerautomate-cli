@@ -1004,7 +1004,7 @@ fn permissions(shown: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn each_level_asks_for_its_own_permissions_and_a_renewal_for_no_more() {
-    let read = ["Flows.Read.All", "Activity.Read.All"];
+    let read = ["Flows.Read.All"];
     for (level, more) in [
         ("read", &[][..]),
         ("write", &["Flows.Manage.All"]),

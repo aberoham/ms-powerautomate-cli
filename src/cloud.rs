@@ -92,17 +92,13 @@ impl Cloud {
             Resource::FlowService => behind(
                 self.flow_service_scope,
                 match access {
-                    Access::Read => &["Flows.Read.All", "Activity.Read.All"],
-                    Access::Write => &["Flows.Read.All", "Activity.Read.All", "Flows.Manage.All"],
+                    // It reads runs too (Observed 2026-12-30).
+                    Access::Read => &["Flows.Read.All"],
+                    Access::Write => &["Flows.Read.All", "Flows.Manage.All"],
                     // An administrative route refuses the others (Observed
                     // 2026-12-29: `UserImpersonationScopeMissing`).
-                    Access::AdminRead => &["Flows.Read.All", "Activity.Read.All", "User"],
-                    Access::AdminWrite => &[
-                        "Flows.Read.All",
-                        "Activity.Read.All",
-                        "Flows.Manage.All",
-                        "User",
-                    ],
+                    Access::AdminRead => &["Flows.Read.All", "User"],
+                    Access::AdminWrite => &["Flows.Read.All", "Flows.Manage.All", "User"],
                 },
             ),
             Resource::PowerPlatformApi => behind(

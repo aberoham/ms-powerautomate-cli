@@ -297,7 +297,10 @@ fn tell_scope(env: &mut Env, outcome: &Completeness, plain: bool) -> Result<()> 
         let words = outcome.in_words();
         if !words.is_empty() {
             let told = env.redactor.redact_encoded(&sanitize(&words.join("; ")));
-            writeln!(env.stderr, "note: this may not be everything: {told}")?;
+            match outcome.lacks_nothing() {
+                true => writeln!(env.stderr, "note: {told}")?,
+                false => writeln!(env.stderr, "note: this may not be everything: {told}")?,
+            }
             env.stderr.flush()?;
         }
         return Ok(());
@@ -327,9 +330,14 @@ fn for_a_person(header: &str, cell: String) -> String {
         let start: String = cell.chars().take(WIDEST - 1).collect();
         return format!("{}…", start.trim_end());
     }
-    if !TIMES.contains(&header) {
-        return cell;
+    match TIMES.contains(&header) {
+        true => in_whole_seconds(cell),
+        false => cell,
     }
+}
+
+/// A time as a person reads it. Anything else stays as it is.
+pub fn in_whole_seconds(cell: String) -> String {
     // `2026-01-01T00:00:00.1234567Z`, and nothing else with a dot there.
     let seconds = cell.split_once('.').filter(|(seconds, rest)| {
         let fraction = rest.strip_suffix('Z').unwrap_or_default();

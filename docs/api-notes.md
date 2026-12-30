@@ -11,6 +11,12 @@ specification. No name, address, id or count of the tenant is here.
 - **Q1, in part.** A public client that holds `Flows.Read.All` and `Activity.Read.All` gets a token that the
   flow service accepts. Consent was given when the registration was made, by an administrator for one user,
   so whether a user can consent alone is still open.
+- **Q1, without `Activity.Read.All`** (2026-12-30, an administrator on flows of their own, with a registration made for it). A token with `Flows.Read.All`
+  alone read the flows, one flow, its runs, one run, its actions and the history of its trigger. With `Flows.Manage.All` it cancelled a run, and with
+  `User` it read the administrators' lists of flows and runs. The repetitions of a loop were not tried. So `paflow` no longer asks for it.
+- **What is asked for and not consented to costs the renewal:** a refresh for both, of an account with consent to `Flows.Read.All` alone, was 400 `invalid_grant`,
+  `AADSTS65001`. An interactive sign-in that asked for both ended with consent to both, though the registration names one.
+- **Q2, "Allow public client flows" off** (2026-12-30): the browser sign-in and its renewal work.
 - **Q2, spelling.** Entra accepts `https://service.flow.microsoft.com/Flows.Read.All`, with one slash, and
   gives the scope back in that form. The form with two slashes was not tried.
 - **Q2, other services.** The refresh token of a sign-in for the flow service was redeemed for the Power
@@ -19,7 +25,7 @@ specification. No name, address, id or count of the tenant is here.
   `paflow` and for Azure CLI (Observed 2026-12-29). Microsoft says that security defaults block device codes. That this is the cause, and that it
   reaches a sign-in made earlier, is an Assumption.
 - Both ways of signing in work: device code, and the browser with PKCE on a loopback address. The
-  registration has "Allow public client flows" switched on. Device code was not tried without it.
+  registration had "Allow public client flows" switched on. Device code was not tried without it.
 - An access token lasted between 60 and 90 minutes.
 - **An application with a certificate** gets a token for a Dataverse organisation with the scope `https://<host>/.default`. Its
   registration had no API permission at all. The token lasted 60 minutes, and the answer names no scope.
@@ -107,10 +113,17 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   with kind 1, so it cannot tell which one a row has. A kind can be set where there is none, and 1 cannot be made 0 (400 `0x80048d0b`).
 - **Nearly every connection was not connected,** with "Parameter value missing.", and nearly all of those were of `shared_logicflows`. These stand for
   flows. That it is no fault is an assumption.
-- **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds.
+- **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds. With `0.1.0-rc.6` such actions still
+  showed `0ms` and not `-`, so the two times probably differ by less than a millisecond (Assumption).
+- **The administrators' routes answered there too** (`0.1.0-rc.6`): the whole list came to its end over many pages and met no 429. It listed a flow that `paflow` had deleted among the deleted ones.
+- **The permissions of a flow without a row name nobody,** and an owner whose account is gone looks like any other. `systemusers` can be asked for several people by
+  `azureactivedirectoryobjectid` at once (Observed 2026-12-30 on the tenant made for tests). That an account that was deleted in Entra is disabled there is an Assumption.
 - **Turning off can be allowed where turning on is not.** An administrator turned a flow off by the administrative route. Turning it on again was 403
   `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
-  read tells it beforehand, and whether a restore meets the same, was not tried.
+  read tells it beforehand, and whether a restore meets the same, was not tried. A co-owner with an ordinary account turned such flows on in Power
+  Automate, and one of them read as off for some seconds after that (2026-12-30).
+- **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
+  by the administrative route too.
 
 ## Turning a flow off
 
@@ -179,8 +192,8 @@ Not tried: deleting one that somebody else owns by the maker's route. For restor
 ## Runs, actions and triggers
 
 Observed 2026-12-29 by an administrator, on flows made for this, in an environment with a database and in one without. The
-recordings are `tests/recordings/run_list.json` and `run_actions.json`. A token with `Activity.Read.All` was used. Whether
-one without it can read runs was not tried (Q1).
+recordings are `tests/recordings/run_list.json` and `run_actions.json`. A token with `Activity.Read.All` was used, which
+turned out not to be needed (Q1).
 
 - **Q10, for runs.** `nextLink` stays on `api.flow.microsoft.com`. `$top` can be 250 for runs, actions, repetitions and
   histories, and 251 is refused with 400. A page of runs holds 100 at most all the same, and 50 without `$top` (Observed 2026-12-30).

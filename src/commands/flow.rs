@@ -11,8 +11,8 @@ use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
 use crate::commands::saved::{SavedDefinition, MAX_SAVED_BYTES};
 use crate::commands::{
-    default_environment, enable, finish, finish_table, update, update::UpdateArgs, Options,
-    Session, Table, Target,
+    default_environment, enable, finish, finish_table, in_whole_seconds, update,
+    update::UpdateArgs, Options, Session, Table, Target,
 };
 use crate::config::config_dir;
 use crate::credential::ResourceName;
@@ -1139,6 +1139,10 @@ pub fn show(
     more: Option<(String, String)>,
 ) -> Result<Outcome> {
     let shown = |id: Option<&str>| id.map(str::to_owned);
+    let time = |time: &Option<String>| match options.output.format {
+        OutputFormat::Human => time.clone().map(in_whole_seconds),
+        _ => time.clone(),
+    };
     let seen: Vec<&str> = found.seen_on.iter().map(|on| on.name().as_str()).collect();
     let state = match &found.raw_state {
         Some(raw) => format!("{} ({raw})", found.state.as_str()),
@@ -1178,8 +1182,8 @@ pub fn show(
             "creator in entra",
             shown(found.creator_in_entra.as_ref().map(|id| id.as_str())),
         ),
-        ("created", found.created.clone()),
-        ("modified", found.modified.clone()),
+        ("created", time(&found.created)),
+        ("modified", time(&found.modified)),
         ("managed", found.managed.map(|managed| managed.to_string())),
         ("modern flow type", found.modern_flow_type.clone()),
         ("seen on", Some(seen.join(", "))),

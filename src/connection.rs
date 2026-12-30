@@ -1,7 +1,7 @@
 //! Connections, what a flow uses them for, and who a flow belongs to. Answers
 //! Observed 2026-12-29.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{json, Value};
 
@@ -11,7 +11,7 @@ use crate::definition;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
-use crate::ids::FlowRef;
+use crate::ids::{FlowRef, Guid};
 use crate::inventory::unread;
 use crate::output::{Completeness, Source, SourceStatus};
 use crate::redact::{message_for_people, Redactor};
@@ -222,8 +222,9 @@ fn unless_stopped(error: PaflowError, surface: Surface, session: &Session) -> Re
     }
 }
 
-/// The connections that a stored flow names, for a plan. `None` when its record
-/// does not say.
+/// The connections that a stored flow names, for a plan, and whether a run uses
+/// the one that is kept in the flow or that of whoever starts it. `None` when
+/// its record does not say. Both words Observed 2026-12-30 on both services.
 pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
     let record: Value = serde_json::from_slice(raw).ok()?;
     let content: Value = match surface {
@@ -250,8 +251,20 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
             .into_iter()
             .flatten()
             .collect();
+        // Another word than these two is told as nothing.
+        let source = match surface {
+            Surface::Service => &one["source"],
+            _ => &one["runtimeSource"],
+        };
+        let whose = match source.as_str().map(str::to_ascii_lowercase).as_deref() {
+            Some("invoker") => ", used as whoever starts the flow",
+            Some("embedded") => ", kept in the flow",
+            _ => "",
+        };
         names.push(match by.is_empty() {
-            false => format!("{connector} ({})", by.join(", ")),
+            false => format!("{connector} ({}){whose}", by.join(", ")),
+            // Whoever starts the flow brings their own.
+            true if whose.contains("whoever") => format!("{connector}{whose}"),
             true => format!("{connector} (nothing is bound to it)"),
         });
     }
@@ -480,7 +493,7 @@ pub async fn owners(
         let read = on_service(session, place, &found, as_administrator).await;
         attempt(Surface::Service, read)
     };
-    let (others, dataverse) = if !has_database(place) {
+    let (others, mut dataverse) = if !has_database(place) {
         let why = "the environment has no database";
         (Vec::new(), plain(SourceStatus::NotApplicable, why))
     } else if found.workflow.is_none() {
@@ -524,6 +537,24 @@ pub async fn owners(
             _ => rows.push(other),
         }
     }
+    // The flow has no row, and the people can have one all the same.
+    if has_database(place) && dataverse.status == SourceStatus::NotApplicable {
+        let told = match name_them(session, place, &mut rows).await {
+            Ok(None) => String::new(),
+            Ok(Some(0)) => ". Whether each of these accounts is enabled is from there".to_owned(),
+            Ok(Some(left)) => format!(
+                ". It does not say whether the accounts of {left} of these people are enabled"
+            ),
+            Err(error) if stop(&error) => return Err(error),
+            Err(error) => {
+                let why = unread(Surface::Dataverse, session, &error).reason;
+                let why = why.map(|why| format!(": {why}")).unwrap_or_default();
+                format!(". It could not be asked who these people are{why}")
+            }
+        };
+        let why = dataverse.reason.take().unwrap_or_default();
+        dataverse.reason = Some(format!("{why}{told}"));
+    }
     let mut required = Vec::new();
     let mut sources = BTreeMap::new();
     for (surface, source) in [(Surface::Service, service), (Surface::Dataverse, dataverse)] {
@@ -535,6 +566,38 @@ pub async fn owners(
     }
     let outcome = Completeness::of(sources, &required, false);
     Ok((found, Rows { rows, outcome }))
+}
+
+/// Gives each person their name and whether the account is disabled, as Dataverse
+/// says. Returns of how many people it did not say that, or `None` when there are
+/// no people.
+async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<Option<usize>> {
+    let is_person = |row: &Owner| row.kind.as_deref() == Some("User");
+    // One person can have the flow in two roles.
+    let ids: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| is_person(row))
+        .filter_map(|row| Some(row.entra.as_ref()?.to_ascii_lowercase()))
+        .collect();
+    let asked: Vec<Guid> = ids.iter().filter_map(|id| Guid::parse(id)).collect();
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    Surface::Dataverse.is_had(&session.credential)?;
+    let known = Organisation::of(session, place)
+        .await?
+        .people(&asked)
+        .await?;
+    let enabled_or_not = |id: &&String| known.get(*id).is_some_and(|one| one.disabled.is_some());
+    let left = ids.len() - ids.iter().filter(enabled_or_not).count();
+    for row in rows.iter_mut().filter(|row| is_person(row)) {
+        let id = row.entra.as_ref().map(|id| id.to_ascii_lowercase());
+        if let Some(one) = id.and_then(|id| known.get(&id)) {
+            row.name = row.name.take().or_else(|| one.name.clone());
+            row.disabled = one.disabled;
+        }
+    }
+    Ok(Some(left))
 }
 
 async fn on_service(
@@ -597,4 +660,47 @@ async fn on_dataverse(
         people.into_iter().map(Owner::on_dataverse).collect(),
         source,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn whose_a_connection_is_comes_from_either_service_and_only_for_one_that_is_named() {
+        let bound = json!({"connectionReferenceLogicalName": "contoso_mail"});
+        for (word, whose) in [
+            (json!("Embedded"), ", kept in the flow"),
+            (json!("Invoker"), ", used as whoever starts the flow"),
+            (json!("Other"), ""),
+            (Value::Null, ""),
+        ] {
+            // Each service has its own field, and the other's word there is no answer.
+            let stored = |field: &str, other: &str| {
+                let mut one = json!({"apiName": "office365", "connection": bound,
+                    "connectionReferenceLogicalName": "contoso_mail"});
+                one[field] = word.clone();
+                one[other] = json!("Other");
+                json!({"properties": {"connectionReferences": {"shared_office365": one}}})
+            };
+            let service = stored("source", "runtimeSource");
+            let row = json!({"clientdata": stored("runtimeSource", "source").to_string()});
+            for (surface, record) in [(Surface::Service, service), (Surface::Dataverse, row)] {
+                let names = named_in(surface, record.to_string().as_bytes()).unwrap();
+                assert!(
+                    names[0].ends_with(&format!("contoso_mail){whose}")),
+                    "{names:?}"
+                );
+            }
+        }
+        let unbound = json!({"properties": {"connectionReferences": {"shared_office365": {
+            "source": "Embedded"}}}});
+        let names = named_in(Surface::Service, unbound.to_string().as_bytes()).unwrap();
+        assert!(names[0].ends_with("(nothing is bound to it)"), "{names:?}");
+        let brought = json!({"properties": {"connectionReferences": {"shared_office365": {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_office365", "source": "Invoker"}}}});
+        let names = named_in(Surface::Service, brought.to_string().as_bytes()).unwrap();
+        assert_eq!(names, ["shared_office365, used as whoever starts the flow"]);
+    }
 }

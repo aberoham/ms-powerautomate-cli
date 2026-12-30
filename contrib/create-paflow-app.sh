@@ -64,7 +64,7 @@ set -f
 # Permissions, all delegated:
 #   always               Microsoft Graph openid, profile, offline_access: who
 #                        signed in, and staying signed in
-#   flow-service         Flows.Read.All, Activity.Read.All
+#   flow-service         Flows.Read.All
 #                        with --with-writes also Flows.Manage.All
 #                        with --with-admin also User, which the routes for
 #                        administrators ask for. It allows everything that the
@@ -296,7 +296,7 @@ for word in $RESOURCES; do
     flow-service)
       label="Power Automate"
       app=$FLOW_APP_ID
-      scopes="Flows.Read.All Activity.Read.All"
+      scopes="Flows.Read.All"
       if [ "$with_writes" = true ]; then
         scopes="$scopes Flows.Manage.All"
       fi

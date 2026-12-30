@@ -215,6 +215,13 @@ pub struct SetValue {
     pub tag: String,
 }
 
+/// What Dataverse says of a person.
+#[derive(Debug, Clone)]
+pub struct Known {
+    pub name: Option<String>,
+    pub disabled: Option<bool>,
+}
+
 /// What uses a variable or a connection reference.
 #[derive(Debug)]
 pub struct Dependents {
@@ -736,6 +743,46 @@ impl<'a> Organisation<'a> {
             parts.source("the owner in Dataverse, and whom the flow is shared with there");
         source.items = Some(all.len() as u64);
         Ok((all, source))
+    }
+
+    /// The name of each of these people, by their id in Entra in small letters, and
+    /// whether the account is disabled. Whom Dataverse does not know, or knows
+    /// twice, is left out.
+    pub async fn people(&self, ids: &[Guid]) -> Result<HashMap<String, Known>> {
+        let mut found: HashMap<String, Option<Known>> = HashMap::new();
+        // One page can repeat a row of another (R-15).
+        let mut seen = HashSet::new();
+        for chunk in ids.chunks(CHUNK) {
+            let each: Vec<String> = chunk
+                .iter()
+                .map(|id| format!("azureactivedirectoryobjectid eq {}", id.as_str()))
+                .collect();
+            let filter = each.join(" or ");
+            let columns = "systemuserid,fullname,isdisabled,azureactivedirectoryobjectid";
+            let query = [("$select", columns), ("$filter", &*filter)];
+            let listing = self.all(&USERS, &query).await?;
+            if let Some(why) = listing.stopped {
+                return Err(PaflowError::message(why));
+            }
+            for record in &listing.rows {
+                let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
+                    continue;
+                };
+                if !seen.insert(id(record, "systemuserid")?) {
+                    continue;
+                }
+                let known = Known {
+                    name: text(record, "fullname"),
+                    disabled: record["isdisabled"].as_bool(),
+                };
+                found
+                    .entry(entra.to_ascii_lowercase())
+                    .and_modify(|twice| *twice = None)
+                    .or_insert(Some(known));
+            }
+        }
+        let once = |(id, known): (String, Option<Known>)| Some((id, known?));
+        Ok(found.into_iter().filter_map(once).collect())
     }
 
     /// The person whom Entra gives this id, as this organisation knows them.

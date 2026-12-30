@@ -42,7 +42,7 @@ page gives `az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43` (Docs). T
 also leave the service out with `RESOURCES`.
 
 **If a permission does not exist under its name,** the script stops and prints the names the service offers.
-The two for the flow service have never been confirmed by a Microsoft page (`SPEC.md`, question Q1). Please
+Those for the flow service have never been confirmed by a Microsoft page (`SPEC.md`, question Q1). Please
 [open an issue](https://github.com/aberoham/ms-powerautomate-cli/issues) with the names it prints, and
 nothing else from your tenant.
 
@@ -58,7 +58,7 @@ nothing else from your tenant.
    | API | Id | Permissions |
    |---|---|---|
    | Microsoft Graph | `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access` |
-   | Power Automate | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` |
+   | Power Automate | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All` |
    | Power Platform API | `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read`, `PowerAutomate.Flows.Read`, `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` |
    | Dataverse | `00000007-0000-0000-c000-000000000000` | `user_impersonation` |
 

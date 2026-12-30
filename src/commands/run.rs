@@ -456,9 +456,9 @@ async fn content(env: &mut Env, options: &Options, args: ContentArgs) -> Result<
     finish_as(env, options, &document, &lines, &outcome)
 }
 
-/// An action that ran, by the service in no time at all.
+/// An action that ran, by the service in less than a millisecond.
 fn timeless(row: &Action) -> bool {
-    row.course.at_one_time() && row.course.status != Status::Skipped
+    row.course.milliseconds() == Some(0) && row.course.status != Status::Skipped
 }
 
 async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<Outcome> {
@@ -498,8 +498,8 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
     if human && rows.iter().any(timeless) {
         writeln!(
             env.stderr,
-            "note: '-' stands where the service gave the same time for the start and the end, as it \
-             does for an action in a loop. --repetitions shows how long each round of one took"
+            "note: '-' stands where the service gave less than a millisecond from the start to the \
+             end, as it does for an action in a loop. --repetitions shows how long each round of one took"
         )?;
     }
     let results: Vec<Value> = rows.iter().map(Action::document).collect();

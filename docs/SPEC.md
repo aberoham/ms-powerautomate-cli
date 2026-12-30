@@ -452,8 +452,8 @@ not the same as empty. Notes that were read in part are the reason `stopped-earl
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
 action itself is read first (Observed 2026-12-29).
 
-The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). A table shows
-`-` there, and JSON the 0 that it is.
+The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). Less than a millisecond is
+taken for the same (Assumption). A table shows `-` there, and JSON the 0 that it is.
 
 **`run actions`** returns actions in the order they started, in every output mode, with the
 service's own position kept as a field. One surveyed tool found failed actions returned
@@ -807,7 +807,7 @@ their consent; that is their act, on the consent page.
 
 | Resource | Application id | Delegated permissions | Label |
 |---|---|---|---|
-| Power Automate ("Microsoft Flow Service") | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | Observed 2026-12-29: the tenant's service principal offers both names. No Microsoft page lists them (Q1). Expect to need an administrator's consent |
+| Power Automate ("Microsoft Flow Service") | `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All` | Observed 2026-12-29: the tenant's service principal offers the name. No Microsoft page lists it. `Activity.Read.All` is not needed for runs (Q1, Observed 2026-12-30) and not asked for. Expect to need an administrator's consent |
 | Power Platform API | `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read`, `PowerAutomate.Flows.Read`, `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | Docs |
 | Dataverse ("Dynamics CRM") | `00000007-0000-0000-c000-000000000000` | `user_impersonation` | Docs for the permission; Community for the id |
 | Microsoft Graph | `00000003-0000-0000-c000-000000000000` | `openid`, `profile`, `offline_access`: section 5.2 asks for them at sign-in, and Graph hosts them. No Graph request is ever sent | Docs |
@@ -1421,7 +1421,8 @@ plan and in the result.
 - **It can run at once:** a monthly recurrence did, on both services (Observed 2026-12-29). So the approval is the second tier of 7.2.
   What happens to events that came meanwhile is not known, and the plan does not speak of it.
 - Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
-- The plan names the connections that the flow uses, or says that the service did not.
+- The plan names the connections that the flow uses, or says that the service did not. Where the service says of one whether it is kept in the flow or is that of
+  whoever starts it (Observed 2026-12-30), the plan does too: it decides as whom the flow acts.
 
 **`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and run live 2026-12-30.
 
@@ -1605,10 +1606,11 @@ someone else.
 - **Owners.** A principal's id, its type, the role (`Owner`, `CanEdit`, `CanView`) and the surface
   that said so. The flow service's permissions list gives no display name (Community). For a
   solution flow the owner is a Dataverse user, not an Entra object (m365#5373), and Dataverse says
-  whether that user is disabled. For a flow outside a solution the tool has no directory to ask,
-  so whether a principal still exists is unknown, and `disabled` is null.
+  whether that user is disabled. Where Dataverse is not there or does not say it, `disabled` is null and whether a principal still exists is unknown.
   A share in Dataverse has rights (`access`) and no role, and the flow service does not show it (Observed 2026-12-29). So
   `flow owners` needs both services, and is not complete with one. With `org:<host>`, or without a database, there is only one to ask. One principal is one row where both state the same Entra id.
+  For a flow without a row in Dataverse, where the environment has a database, Dataverse is asked who the people are: their names, and whether each account is
+  disabled. That adds to the list and is not needed for it to be whole, and it says for how many it does not know that.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and
@@ -1976,6 +1978,15 @@ a variable, if a query is found that lists what depends on them.
   tenant that was not made for tests, with a published build and reads only. **9.3** What such use shows to be wrong: a test with
   invented data, then the fix.
 
+### Asked for in use, and not planned
+
+Each needs a decision before it is built:
+
+- **A plan for many flows,** which a person reads and a later command carries out one flow at a time. It must not become a way to approve
+  what nobody read.
+- **Filters on the administrators' list,** by creator, state or name, applied after the read.
+- **One view of chosen flows** with state, trigger, the last run and its result, and whether the creator's account is disabled. It costs several requests a flow.
+
 ### 11.1 Live session A
 
 Read-only for the tool. It needs the build of 1.5, a registration that has already been made and
@@ -2031,8 +2042,8 @@ more: 29 for the flow service and 20 for Dataverse.
 
 | | Question | Asked by | Session | Until answered |
 |---|---|---|---|---|
-| Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made, recorded by the person who made it; `auth login`; `run list` | before A; A; B for runs | Ask for both; expect an administrator |
-| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`, except for "Allow public client flows", which stays on. Trying it off needs a registration of its own and a sign-in by device code. **Blocked** on the test tenant: security defaults block those (Docs), and since 2026-12-29 it has refused to renew one (`AADSTS530035`) |
+| Q1 | Does a public client with `Flows.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made; `auth login`; `run list` | before A; A; B for runs | **Answered** in `api-notes.md`: yes, and `Activity.Read.All` is not needed. Whether an ordinary user can consent alone is **blocked**: nobody signs in to the test tenant but its administrator. Expect an administrator |
+| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`. The browser sign-in and its renewal work with "Allow public client flows" off. For device code this is **blocked** on the test tenant: security defaults block those (Docs), and since 2026-12-29 it has refused to renew one (`AADSTS530035`). So it stays on |
 | Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | **Answered** in `api-notes.md`, for an administrator |
 | Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator. **Blocked:** the test tenant has no second person whose account may be used |
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | **Answered** in `api-notes.md`, except for an environment without access and a 401 |

@@ -265,7 +265,7 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
     };
     assert_eq!(
         ["Inner", "Skipped", "Alone", "Brief"].map(took),
-        ["-", "0ms", "1.0s", "0ms"],
+        ["-", "0ms", "1.0s", "-"],
         "{text}"
     );
     assert!(shown.captured.stderr.text().contains("--repetitions"));
