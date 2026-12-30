@@ -12,6 +12,7 @@ use crate::commands::flow::{
     need_admin, open_admin, AdminDeleteArgs, ChangeArgs, EnableArgs, OnlyFlow, ENVIRONMENTS,
 };
 use crate::commands::run::{self, Filter};
+use crate::commands::variable::{self, SetArgs};
 use crate::commands::{
     co_owner, co_owner::CoOwnerArgs, connection, default_environment, enable, finish_table, flow,
     restore, Options, Session, Table, Target,
@@ -29,6 +30,20 @@ pub enum AdminCommand {
     Flow(FlowCommand),
     #[command(subcommand, about = "Runs of other people's flows")]
     Run(RunCommand),
+    #[command(
+        subcommand,
+        about = "Environment variables that flows of other people use"
+    )]
+    Envvar(VariableCommand),
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum VariableCommand {
+    #[command(
+        about = "Give an environment variable another value, whoever's flows use it, once a plan \
+                 that names them is approved"
+    )]
+    Set(SetArgs),
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -135,6 +150,7 @@ impl AdminCommand {
             Self::Flow(FlowCommand::AddCoOwner(args) | FlowCommand::RemoveCoOwner(args)) => {
                 args.need(target)
             }
+            Self::Envvar(VariableCommand::Set(args)) => args.need(target, true),
             Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
             Self::Run(RunCommand::List(args)) => need_admin(&args.flow, target).map(|()| SERVICE),
             Self::Flow(FlowCommand::Owners(flow)) => {
@@ -152,6 +168,9 @@ impl AdminCommand {
 pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Result<Outcome> {
     match command {
         AdminCommand::Flow(FlowCommand::List(args)) => list(env, options, args).await,
+        AdminCommand::Envvar(VariableCommand::Set(args)) => {
+            variable::set(env, options, args, true).await
+        }
         AdminCommand::Flow(FlowCommand::Get(args)) => get(env, options, args).await,
         AdminCommand::Flow(FlowCommand::Owners(args)) => {
             connection::owners(env, options, args, true).await

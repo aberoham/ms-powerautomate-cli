@@ -5,7 +5,7 @@ that is off, and `paflow flow enable <environment> <flow>` turns one on. `paflow
 `paflow flow update <environment> <flow> --definition <file>` replaces the definition of one.
 `paflow admin flow disable`, `enable` and `delete` do the same with other people's flows, and
 `paflow admin flow restore` brings back a deleted one. `paflow admin flow add-co-owner` and `remove-co-owner` give a person a flow
-beside its owner, and take it back. **No other command changes anything in a tenant.** This page says what
+beside its owner, and take it back. `paflow envvar set` and `paflow admin envvar set` give an environment variable another value. **No other command changes anything in a tenant.** This page says what
 stands between typing such a command and the change.
 
 ## The steps
@@ -14,7 +14,7 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on, a co-owner
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on, a co-owner, a variable
    and cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
@@ -201,6 +201,21 @@ plan shows the name that Dataverse has for it. **Read that name before you appro
 `applied` means that both services show the co-owner, or neither does any more, and that everybody else has the flow as before.
 No copy is saved: the result has the id of the person, and the other command undoes it, except that an account
 that is disabled is not added again.
+
+## Setting an environment variable
+
+`paflow envvar set <environment> <variable> --value-file <file>` gives a variable another value in that environment. **Every flow that uses it gets the
+value,** so the plan names them.
+
+- `envvar set` works only if all that uses the variable are flows of your own. For anything else there is `paflow admin envvar set`, which needs the access
+  level `admin-write`, names the flows, and says how many things it could not read.
+- The value is read from a file, so that it is not in your shell's history. One line end at the end of the file is dropped. The plan does not show the old
+  value or the new one, unless you add `--show-values`.
+- `paflow` checks that the value is a number, `yes` or `no`, or JSON where the variable says so. **Dataverse does not check that** (Observed 2026-12-30). It does
+  not set a secret or a data source.
+- You type the first eight characters of the variable's id, or give `--yes` with `--expect-digest`.
+- The value that is replaced is saved first, in `backups` or in `--backup-dir`. **The copy holds the value in plain text.**
+- `applied` means that Dataverse has the new value. A flow that is on went on with the old one for up to a minute when this was tried.
 
 ## Bringing back a deleted flow
 

@@ -788,6 +788,23 @@ pub static FLOW_SHARES: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// What needs a part of a solution: flows, apps and others, by their ids and
+/// types. It names those too that the account may not read (Observed 2026-12-30).
+pub static DEPENDENTS: Route = Route {
+    name: "dataverse.dependents",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-30"),
+};
+
 /// Who has a flow, and in which role. A share that was made in Dataverse is not
 /// there (Observed 2026-12-29).
 pub static FLOW_PERMISSIONS: Route = Route {
@@ -856,6 +873,7 @@ pub static ALL: &[&Route] = &[
     &USERS,
     &TEAMS,
     &FLOW_SHARES,
+    &DEPENDENTS,
     &FLOW_PERMISSIONS,
     &ADMIN_FLOWS,
     &ADMIN_FLOW,
@@ -912,6 +930,49 @@ pub static CHANGE_WORKFLOW: WriteRoute = WriteRoute {
         largest_answer: MAX_RESPONSE_BYTES,
         support: Support::Supported,
         evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[204],
+    scope: None,
+};
+
+/// Gives a variable its first value in this environment. A second one is refused,
+/// so nothing else has to guard it (Observed 2026-12-30).
+pub static SET_VARIABLE: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "dataverse.variable-value-new",
+        service: Service::Dataverse,
+        path: "/api/data/v9.2/environmentvariablevalues",
+        api_version: None,
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Supported,
+        evidence: Evidence::Observed("2026-12-30"),
+    },
+    accepts: &[204],
+    scope: None,
+};
+
+/// Replaces the value that this environment has set for a variable.
+pub static CHANGE_VARIABLE: WriteRoute = WriteRoute {
+    method: Method::Patch,
+    at: Route {
+        name: "dataverse.variable-value-change",
+        service: Service::Dataverse,
+        path: "/api/data/v9.2/environmentvariablevalues({id})",
+        api_version: None,
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Supported,
+        evidence: Evidence::Observed("2026-12-30"),
     },
     accepts: &[204],
     scope: None,
@@ -1141,6 +1202,8 @@ pub static CANCEL_RUN: WriteRoute = WriteRoute {
 /// Every change that the tool can send.
 pub static ALL_WRITES: &[&WriteRoute] = &[
     &CHANGE_WORKFLOW,
+    &SET_VARIABLE,
+    &CHANGE_VARIABLE,
     &STOP_FLOW,
     &DELETE_WORKFLOW,
     &DELETE_FLOW,

@@ -3,11 +3,12 @@
 **Power Automate cloud flows from the terminal. See which flows there are, whose they are and what they do.**
 
 > **Early days.** `paflow` has run against one small tenant made for tests, with an
-> administrator's account. Eleven commands change something: `flow disable` and `flow enable` turn a flow of your own
+> administrator's account. Thirteen commands change something: `flow disable` and `flow enable` turn a flow of your own
 > off and on, `flow delete` deletes one that is off, and `admin flow disable`, `enable` and `delete` do so with anybody's.
 > `flow update` replaces the definition of a flow of your own, and `run cancel` cancels one run.
 > `admin flow restore` brings back a deleted flow that had no row in Dataverse, and `admin flow add-co-owner` and
-> `remove-co-owner` give somebody a flow beside its owner and take it back.
+> `remove-co-owner` give somebody a flow beside its owner and take it back. `envvar set` and `admin envvar set` give an
+> environment variable another value.
 > Each [shows a plan and asks](docs/safety.md).
 > These pages describe `main`. The [changelog](CHANGELOG.md) says which version has what; `0.1.0-rc.2` and earlier only read.
 > [What the services really answered](docs/api-notes.md) is written down, and where the tool relies on

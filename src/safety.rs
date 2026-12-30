@@ -131,6 +131,11 @@ impl Consequence {
         Self::typed(typed, "the start of the flow's id", unguarded)
     }
 
+    /// Something that several flows use, by its id.
+    pub fn of_shared(id: &str, part: &'static str) -> Result<Self> {
+        Self::typed(id.chars().take(8).collect(), part, false)
+    }
+
     /// The runs of one flow differ at the end. The service refuses a run that
     /// has ended, so nothing else has to guard the request.
     pub fn of_run(id: &RunId) -> Result<Self> {
@@ -203,13 +208,14 @@ impl WritePlan {
         &self.request
     }
 
-    /// The command and the flow, in a few words.
+    /// The command and what it changes, in a few words.
     fn subject(&self) -> String {
         let of = |wanted| {
             let mut found = self.target.iter().filter(|(name, _)| *name == wanted);
             found.next().map(|(_, value)| value.as_str())
         };
-        let id = of("run").or(of("flow")).unwrap_or_default();
+        let id = of("run").or(of("flow")).or(of("variable"));
+        let id = id.unwrap_or_default();
         match of("name") {
             Some(name) => format!("{} of \"{name}\" ({id})", self.command),
             None => format!("{} of {id}", self.command),

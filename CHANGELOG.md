@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `paflow envvar set <env> <variable> --value-file <file>` gives an environment variable another value, and `paflow admin envvar set` does so
+  whoever's flows use it. The plan names the flows, and the value is checked against the type of the variable, which Dataverse does not do.
+
 ## 0.1.0-rc.6
 
 - A flow whose row in Dataverse states no kind can be changed, and the plan says that none is stated. It was refused, which could be
