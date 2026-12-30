@@ -460,6 +460,15 @@ impl Owner {
         let delegate = holds
             .filter(|holds| plain && !holds.is_empty())
             .map(|_| safety::digest(&[properties["authorizationDelegate"].to_string().as_bytes()]));
+        // One that is of both kinds is evidence of neither.
+        let both = properties.get("principal").is_some()
+            && (properties["permissionType"] == DELEGATE
+                || properties.get("authorizationDelegate").is_some());
+        if both {
+            return Err(PaflowError::message(
+                "the service sent a permission that names a principal and a delegate",
+            ));
+        }
         if entra.is_none() && delegate.is_none() {
             return Err(PaflowError::message(
                 "the service sent a permission without its principal",

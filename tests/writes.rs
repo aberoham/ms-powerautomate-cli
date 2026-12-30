@@ -3356,6 +3356,9 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
             "principal": {"id": id, "type": kind}}})
     };
     let delegate = delegate_of("one");
+    let mut both = one(PERSON, "User", "CanEdit");
+    both["properties"]["permissionType"] = json!("AuthorizationDelegate");
+    both["properties"]["authorizationDelegate"] = json!({"id": "one"});
     let theirs = |text| {
         let mut flow = bare(text, 0);
         flow["properties"]["creator"]["objectId"] = json!(STRANGER);
@@ -3373,6 +3376,7 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
         ),
         (vec![delegate], "does not name you"),
         (vec![json!({"name": "x"})], "did not come whole"),
+        (vec![both.clone()], "did not come whole"),
         (vec![one(PERSON, "User", "CanView")], "does not name you"),
         (vec![one(PERSON, "Group", "CanEdit")], "does not name you"),
         (vec![one(PERSON, "User", "Owner")], "does not name you"),
@@ -3503,7 +3507,10 @@ async fn with_shares(
             }})
         };
         let now = now.lock().unwrap();
-        let mut all = vec![one(&(OTHER, "Owner")), delegate_of(now[0].delegate)];
+        let mut all = vec![
+            one(&(OTHER, "Owner")),
+            delegate_of(&format!("contoso-{}", now[0].delegate)),
+        ];
         all.extend(now[0].service.iter().map(one));
         ResponseTemplate::new(200).set_body_json(json!({"value": all}))
     };
@@ -3694,7 +3701,7 @@ async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
     }
     // The digest covers what the delegate holds, and nothing shows it.
     let mut digests = Vec::new();
-    for delegate in ["contoso-part", "contoso-part", "another"] {
+    for delegate in ["part", "part", "another"] {
         let before = Given {
             delegate,
             ..Given::default()
