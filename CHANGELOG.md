@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.4
 
 - When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or
   a co-owner runs first.
