@@ -24,7 +24,7 @@ already reach.
 
 | API | Delegated permission | What it is for |
 |---|---|---|
-| Power Automate, `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All`, `Activity.Read.All` | list my flows and see how their runs went |
+| Power Automate, `7df0a125-d3be-4c96-aa54-591f83ff541c` | `Flows.Read.All` | list my flows and see how their runs went |
 | Power Platform API, `8578e004-a5c6-46e7-913e-12f58912df43` | `EnvironmentManagement.Environments.Read` | list the environments I can use |
 | | `PowerAutomate.Flows.Read` | list flows that are in a solution |
 | | `Connectivity.Connections.Read`, `Connectivity.Connectors.Read` | see which connections a flow uses |
@@ -36,8 +36,7 @@ already reach.
 1. **Microsoft does not support other programs calling the Power Automate service** (the first row).
    It says so in its documentation and may change the service without notice. We found no Microsoft
    page that lists the names of these permissions: they come from other open-source projects. The
-   script below checks them against your tenant and stops if they differ. Whether `Activity.Read.All`
-   is needed is not known yet.
+   script below checks them against your tenant and stops if they differ.
 2. **Dataverse has no read-only permission.** `user_impersonation` lets the tool do whatever my security
    roles allow, changes included. The first release only reads, but that is a promise of the tool, not
    a limit of the permission. My Dataverse roles are the limit (Microsoft's documentation).

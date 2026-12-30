@@ -58,7 +58,7 @@ NEW1=00000000-0000-4000-8000-000000000061
 NEW2=00000000-0000-4000-8000-000000000062
 NEW3=00000000-0000-4000-8000-000000000063
 GRAPH_SCOPE="openid profile offline_access"
-FLOW_SCOPE="Flows.Read.All Activity.Read.All"
+FLOW_SCOPE="Flows.Read.All"
 PP_SCOPE="EnvironmentManagement.Environments.Read PowerAutomate.Flows.Read Connectivity.Connections.Read Connectivity.Connectors.Read"
 G=https://graph.microsoft.com/v1.0
 
@@ -85,8 +85,8 @@ rra_entry() {
 }
 RRA_GRAPH=$(rra_entry "$GRAPH_APP" "$OPENID" "$PROFILE" "$OFFLINE")
 RRA_REST="$(rra_entry "$PP_APP" "$ENVIRONMENTS" "$PP_FLOWS" "$CONNECTIONS" "$CONNECTORS"),$(rra_entry "$DV_APP" "$DV_USER")"
-RRA="[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$ACTIVITY"),$RRA_REST]"
-RRA_WRITES="[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$ACTIVITY" "$FLOWS_MANAGE"),$RRA_REST]"
+RRA="[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ"),$RRA_REST]"
+RRA_WRITES="[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$FLOWS_MANAGE"),$RRA_REST]"
 # A complete registration from an earlier run, restricted to alex with
 # per-user consent.
 DONE_APP="{\"id\":\"$APP_OBJ\",\"appId\":\"$APP_ID\",\"displayName\":\"Power Automate CLI (paflow)\",
@@ -325,12 +325,12 @@ test_restricted_plan() {
   expect_scope profile "$PROFILE"
   expect_scope offline_access "$OFFLINE"
   expect_scope Flows.Read.All "$FLOWS_READ"
-  expect_scope Activity.Read.All "$ACTIVITY"
   expect_scope EnvironmentManagement.Environments.Read "$ENVIRONMENTS"
   expect_scope PowerAutomate.Flows.Read "$PP_FLOWS"
   expect_scope Connectivity.Connections.Read "$CONNECTIONS"
   expect_scope Connectivity.Connectors.Read "$CONNECTORS"
   expect_scope user_impersonation "$DV_USER"
+  reject_out "Activity.Read.All"
   reject_out "Manage.All"
   reject_out "(other"
   expect_out "alex@contoso.example -> $ALEX: will be assigned"
@@ -405,7 +405,7 @@ test_with_admin_adds_one_permission() {
   run "TENANT_ID=$T" "CLIENT_ID=$APP_ID" ASSIGN_USERS=alex@contoso.example --with-admin --with-writes --apply
   expect_status 0
   expect_mutations <<END
-PATCH /applications/$APP_OBJ {"requiredResourceAccess":[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$ACTIVITY" "$FLOWS_MANAGE" "$FLOW_USER"),$RRA_REST]}
+PATCH /applications/$APP_OBJ {"requiredResourceAccess":[$RRA_GRAPH,$(rra_entry "$FLOW_APP" "$FLOWS_READ" "$FLOWS_MANAGE" "$FLOW_USER"),$RRA_REST]}
 PATCH /oauth2PermissionGrants/g2 {"scope":"$FLOW_SCOPE Flows.Manage.All User"}
 END
   end_case
