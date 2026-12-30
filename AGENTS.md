@@ -2,17 +2,17 @@
 
 `paflow` is a Rust command-line client for Power Automate cloud flows, a sibling of `ms-spo-cli`.
 `docs/SPEC.md` is the design, and `docs/research/` is what it rests on; `docs/research/README.md` says
-how to read it. **Phases 0, 1 and W are built:** the skeleton, the script for an app
-registration, the transport, signing in, environments, `doctor`, the `flow`
-commands that read, `flow disable` and `flow delete`. **Phases 2 and 3 are built:** runs, their
-actions and contents, triggers, the two copies of the runs, solutions, connections and owners. **Phase 4 is built:** `paflow admin`.
-**Phase 5 is built:** an application that signs in with a certificate and reads Dataverse.
+how to read it. **Phases 0–8 and W are built** (`v0.1.0-rc.9`), along with much of Phase 9 (some live questions in
+`docs/SPEC.md` section 12.2 remain open or blocked): the skeleton, app registration script, transport,
+sign-in, environments, `doctor`, flow reads and diffs, runs/actions/triggers, solutions/connections/owners,
+`paflow admin` (including `admin flow overview` and `restore`), app-only certificate reads for Dataverse,
+and all 15 planned/approved write commands (`src/safety.rs`).
 
 ## Rules that hold now
 
 1. **Live work runs on a tenant made for tests,** which the maintainer names outside this repository.
    There you may make, change and delete **what this project made**, whose names start with
-   `paflow-`, and register the project's own applications. Others may share that tenant: leave
+   `paflow-` (or `paflow_` for variables and connection references in `tests/live/`), and register the project's own applications. Others may share that tenant: leave
    everything else as it is, and ask before a change that the whole tenant feels.
    **On any other tenant, never try a write** except on a flow the maintainer made for the test or
    names in that session, never choose a target yourself, and never run
@@ -28,7 +28,7 @@ actions and contents, triggers, the two copies of the runs, solutions, connectio
 5. **Do not build ahead.** No stubs, flags or routes for a step that has not started. Section 11 of
    `docs/SPEC.md` lists the steps. If building shows that the specification is wrong, correct it in
    the same change.
-6. **A file that a person named is written through `files::NewFile`,** and the tool's own files
+6. **A file that a person named (plus backups and `--trace` files) is written through `files::NewFile`,** and the tool's own files
    through `files::replace_own_file`. Nothing else writes a file.
 7. **Never pass off part as whole.** A result carries a `Completeness`. One that is not plainly
    complete says so, under `--results-only` too. Section 3.3 of the specification says when it also
@@ -48,6 +48,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 
 | | |
 |---|---|
+| `main.rs`, `lib.rs` | binary entry point and library surface |
 | `cli.rs` | parsing, global options, interrupt, printing, exit codes |
 | `env.rs` | everything a command reads or writes outside its arguments, so that tests can replace it |
 | `output.rs` | the result envelope, `Completeness`, terminal sanitising |
@@ -58,13 +59,13 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `ids.rs`, `odata.rs` | what names an environment, a flow or a run, and values in a query |
 | `safety.rs`, `subject.rs` | the one way anything is changed, and the flow that a change is about |
 | `redact.rs`, `error.rs` | secrets in text, failures and what a refusal means |
-| `routes.rs`, `http.rs`, `paging.rs` | every request as a row of data, the one place that sends, the next page of a list |
+| `routes.rs`, `http.rs`, `paging.rs` | every API request as a row of data, the one place that sends, the next page of a list |
 | `token.rs` | what a token is for, and who supplies it |
 | `auth.rs` | the identity protocol: the only requests that are not routes |
 | `certificate.rs` | the certificate of an application, and the assertion that it signs |
 | `credential.rs` | what is stored about a sign-in, its lock, and the silent renewal of tokens |
 | `environment.rs` | environments, and which Dataverse organisation belongs to one |
-| `flow.rs` | flows on each service, and finding the one that a person means |
+| `flow.rs`, `inventory.rs` | flows on each service, joining inventories, and finding the one that a person means |
 | `definition.rs` | a definition as it is stored: reading, the envelope, comparing, looking for secrets |
 | `probe.rs` | the reads of `doctor --probe`, and how an answer becomes a shape |
 | `capability.rs` | what a command needs, as data, which `doctor` prints |
@@ -72,12 +73,13 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `run_copy.rs` | the copy of the runs that Dataverse keeps |
 | `solution.rs` | solutions, connection references and environment variables |
 | `connection.rs` | connections, what a flow uses them for, and who has a flow |
-| `admin.rs` | what an administrator reads of other people's flows |
+| `admin.rs`, `overview.rs` | what an administrator reads of other people's flows, and flow overviews |
 | `commands/` | one file for each noun, tables, and what the commands share |
 
 ## Tests
 
-- `tests/regressions.rs` has named tests for the rules of `docs/SPEC.md` section 9.2 that are built.
+- `tests/regressions.rs` has named tests for the rules of `docs/SPEC.md` section 9.2 (`R-01`–`R-40`), and
+  `tests/writes.rs` has `w01`–`w54`.
   `tests/transport.rs` has those of the transport, against mock servers, and `tests/routes.rs` reads
   the source for requests, hosts and versions in the wrong place. `tests/sign_in.rs` signs in against a
   stand-in for the identity platform. `tests/support/world.rs` is a stored sign-in with one mock server
@@ -109,6 +111,6 @@ The toolchain is pinned in `rust-toolchain.toml`. Add user-visible changes to `C
 
 ## What comes next
 
-The order of section 11 of `docs/SPEC.md`. The rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
-through one module that plans, asks, sends once and reads back; every request is a named route; the
+The open questions and backlog in `docs/SPEC.md` (sections 7.3, 11 "Asked for in use", and 12.2). The rules of `ms-spo-cli`'s `AGENTS.md` apply: a write goes
+through one module that plans, asks, sends once and reads back; every API request is a named route; the
 route decides the host and the host decides the token; errors are classified by code.

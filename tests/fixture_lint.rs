@@ -914,6 +914,20 @@ const CITED_REPOSITORIES: &[&str] = &[
     "Wals-pro/claude-power-automate",
 ];
 
+/// Repositories whose `/github/…` Shields badges may appear in the README.
+const SHIELDS_REPOSITORIES: &[(&str, &str)] = &[("aberoham", "ms-powerautomate-cli")];
+
+/// A Shields `/github/…` badge passes only when an allowed owner and its
+/// repository appear as consecutive path segments. Any other badge is refused.
+fn is_own_shields_badge(segments: &[String]) -> bool {
+    segments.first().map(String::as_str) == Some("github")
+        && segments[1..].windows(2).any(|pair| {
+            SHIELDS_REPOSITORIES.iter().any(|(owner, repository)| {
+                pair[0].eq_ignore_ascii_case(owner) && pair[1].eq_ignore_ascii_case(repository)
+            })
+        })
+}
+
 /// Microsoft's service hosts and the pages of its documentation. A path
 /// below them can hold an id, which the GUID rule reads. The host of one
 /// region or environment is not here.
@@ -1022,6 +1036,7 @@ fn url_allowed(url: &str) -> bool {
                 || segments == ["$repo.git"]
                 || is_cited_page(&segments)
         }
+        "img.shields.io" => is_own_shields_badge(&segments),
         other => {
             MICROSOFT_HOSTS.contains(&other)
                 || ORGANISATION_SUFFIXES
@@ -1207,6 +1222,9 @@ fn urls_pass_only_on_allowed_host_and_path_pairs() {
         "contoso.api.crm.dynamics.com/",
         "learn.microsoft.com/rest/api/power-platform",
         "github.com/Aberoham/ms-powerautomate-cli/pulls",
+        "img.shields.io/github/actions/workflow/status/aberoham/ms-powerautomate-cli/ci.yml",
+        "img.shields.io/github/v/release/aberoham/ms-powerautomate-cli",
+        "img.shields.io/github/license/aberoham/ms-powerautomate-cli",
         "github.com/microsoft/Dataverse-skills",
         "github.com/pnp/cli-microsoft365",
         "github.com/pnp/cli-microsoft365/issues/5715",
@@ -1221,6 +1239,9 @@ fn urls_pass_only_on_allowed_host_and_path_pairs() {
         "graph.microsoft.com/v1.0/../beta/security",
         "graph.microsoft.com/v1.0/%252e%252e/beta",
         "github.com/someone-else/repo",
+        "img.shields.io/badge/x",
+        "img.shields.io/github/license/aberoham/other-repository",
+        "img.shields.io/github/stars/other-owner/aberoham",
         "github.com/aberoham/../someone-else",
         "github.com/pnp/cli-microsoft365/issues/5715/x",
         "github.com/someone-else/repo/issues/1",
