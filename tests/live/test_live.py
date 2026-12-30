@@ -585,7 +585,7 @@ class Recording(Folder):
 
     def test_a_definition_is_sent_only_as_the_file_has_it(self):
         named = {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}
-        content = {"properties": {"on": True, "definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}}}
+        content = {"properties": {"on": True, "size": 1.5, "definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}}}
         path = f"/api/data/v9.2/workflows({SETTINGS.flow_id})"
         other = json.loads(json.dumps(content).replace('"a"', '"b"'))
         with mock.patch.dict(os.environ, named):
@@ -596,6 +596,7 @@ class Recording(Folder):
                     ({"clientdata": json.dumps(other)}, True, 'W/"7"', False),
                     ({"clientdata": json.dumps(content), "name": "x"}, True, 'W/"7"', False),
                     ({"clientdata": content}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace("1.5", "1.50000000000000001")}, True, 'W/"7"', False),
                     ({"clientdata": json.dumps(content).replace("true", "1")}, True, 'W/"7"', False),
                     ({"clientdata": json.dumps(content).replace('"on"', '"on": false, "on"')}, True, 'W/"7"', False),
                     ({"statecode": 0, "statuscode": 1}, True, 'W/"7"', False)]:
@@ -619,11 +620,12 @@ class Recording(Folder):
             seen.append(json.loads(permitted.read_text()) if permitted.exists() else None)
             (self.folder / f"{len(seen):03}-1.json").write_text("{}")
             plan = {"results": {"same": True, "plan": {
-                "target": {"name": "paflow-01", "flow": SETTINGS.flow_id, "state": self.state}, "digest": "0", "effects": [self.effect]}}}
+                "target": {"name": "paflow-01", "flow": SETTINGS.flow_id, "state": self.state, "applies": self.applies}, "digest": "0", "effects": [self.effect]}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
 
         one = "Replaces the definition. It differs in 1 place:"
-        self.state, self.effect = "off", one
+        off = "once the flow is turned on"
+        self.state, self.effect, self.applies = "off", one, off
 
         def content(text):
             return {"properties": {"definition": {"actions": {"Note": {"type": "Compose", "inputs": text}}}}}
@@ -636,11 +638,12 @@ class Recording(Folder):
                                ("{saved}", "--dry-run"), ("{saved}", "--yes")):
                 paflow(*change, file, more)
             # On, or changed by somebody else meanwhile: the plan approves nothing. Neither does a result that is another one.
-            for self.state, self.effect in (("on", one), ("off", one.replace("1 place", "2 places"))):
+            for self.state, self.effect, self.applies in (
+                    ("on", one, off), ("off", one, "to the next run"), ("off", one.replace("1 place", "2 places"), off)):
                 with self.assertRaises(run.Stopped):
                     paflow(*change, "{saved}", "--dry-run")
                 self.assertFalse(paflow.checked)
-            for wrong in ({"same": False}, {"other": None}):
+            for wrong in ({"same": False}, {"same": 1}, {"other": None}, {"same": lambda value: not value}):
                 with self.assertRaises(run.Stopped):
                     paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows=wrong)
             paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows={"same": True})
@@ -753,6 +756,12 @@ class Sentences(unittest.TestCase):
 
 
 class Setup(unittest.TestCase):
+    def test_a_comparison_names_one_text(self):
+        place = {"path": "$.properties.definition.actions.Note.inputs", "change": "changed"}
+        self.assertTrue(scenarios.one_text([place]))
+        for other in ([], [place, place], [{**place, "change": "added"}], [{**place, "path": place["path"] + ".x"}]):
+            self.assertFalse(scenarios.one_text(other))
+
     def test_a_missing_variable_is_named_without_a_value(self):
         for name, value in [("TENANT_ID", "canary"), ("ENV_NAME", "Canar"), ("ORG_HOST", "canary.example"), ("PRIVATE", "")]:
             changed = {f"PAFLOW_LIVE_{key}": item for key, item in {**VARIABLES, name: value}.items()}

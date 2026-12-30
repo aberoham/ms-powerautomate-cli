@@ -6,6 +6,8 @@ stays until the scenario ends, and `{changed}`, the definition in it with anothe
 new here needs its fields in `tables.py` too.
 """
 
+import re
+
 ALL = {}
 
 
@@ -174,6 +176,12 @@ def admin_enable(paflow):
     turned_on_and_off(paflow, "admin", "flow")
 
 
+def one_text(content):
+    """Whether a comparison names the text of one action, and nothing else."""
+    return len(content) == 1 and content[0]["change"] == "changed" and re.fullmatch(
+        r"\$\.properties\.definition\.actions(\.\w+|\['[^']+'\])\.inputs", content[0]["path"]) is not None
+
+
 @scenario(writes=True)
 def flow_update(paflow):
     """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
@@ -181,10 +189,12 @@ def flow_update(paflow):
     paflow("flow", "definition", *flow, "--source", "dataverse", "--out", "{saved}")
     for file, other in (("{changed}", "{saved}"), ("{saved}", "{changed}")):
         paflow("flow", "update", *flow, "--definition", file, "--dry-run")
+        # The digest holds the version of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
+        paflow("flow", "diff", *flow, other, shows={"same": True, "content": []})
         paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
         paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
         paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
-        paflow("flow", "diff", *flow, other, shows={"same": False})
+        paflow("flow", "diff", *flow, other, shows={"same": False, "content": one_text})
         paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
 
 

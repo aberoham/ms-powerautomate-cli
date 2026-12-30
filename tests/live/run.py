@@ -51,7 +51,7 @@ class Run:
         return arg
 
     def __call__(self, *args, expect=0, shows=None):
-        """`shows` is what some fields of the results have to be."""
+        """`shows` is what some fields of the results have to be, or a function that says whether they are right."""
         number = len(self.steps) + 1
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
@@ -86,7 +86,9 @@ class Run:
         good = done.returncode == expect and shown != "not JSON" and count > 0
         if good and shows:
             results = (shown or {}).get("results") or {}
-            good = all(name in results and results[name] == value for name, value in shows.items())
+            # As text, since `False == 0` here.
+            good = all(name in results and (value(results[name]) if callable(value) else json.dumps(results[name]) == json.dumps(value))
+                       for name, value in shows.items())
         self.good &= good
         # The output holds the tenant's data, so it is not printed.
         print(f"  {'ok ' if good else 'BAD'} exit {done.returncode}, {count} exchanges: paflow {' '.join(args)}")
@@ -112,7 +114,8 @@ class Run:
 
     def one_place_while_off(self, plan):
         """Stops when the flow is on, or when it differs from the file in more than the one text: somebody else changed it."""
-        if plan["target"].get("state") != "off" or not plan["effects"][0].endswith(" It differs in 1 place:"):
+        off = plan["target"].get("state") == "off" and plan["target"].get("applies") == "once the flow is turned on"
+        if not off or not plan["effects"][0].endswith(" It differs in 1 place:"):
             print("  BAD the flow is on, or somebody else changed it")
             self.good = False
             raise Stopped

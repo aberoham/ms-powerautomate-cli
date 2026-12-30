@@ -147,13 +147,13 @@ fn hash(bytes: &[u8]) -> String {
 }
 
 /// A definition is sent as JSON in a string, and the spaces in it say nothing. That it is a string does.
-fn unfolded(mut body: Value) -> Value {
-    if let Some(inner) = body.get("clientdata").and_then(Value::as_str) {
-        if let Ok(inner) = serde_json::from_str::<Value>(inner) {
-            body["clientdata"] = serde_json::json!({ "JSON in a string": inner });
-        }
+fn unfolded(mut body: Value) -> (Value, Option<Value>) {
+    let text = body.get("clientdata").and_then(Value::as_str);
+    let inner = text.and_then(|text| serde_json::from_str(text).ok());
+    if inner.is_some() {
+        body["clientdata"] = Value::Null;
     }
-    body
+    (body, inner)
 }
 
 /// The files of a scenario that stay from step to step.

@@ -124,7 +124,8 @@ def exactly(text):
             raise ValueError("two fields of one name")
         return dict(pairs)
 
-    return json.dumps(json.loads(text, object_pairs_hook=fields), sort_keys=True)
+    # A number with a fraction stays the text that it was, because rounding would hide a difference.
+    return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": [text]}), sort_keys=True)
 
 
 def permit_text(command, service):
