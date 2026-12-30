@@ -265,6 +265,39 @@ async fn the_owners_are_those_of_both_services_and_one_person_is_one_row() {
     }
 }
 
+/// A flow without a row can stand in an environment that has a database.
+#[tokio::test]
+async fn why_a_service_does_not_apply_is_told_as_it_is() {
+    let world = world(ALL, &[]).await;
+    let shown = world
+        .run(&["flow", "connections", ENVIRONMENT, SERVICE])
+        .await;
+    let told = shown.captured.stderr.text() + &shown.captured.stdout.text();
+    assert!(!told.contains("has no database"), "{told}");
+    let outcome = ms_powerautomate_cli::output::Completeness::of(
+        std::collections::BTreeMap::from([(
+            "dataverse".to_owned(),
+            ms_powerautomate_cli::output::Source {
+                status: ms_powerautomate_cli::output::SourceStatus::NotApplicable,
+                reason: Some("the flow service states no row".to_owned()),
+                pages: None,
+                items: None,
+                covers: None,
+            },
+        )]),
+        &["dataverse"],
+        false,
+    )
+    .unresolved(2);
+    let words = outcome.in_words();
+    assert!(
+        words.contains(&"dataverse does not apply: the flow service states no row".to_owned()),
+        "{words:?}"
+    );
+    let unresolved = "records that could not be resolved: 2".to_owned();
+    assert!(words.contains(&unresolved), "{words:?}");
+}
+
 #[tokio::test]
 async fn owners_from_one_service_alone_are_not_the_whole() {
     let world = world(&["power-platform-api", "flow-service"], &[]).await;

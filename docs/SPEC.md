@@ -411,15 +411,14 @@ is built (section 11).
 a flow whose state on **any** source it was read from is the one asked for. A flow whose state is
 missing or a new word stays in the list, as `unknown`.
 
-**The flow service list is two requests** (Community; Assumption, Q7b). A plain list omits
+**The flow service list is two requests** (Observed 2026-12-30, Q7b). A plain list omits
 solution flows unless `include=includeSolutionCloudFlows` is sent (m365#2585), and personal and
 shared flows have been read as two filtered queries, `$filter=search('personal')` and
 `$filter=search('team')`, whose results were once merged wrongly (m365#6171). `flow list --source
-service` sends both, each with the inclusion flag, pages each to its own end, removes duplicates
-by the row that a record states, else by its name, and only then applies `--limit`. One of the two failing is `stopped-early`
+service` sends both, each with the inclusion flag, and removes duplicates
+by the row that a record states, else by its name. It reads each to its end, or, with `--limit` and without `--state`, until it has so many flows of both together. One of the two failing is `stopped-early`
 with the other's rows. The probe `flow-list-variants` compares the two with the unfiltered
-request, as sets, in an environment known to hold a personal, a shared, a solution and
-a non-solution flow; only then may one request replace two.
+request, as sets: it lacked flows that were only shared, so one request does not replace two.
 
 **`run list`** reads the flow service by default. Microsoft calls the run history in the portal
 "transactional" and "lossless" (Docs); that the flow-service endpoint is that same view is an

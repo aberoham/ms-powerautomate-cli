@@ -222,6 +222,12 @@ pub struct Listing {
     pub beyond: Vec<Value>,
 }
 
+/// What a limit counts where several rows can be of one thing.
+pub struct Things<'a> {
+    pub name: fn(&Value) -> Option<String>,
+    pub seen: &'a mut HashSet<String>,
+}
+
 impl Listing {
     /// What `read` makes of the rows. A row that cannot be read costs that row
     /// and the claim that the list is whole, and nothing else.
@@ -378,14 +384,15 @@ impl Transport {
         self.list_of(request, page_size, limit, None).await
     }
 
-    /// `list`, where `limit` counts things and not rows. `name` says which thing
-    /// a row is of. A row without a name is kept and not counted.
+    /// `list`, where `limit` counts things and not rows. `things` says which one a
+    /// row is of, and has those of an earlier list, which count too. A row
+    /// without a name is kept and not counted.
     pub async fn list_of(
         &self,
         request: &Request,
         page_size: Option<u32>,
         limit: Option<usize>,
-        name: Option<fn(&Value) -> Option<String>>,
+        mut things: Option<Things<'_>>,
     ) -> Result<Listing> {
         let route = request.route();
         if route.paging == Paging::Single {
@@ -406,8 +413,7 @@ impl Transport {
         };
         let mut pager = Pager::new(route.paging, request.url());
         let mut listing = Listing::default();
-        let mut seen = HashSet::new();
-        let mut counted = 0;
+        let mut counted = things.as_ref().map_or(0, |things| things.seen.len());
         let mut url = request.url().clone();
         loop {
             let page = match self.page(request, &url, size).await {
@@ -424,8 +430,10 @@ impl Transport {
             let next = pager.after(&body, &rows);
             listing.pages = pager.pages();
             for row in rows {
-                let new = match name {
-                    Some(name) => name(&row).is_some_and(|name| seen.insert(name)),
+                let new = match &mut things {
+                    Some(things) => {
+                        (things.name)(&row).is_some_and(|name| things.seen.insert(name))
+                    }
                     None => true,
                 };
                 if limit.is_some_and(|limit| counted == limit) && new {

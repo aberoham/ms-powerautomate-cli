@@ -67,7 +67,7 @@ pub struct Completeness {
     pub limited: bool,
     /// The source does not hold everything that happened.
     pub lossy: bool,
-    /// Records whose links contradict each other.
+    /// Records whose links contradict each other, or of which only the id is known.
     pub unresolved: u64,
     pub reasons: Vec<Reason>,
     /// How long the source keeps what is asked for, where tenants choose that.
@@ -179,9 +179,7 @@ impl Completeness {
                 SourceStatus::Read | SourceStatus::NotRequested => None,
                 SourceStatus::Failed => Some("could not be read"),
                 SourceStatus::StoppedEarly => Some("was not read to its end"),
-                SourceStatus::NotApplicable => {
-                    Some("does not apply, because the environment has no database")
-                }
+                SourceStatus::NotApplicable => Some("does not apply"),
                 SourceStatus::NotConsented => Some("was never given to this sign-in"),
                 SourceStatus::SignInNeeded => Some("needs a new sign-in"),
             };
@@ -197,9 +195,7 @@ impl Completeness {
         }
         if self.unresolved > 0 {
             let count = self.unresolved;
-            words.push(format!(
-                "records with links that contradict each other: {count}"
-            ));
+            words.push(format!("records that could not be resolved: {count}"));
         }
         let told_of = |status| self.sources.values().any(|source| source.status == status);
         for reason in &self.reasons {
