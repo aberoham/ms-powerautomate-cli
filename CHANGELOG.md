@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [SKILL.md](SKILL.md) tells a coding agent how to use `paflow`.
+- `--wrap-untrusted`, or `PAFLOW_WRAP_UNTRUSTED=1`, puts text in JSON that somebody else may have written between markers.
+- `--dry-run` works under `--no-write` and `PAFLOW_NO_WRITE=1`, which it did not. It sends no change.
 - The plan of `flow disable` and `admin flow disable` says that `paflow` cannot turn the flow on again.
 - `auth refresh` fails when the new token is about to end, where it said that all was well.
 - When two commands renew the same token at once, the one that lasts longer is kept.

@@ -31,6 +31,7 @@ use crate::output::{
     error_value, escape_invisible, sanitize, sanitize_multiline, Completeness, Document,
     OutputFormat, OutputOptions,
 };
+use crate::untrusted::Marker;
 
 /// The command line. Clap never reads the process environment here: flag
 /// defaults come from `Env::vars` (see `FlagDefaults`).
@@ -111,7 +112,7 @@ goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
     #[arg(
         long,
         global = true,
-        help = "Refuse every command that changes something in the tenant \
+        help = "Refuse every change in the tenant; a --dry-run still works \
 [env: PAFLOW_NO_WRITE=true]"
     )]
     no_write: bool,
@@ -143,6 +144,13 @@ content [env: PAFLOW_VERBOSE=true]"
         help = "Write the same to a new file in this folder, as JSON [env: PAFLOW_TRACE]"
     )]
     trace: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "In JSON, put text that somebody else may have written between [UNTRUSTED:<id>] \
+markers [env: PAFLOW_WRAP_UNTRUSTED=true]"
+    )]
+    wrap_untrusted: bool,
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -190,6 +198,7 @@ struct FlagDefaults {
     no_input: bool,
     no_write: bool,
     verbose: bool,
+    wrap_untrusted: bool,
     account: Option<String>,
     env: Option<String>,
     select: Option<String>,
@@ -219,6 +228,7 @@ impl FlagDefaults {
             no_input: flag("PAFLOW_NO_INPUT")?,
             no_write: flag("PAFLOW_NO_WRITE")?,
             verbose: flag("PAFLOW_VERBOSE")?,
+            wrap_untrusted: flag("PAFLOW_WRAP_UNTRUSTED")?,
             account: text("PAFLOW_ACCOUNT")?,
             env: text("PAFLOW_ENV")?,
             select: text("PAFLOW_SELECT")?,
@@ -280,6 +290,12 @@ impl Outcome {
             document,
         }
     }
+}
+
+/// The tree of commands, for tests that compare documents with it.
+#[doc(hidden)]
+pub fn command() -> clap::Command {
+    Cli::command()
 }
 
 /// Runs the process's own command line and returns its exit code.
@@ -552,7 +568,7 @@ async fn dispatch(
 /// One file for each command. A command that is interrupted writes none.
 fn write_trace(env: &Env, folder: &Path, exchanges: &[Exchange]) -> Result<()> {
     let records: Vec<Value> = exchanges.iter().map(Exchange::record).collect();
-    let Some((_, bytes)) = printable(env, &json!(records), true) else {
+    let Some((_, bytes)) = printable(env, &json!(records), true, None) else {
         return Err(PaflowError::message("it holds a secret"));
     };
     let name = format!(
@@ -578,7 +594,17 @@ async fn drive<P>(
     // Read on its own, so that another invalid variable still gets its error
     // in JSON when asked.
     let json_default = variable(&env.vars, "PAFLOW_JSON").unwrap_or(false);
-    let mut printer = Printer::default();
+    // Of what was typed and not of what was parsed, for an error in either.
+    // A variable that is neither true nor false marks too.
+    let wrap = args
+        .iter()
+        .take_while(|arg| *arg != "--")
+        .any(|arg| arg == "--wrap-untrusted")
+        || variable(&env.vars, "PAFLOW_WRAP_UNTRUSTED").unwrap_or(true);
+    let mut printer = Printer {
+        wrap,
+        ..Printer::default()
+    };
     let mut outcome = match (parsed, FlagDefaults::from_vars(&env.vars)) {
         (Ok((globals, payload)), Ok(defaults)) => {
             let options = OutputOptions {
@@ -673,25 +699,40 @@ fn output_format(cli: &GlobalArgs, defaults: &FlagDefaults) -> OutputFormat {
 #[derive(Debug, Default)]
 struct Printer {
     stdout_failed: bool,
+    /// `--wrap-untrusted`.
+    wrap: bool,
 }
 
 impl Printer {
+    /// For one run, with `--wrap-untrusted`.
+    fn marker(&self) -> Result<Option<Marker>> {
+        self.wrap.then(Marker::new).transpose()
+    }
+
     /// The scope that `--results-only` leaves out of the results is written
     /// first, and results whose scope could not be told are not printed.
     fn deliver(&mut self, env: &mut Env, outcome: Outcome) -> Outcome {
         let Some(document) = outcome.document else {
             return outcome;
         };
+        let marker = match self.marker() {
+            Ok(marker) => marker,
+            Err(error) => return self.fail(env, true, &error),
+        };
+        let marker = marker.as_ref();
         let unprintable = || {
             PaflowError::message(
-                "refusing to print the result: a part of it outside a JSON string, such as a \
-                 number, matches a secret the tool holds",
+                "refusing to print the result: a part of it that cannot be left out, such as a \
+                 number, or a marker of --wrap-untrusted, matches a secret the tool holds",
             )
         };
-        let Some((stdout, bytes)) = printable(env, &document.stdout, true) else {
+        let Some((stdout, bytes)) = printable(env, &document.stdout, true, marker) else {
             return self.fail(env, true, &unprintable());
         };
-        let scope = match document.scope.map(|scope| printable(env, &scope, false)) {
+        let scope = match document
+            .scope
+            .map(|scope| printable(env, &scope, false, marker))
+        {
             None => None,
             Some(None) => return self.fail(env, true, &unprintable()),
             Some(Some((safe, line))) => {
@@ -723,7 +764,12 @@ impl Printer {
     fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
         let message = safe_message(env, error);
         if json_mode && !self.stdout_failed {
-            if let Some((stdout, bytes)) = printable(env, &error_value(error, &message), true) {
+            // Without a marker the message is not shown.
+            let (document, marker) = match self.marker() {
+                Ok(marker) => (error_value(error, &message), marker),
+                Err(failed) => (error_value(&failed, &failed.to_string()), None),
+            };
+            if let Some((stdout, bytes)) = printable(env, &document, true, marker.as_ref()) {
                 return match env.stdout.write_all(&bytes) {
                     Ok(()) => Outcome::finished(
                         1,
@@ -851,16 +897,32 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// the serialised bytes still match a secret, which can only happen outside
 /// string contents (a number, say); byte redaction there would break the
 /// JSON, so the caller fails closed instead.
-pub(crate) fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
-    let safe = env.redactor.redact_value(value);
-    let mut text = if pretty {
-        serde_json::to_string_pretty(&safe).ok()?
-    } else {
-        serde_json::to_string(&safe).ok()?
+///
+/// The markers come last, so that secrets are looked for in the text as it came.
+/// The same check then covers them and the escapes: standard output removes
+/// secrets once more, and a flow whose password is a part of a marker would
+/// otherwise take the markers away.
+pub(crate) fn printable(
+    env: &Env,
+    value: &Value,
+    pretty: bool,
+    marker: Option<&Marker>,
+) -> Option<(Value, Vec<u8>)> {
+    let mut safe = env.redactor.redact_value(value);
+    if let Some(marker) = marker {
+        marker.document(&mut safe);
+        // Escaped, a secret that the marker completed would not be seen below.
+        if env.redactor.recognises_value(&safe) {
+            return None;
+        }
+    }
+    let mut text = match pretty {
+        true => serde_json::to_string_pretty(&safe).ok()?,
+        false => serde_json::to_string(&safe).ok()?,
     };
     text.push('\n');
-    let known = env.redactor.recognises(&text);
-    (!known).then(|| (safe, escape_invisible(&text).into_bytes()))
+    let text = escape_invisible(&text);
+    (!env.redactor.recognises(&text)).then(|| (safe, text.into_bytes()))
 }
 
 /// Whether a command line Clap refused asked for JSON: `--json` before any
@@ -1092,6 +1154,34 @@ mod tests {
             let needs = needs(application);
             assert_eq!(needs.len(), found.len());
             assert!(needs.iter().all(|(_, need)| *need != Need::Nothing));
+        }
+    }
+
+    /// Standard output removes secrets once more, and must not find one in what
+    /// was added after they were looked for.
+    #[tokio::test]
+    async fn a_secret_that_overlaps_a_marker_or_an_escape_prints_nothing() {
+        for (secret, name) in [
+            ("[UNTRUSTED:", "Alpha"),
+            ("Alpha[/", "Alpha"),
+            ("Alpha\"X[/UNTRUSTED:", "Alpha\"X"),
+            ("u200bX", "a\u{200b}X"),
+        ] {
+            let (env, captured) = Env::in_memory();
+            env.redactor.register(secret);
+            let outcome = driven(
+                env,
+                &["--json", "--wrap-untrusted"],
+                async |_, output, _| {
+                    let results = json!({ "name": name });
+                    let document = output.document(&results, 1, &Completeness::local())?;
+                    Ok(Outcome::finished(0, Some(document)))
+                },
+            )
+            .await;
+            assert_eq!(outcome.exit_code, 1, "{secret}");
+            let (out, err) = (captured.stdout.text(), captured.stderr.text());
+            assert!((out + &err).contains("refusing to print"), "{secret}");
         }
     }
 

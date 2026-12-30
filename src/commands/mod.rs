@@ -287,7 +287,7 @@ pub fn finish_as(
 fn tell_scope(env: &mut Env, outcome: &Completeness) -> Result<()> {
     if !outcome.is_plainly_complete() {
         let told = serde_json::json!({ "outcome": outcome });
-        let (_, line) = printable(env, &told, false).ok_or_else(|| {
+        let (_, line) = printable(env, &told, false, None).ok_or_else(|| {
             PaflowError::message("what the list leaves out cannot be told without a secret")
         })?;
         env.stderr.write_all(&line)?;

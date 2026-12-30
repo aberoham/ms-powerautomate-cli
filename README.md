@@ -109,6 +109,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
+For a coding agent that uses `paflow` there is [SKILL.md](SKILL.md).
 [AGENTS.md](AGENTS.md) has the rules of the code and the checks for scripts and workflows.
 
 ## What comes next

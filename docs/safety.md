@@ -55,7 +55,7 @@ itself.**
 
 - A sign-in below the access level `write`. `paflow auth login --access write` raises it, with an app
   registration that has the permission.
-- Everything, with `--no-write` or `PAFLOW_NO_WRITE=1`. No variable can approve a change.
+- Every change, with `--no-write` or `PAFLOW_NO_WRITE=1`. A dry run still works, so nobody has to lift that for a plan. No variable can approve a change.
 - A change without the environment typed beside it, or in the address of the flow copied from the portal. A stored default and `PAFLOW_ENV` count for reads alone.
 - **A flow that somebody else owns,** whatever your role allows. `paflow admin flow disable` and `paflow admin flow delete`
   are for those (see below). **The flow service names an owner beside the creator in some records only.** Where it does not, `paflow`

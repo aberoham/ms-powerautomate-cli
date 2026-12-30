@@ -393,7 +393,7 @@ async fn w05_a_digest_approves_one_plan_and_no_other() {
     let world = with_row(vec![], ResponseTemplate::new(204)).await;
     let told = document(
         &world
-            .run(&[&RUN[..], &["--dry-run", "--yes", "--json"]].concat())
+            .run(&[&RUN[..], &["--dry-run", "--yes", "--no-write", "--json"]].concat())
             .await,
         0,
     );
@@ -644,7 +644,7 @@ async fn w12_a_sign_in_that_may_not_write_asks_nothing() {
         assert!(sent(&world.platform).await.is_empty());
     }
     let world = World::at_level(&ALL, "write").await;
-    let told = yes(&world, &["--no-write", "--dry-run"], 1).await;
+    let told = yes(&world, &["--no-write"], 1).await;
     assert_eq!(told["error"]["code"], "NotSent");
     let run = world
         .run_with(&[&RUN[..], &["--yes"]].concat(), |env| {
@@ -1274,7 +1274,7 @@ async fn w34_an_administrators_change_needs_its_own_level_and_an_environment() {
         document(&world.run(&args).await, 1);
     }
     assert!(sent(&world.dataverse).await.is_empty());
-    let forbidden = admin(&world, "disable", &["--dry-run", "--no-write"], 1).await;
+    let forbidden = admin(&world, "disable", &["--no-write"], 1).await;
     assert!(forbidden.to_string().contains("--no-write"), "{forbidden}");
 }
 
