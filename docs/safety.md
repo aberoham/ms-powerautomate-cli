@@ -210,7 +210,8 @@ value,** so the plan names them.
 - `envvar set` works only if all that uses the variable are flows of your own. For anything else there is `paflow admin envvar set`, which needs the access
   level `admin-write`, names the flows, and says how many things it could not read.
 - The value is read from a file, so that it is not in your shell's history. One line end at the end of the file is dropped. The plan does not show the old
-  value or the new one, unless you add `--show-values`.
+  value or the new one, unless you add `--show-values`, and not how long they are. The digest is made of them too, so somebody who has a guess
+  could check it. If Dataverse refuses the value, its words are left out, since they could repeat it.
 - `paflow` checks that the value is a number, `yes` or `no`, or JSON where the variable says so. **Dataverse does not check that** (Observed 2026-12-30). It does
   not set a secret or a data source.
 - You type the first eight characters of the variable's id, or give `--yes` with `--expect-digest`.

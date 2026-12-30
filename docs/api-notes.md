@@ -274,7 +274,7 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
 - **What depends on one, further** (2026-12-30): the list follows a flow at once when it stops using a reference or starts again. **It is not
   trimmed:** an application that could read no flow, and was refused the reference itself, still got every dependent, by type and id. The value
   of a variable is among its dependents, as type 381. Whether canvas apps are listed was not tried.
-- **Setting a variable** (2026-12-30): `POST /environmentvariablevalues` gives a first value (201), and a second row for the same variable is
+- **Setting a variable** (2026-12-30): `POST /environmentvariablevalues` gives a first value (204, or 201 where the row is asked for), and a second row for the same variable is
   400 `0x80072013`. A `PATCH` with `If-Match` is 204, and 412 `0x80060882` for an old version.
 - **Dataverse does not check a value against the variable's type.** It took `abc` for a number, `maybe` for a boolean and `{` for JSON. Only the
   length counts: 2000 characters are taken and 2001 are 400 `0x80044331`. An empty text is stored as none. Booleans have `yes` and `no` as defaults.

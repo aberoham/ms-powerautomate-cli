@@ -35,7 +35,7 @@ use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{
-    Form, Method, Paging, Request, Route, Service, SizeParameter, WriteRequest, RUN_CONTENT,
+    Form, Method, Paging, Request, Route, Service, Shown, SizeParameter, WriteRequest, RUN_CONTENT,
 };
 use crate::safety::{Answer, ApprovedWrite, WritePlan};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
@@ -632,7 +632,12 @@ impl Transport {
                         body.is_object() && body.get("error").is_none_or(Value::is_null)
                     });
                 let refusal = || {
-                    let refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+                    let mut refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+                    if request.shown == Shown::Not {
+                        refusal.message =
+                            "its words are left out, because they could repeat the value"
+                                .to_owned();
+                    }
                     PaflowError::Api(Box::new(refusal))
                 };
                 match reply.status {

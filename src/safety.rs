@@ -25,7 +25,7 @@ use crate::error::{PaflowError, Result};
 use crate::ids::RunId;
 use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
 use crate::redact::Redactor;
-use crate::routes::WriteRequest;
+use crate::routes::{Shown, WriteRequest};
 
 /// In every digest, so that one of another version never fits.
 const FORMAT: &str = "paflow.plan/1";
@@ -224,8 +224,10 @@ impl WritePlan {
 
     fn body(&self) -> Value {
         let body = &self.request.body;
-        if !self.request.withheld {
-            return serde_json::from_slice(body).unwrap_or_default();
+        match self.request.shown {
+            Shown::Whole => return serde_json::from_slice(body).unwrap_or_default(),
+            Shown::Sized => {}
+            Shown::Not => return json!({ "withheld": true }),
         }
         let hash = Sha256::digest(body);
         let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -282,9 +284,9 @@ impl WritePlan {
             format!("{} {}", request.route.method.as_str(), request.url()),
         ));
         if !request.body.is_empty() {
-            let body = match request.withheld {
-                true => self.body().to_string(),
-                false => String::from_utf8_lossy(&request.body).into_owned(),
+            let body = match request.shown {
+                Shown::Whole => String::from_utf8_lossy(&request.body).into_owned(),
+                _ => self.body().to_string(),
             };
             lines.push(("body", body));
         }
@@ -790,7 +792,11 @@ fn refused(
     kept: Option<&Path>,
 ) -> Result<Outcome> {
     let verdict = Verdict::NotSent;
-    let message = format!("nothing was changed: {error}");
+    let message = match error {
+        // It says so itself.
+        PaflowError::NotSent(_) => error.to_string(),
+        _ => format!("nothing was changed: {error}"),
+    };
     if options.output.format == OutputFormat::Json {
         let results = with_copy(json!({"write": verdict, "plan": plan.document()}), kept);
         let error = error_value(error, &message)["error"].take();

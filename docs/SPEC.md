@@ -1451,7 +1451,8 @@ plan and in the result.
   decides whether the account may write the row.
 - **`paflow` checks the type, because Dataverse does not** (Observed 2026-12-30): a number, `yes` or `no`, or JSON. It refuses an empty value, one over
   2000 characters, and a variable that is a secret, a data source or of an unknown type.
-- **The value comes from a file,** at most one line end at its very end is dropped, and the plan withholds both values unless `--show-values` is given.
+- **The value comes from a file,** at most one line end at its very end is dropped, and the plan withholds both values, and their size and hash,
+  unless `--show-values` is given. The words of a refusal are left out always.
 - A first value is a `POST`, which the service refuses if a value exists by then. Any other is a `PATCH` with `If-Match`. A value that is replaced is
   saved to a file first.
 - The approval is the first eight characters of the variable's id, or `--yes` with `--expect-digest`. The digest covers the dependents.

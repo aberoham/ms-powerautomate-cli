@@ -218,7 +218,7 @@ impl Users {
             })
             .collect();
         let all: Vec<_> = found.all.iter().collect();
-        let fingerprint = json!([flows, all]).to_string();
+        let fingerprint = json!([flows, all, found.hidden, found.others]).to_string();
         Ok(Self {
             sentence,
             warnings,
@@ -334,7 +334,7 @@ pub async fn set(
                 true => "admin envvar set",
                 false => "envvar set",
             },
-            request: request.withheld(),
+            request: request.hidden(),
             target: described,
             fingerprint: safety::digest(&[
                 state.to_string().as_bytes(),

@@ -3622,7 +3622,8 @@ async fn w52_a_variable_gets_its_value_by_its_version_or_for_the_first_time() {
         plan["effects"][1], "1 flow uses it: \"Alpha\" (on).",
         "{plan}"
     );
-    assert_eq!(plan["body"]["withheld"], true);
+    // Not even how long it is, since that would tell `yes` from `no`.
+    assert_eq!(plan["body"], json!({"withheld": true}));
     // Neither value is shown unless somebody asks.
     assert!(!told.to_string().contains("planted-"), "{told}");
     let told = give(&world, false, "planted-new", &["--yes"], 3).await;
@@ -3643,9 +3644,11 @@ async fn w52_a_variable_gets_its_value_by_its_version_or_for_the_first_time() {
 
     // The first one has no version, and the service refuses a second.
     let set = vec![not_set(), not_set(), not_set(), new()];
-    let world = variable("write", 0, set, MINE, flows(), taken()).await;
+    let created = ResponseTemplate::new(201).set_body_json(json!({"value": "planted-new"}));
+    let world = variable("write", 0, set, MINE, flows(), created).await;
     let told = approved_give(&world, false, "planted-new", 0).await;
     assert_eq!(told["results"]["write"], "applied", "{told}");
+    assert_eq!(told["results"]["answer"]["kind"], "accepted", "{told}");
     let made = changes(&world.dataverse).await;
     assert_eq!(made.len(), 1);
     assert_eq!(made[0].method.as_str(), "POST");
@@ -3672,7 +3675,7 @@ async fn w52_what_flows_of_others_use_is_for_an_administrator() {
     let app: &[(u32, &str)] = &[(29, FLOW), (300, OTHER)];
     let set = || vec![set_here("planted-old", 7)];
     for (uses, flows, warned) in [
-        (MINE, vec![strange], ""),
+        (MINE, vec![strange], "takes the new value"),
         (hidden, vec![row(1, 3)], "may not read 1"),
         (app, vec![row(1, 3)], "1 canvas apps"),
     ] {
@@ -3728,7 +3731,8 @@ async fn w52_a_value_that_does_not_fit_or_a_list_in_part_is_a_refusal() {
 async fn w52_what_became_of_a_value_is_what_is_read_back() {
     let old = || set_here("planted-old", 7);
     let stale = || {
-        let body = json!({"error": {"code": "0x80060882", "message": "no"}});
+        let message = "planted-new is not what I wanted";
+        let body = json!({"error": {"code": "0x80060882", "message": message}});
         ResponseTemplate::new(412).set_body_json(body)
     };
     for (after, response, code, verdict) in [
@@ -3742,6 +3746,8 @@ async fn w52_what_became_of_a_value_is_what_is_read_back() {
         let world = variable("write", 0, set, MINE, vec![row(1, 3)], response).await;
         let told = approved_give(&world, false, "planted-new", code).await;
         assert_eq!(told["results"]["write"], verdict, "{told}");
+        // The service can repeat the value where it refuses it.
+        assert!(!told.to_string().contains("planted-"), "{told}");
         assert_eq!(changes(&world.dataverse).await.len(), 1);
     }
     // A flow that began to use it since is a part of what was approved.
@@ -3810,4 +3816,50 @@ async fn w52_the_value_is_read_from_a_file_and_the_old_one_is_kept() {
         let told = run(bytes, 1).await;
         assert!(told["error"]["message"].to_string().contains(why), "{told}");
     }
+}
+
+#[tokio::test]
+async fn w52_what_dataverse_says_in_two_ways_or_not_at_all_is_a_refusal() {
+    let with = |column: &str, value: Value| {
+        let mut set = set_here("planted-old", 7);
+        set["value"][0][column] = value;
+        set
+    };
+    let mut unsaid = set_here("planted-old", 7);
+    unsaid["value"][0].as_object_mut().unwrap().remove("value");
+    let mut two = set_here("planted-old", 7);
+    let again = two["value"][0].clone();
+    two["value"].as_array_mut().unwrap().push(again);
+    for set in [
+        with("value", json!(5)),
+        with("@odata.etag", json!("*")),
+        with("_environmentvariabledefinitionid_value", json!(OTHER)),
+        unsaid,
+        two,
+    ] {
+        let world = variable("write", 0, vec![set], MINE, vec![row(1, 3)], taken()).await;
+        let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+        assert!(told["results"]["plan"].is_null(), "{told}");
+        assert!(!told.to_string().contains("planted-"), "{told}");
+    }
+    // One flow twice, with two owners.
+    let mut strange = row(1, 3);
+    strange["_ownerid_value"] = json!(STRANGER);
+    let set = || vec![set_here("planted-old", 7)];
+    let world = variable("write", 0, set(), MINE, vec![row(1, 3), strange], taken()).await;
+    let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("one row twice"), "{told}");
+
+    // What could not be read, and is no flow once it can, is another plan.
+    let uses: &[(u32, &str)] = &[(29, OTHER)];
+    let mut classic = row(1, 3);
+    classic["workflowid"] = json!(OTHER);
+    classic["category"] = json!(0);
+    let world = variable("admin-write", 0, set(), uses, vec![], taken()).await;
+    let plan = give(&world, true, "planted-new", &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let world = variable("admin-write", 0, set(), uses, vec![classic], taken()).await;
+    let more = ["--yes", "--expect-digest", digest];
+    let told = give(&world, true, "planted-new", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
 }

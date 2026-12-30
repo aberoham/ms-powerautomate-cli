@@ -13,8 +13,8 @@ use crate::http::Listing;
 use crate::ids::{Guid, WorkflowId};
 use crate::output::{Completeness, Source};
 use crate::routes::{
-    Request, Route, CONNECTION_REFERENCES, DEPENDENTS, FLOW_SHARES, SOLUTIONS, SOLUTION_COMPONENTS,
-    TEAMS, USERS, VARIABLES, VARIABLE_VALUES,
+    is_one_version, Request, Route, CONNECTION_REFERENCES, DEPENDENTS, FLOW_SHARES, SOLUTIONS,
+    SOLUTION_COMPONENTS, TEAMS, USERS, VARIABLES, VARIABLE_VALUES,
 };
 use crate::run::Rows;
 use crate::token::Resource;
@@ -373,6 +373,7 @@ impl<'a> Organisation<'a> {
     async fn flows_of(&self, parts: &mut Listing, ids: &[Guid]) -> Result<(Vec<Flow>, usize)> {
         let transport = &self.session.transport;
         let mut found = HashSet::new();
+        let mut twice = false;
         let mut rows = Vec::new();
         let mut asked: Vec<&Guid> = Vec::new();
         for chunk in ids.chunks(CHUNK) {
@@ -402,8 +403,14 @@ impl<'a> Organisation<'a> {
                 parts.stopped.clone_from(&listing.stopped);
             }
             for (id, has_kind, flow) in read {
-                if has_kind && found.insert(id) {
+                if !has_kind {
+                    continue;
+                }
+                if found.insert(id) {
                     rows.extend(flow);
+                } else {
+                    // The two need not agree, on who owns it for one.
+                    twice = true;
                 }
             }
             // Of a list that was cut, nobody knows what the rest would show.
@@ -413,6 +420,9 @@ impl<'a> Organisation<'a> {
         }
         rows.sort_by(|one, other| one.name.cmp(&other.name));
         let missing = asked.iter().filter(|id| !found.contains(**id)).count();
+        if twice && parts.stopped.is_none() {
+            parts.stopped = Some("Dataverse gave one row twice".to_owned());
+        }
         Ok((rows, missing))
     }
 
@@ -507,7 +517,20 @@ impl<'a> Organisation<'a> {
             let tag = tag.ok_or_else(|| {
                 PaflowError::message("Dataverse did not say which version of the value it holds")
             })?;
-            let value = text(record, "value");
+            if !is_one_version(&tag) {
+                return Err(PaflowError::message(
+                    "Dataverse gave a version of the value that names no single one",
+                ));
+            }
+            let value = match record.get("value") {
+                Some(Value::Null) => None,
+                Some(Value::String(value)) => Some(value.clone()),
+                _ => {
+                    return Err(PaflowError::message(
+                        "Dataverse did not say what the value of the variable is",
+                    ))
+                }
+            };
             Ok((id(record, "environmentvariablevalueid")?, tag, value))
         })?;
         if listing.stopped.is_some() || rows.len() > 1 {

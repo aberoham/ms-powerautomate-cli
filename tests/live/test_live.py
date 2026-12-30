@@ -41,7 +41,8 @@ VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "APPLICATION_ID": planted("application"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
     "FLOW_ID": planted("flow"), "FLOW_SERVICE_ID": planted("flow in its service"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
-    "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
+    "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "VARIABLE_NAME": "paflow_planted", "VARIABLE_ID": planted("variable"),
+    "VARIABLE_VALUE_ID": planted("value of it"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -732,6 +733,24 @@ class Recording(Folder):
                 self.killed.clear()
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, (command, at, body))
+
+    def test_only_the_variable_made_for_tests_gets_only_the_two_texts(self):
+        path = "/api/data/v9.2/environmentvariablevalues"
+        ours, tag = f"{path}({SETTINGS.variable_value_id})", 'W/"7"'
+        first, second = ({"value": text} for text in tables.VALUE_TEXTS)
+        with mock.patch.dict(os.environ, {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}):
+            for verb, at, body, version, passes in [
+                    ("PATCH", ours, first, tag, True), ("PATCH", ours, second, tag, True), ("PATCH", ours, {"value": "another"}, tag, False),
+                    ("PATCH", ours, {**first, "statecode": 0}, tag, False), ("PATCH", ours, first, "", False), ("PATCH", ours, first, "*", False),
+                    ("PATCH", ours, first, 'W/"8"', False), ("PATCH", f"{path}({STRANGER})", first, tag, False), ("POST", path, first, "", False),
+                    ("DELETE", ours, first, tag, False), ("PATCH", f"/api/data/v9.2/workflows({SETTINGS.flow_id})", first, tag, False)]:
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("set", "dataverse", tag))
+                request = self.flow(HOST, verb)
+                request.request.path, request.request.content = at, json.dumps(body).encode()
+                request.request.headers = {"if-match": version} if version else {}
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, (verb, at, body, version))
 
     def test_a_co_owner_gets_the_permit_of_the_plan_for_that_person(self):
         permits = []

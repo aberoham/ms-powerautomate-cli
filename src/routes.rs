@@ -953,7 +953,7 @@ pub static SET_VARIABLE: WriteRoute = WriteRoute {
         support: Support::Supported,
         evidence: Evidence::Observed("2026-12-30"),
     },
-    accepts: &[204],
+    accepts: &[201, 204],
     scope: None,
 };
 
@@ -1216,6 +1216,17 @@ pub static ALL_WRITES: &[&WriteRoute] = &[
     &CANCEL_RUN,
 ];
 
+/// How much of the body of a change a plan and an error show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    Whole,
+    /// How long it is, and its hash.
+    Sized,
+    /// Nothing: a value as short as `no` is told by its length. The words of a
+    /// refusal are left out as well, since they could repeat it.
+    Not,
+}
+
 /// A change with everything it is sent with: the bytes that are shown are the
 /// bytes that are digested and sent.
 #[derive(Debug, Clone)]
@@ -1227,7 +1238,7 @@ pub struct WriteRequest {
     pub if_match: Option<String>,
     /// A plan shows the size and the hash of the body, because it can hold a
     /// secret that nobody recognised.
-    pub withheld: bool,
+    pub shown: Shown,
 }
 
 impl WriteRequest {
@@ -1249,12 +1260,17 @@ impl WriteRequest {
             request: Request::new(cloud, &route.at, resource, ids, &[])?,
             body: body.map_or(Ok(Vec::new()), serde_json::to_vec)?,
             if_match,
-            withheld: false,
+            shown: Shown::Whole,
         })
     }
 
     pub fn withheld(mut self) -> Self {
-        self.withheld = true;
+        self.shown = Shown::Sized;
+        self
+    }
+
+    pub fn hidden(mut self) -> Self {
+        self.shown = Shown::Not;
         self
     }
 

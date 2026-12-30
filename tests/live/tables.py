@@ -107,6 +107,8 @@ DEFINITION = {
 }
 # What `flow_update` puts into the one `Compose` action. `tests/recordings.rs` has it too.
 CHANGED_TEXT = "paflow put this here"
+# What `envvar_set` changes a variable from, and to. `tests/recordings.rs` has them too.
+VALUE_TEXTS = ("paflow first text", "paflow second text")
 # The flow whose runs are recorded. It is public, so the names in it are kept, and the whole of it is left out.
 RUN_FLOW = json.loads((Path(__file__).resolve().parent / "run-flow.json").read_text(encoding="utf-8"))
 
@@ -234,8 +236,9 @@ REFERENCE_COLUMNS = ("connectionreferenceid,connectionreferencelogicalname,conne
                      "statecode,ismanaged,_ownerid_value")
 VARIABLE_COLUMNS = "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged"
 VALUE_COLUMNS = "value,_environmentvariabledefinitionid_value"
+ONE_VALUE_COLUMNS = f"environmentvariablevalueid,{VALUE_COLUMNS}"
 # Microsoft's own names that are as long as an encoded secret, one after an encoded comma.
-LONG_NAMES = ("_environmentvariabledefinitionid_value", "RetrieveSharedPrincipalsAndAccessResponse", "RetrieveSharedPrincipalsAndAccess",
+LONG_NAMES = ("_environmentvariabledefinitionid_value", "filter=_environmentvariabledefinitionid_value", "RetrieveSharedPrincipalsAndAccessResponse", "RetrieveSharedPrincipalsAndAccess",
               "isProcessSimpleApiReferenceConversionAlreadyDone", "ProcessSimple/scopes/admin/environments", "Microsoft.ProcessSimple/environments/flows/permissions",
               *(f"Microsoft.PowerApps/apis/{name}/connections/" for name in sorted(APIS)))
 SOLUTION = {"@odata.etag": "etag", "solutionid": "id", "uniquename": "name", "friendlyname": "name", "version": "version",
@@ -271,7 +274,13 @@ TEAM = {"@odata.etag": "etag", "teamid": "id", "ownerid": "id", "name": "name", 
 VALUE = {"@odata.etag": "etag", "environmentvariablevalueid": "id", "value": "setting", "_environmentvariabledefinitionid_value": "id"}
 CONTEXTS |= {f"systemusers({USER_COLUMNS})", f"teams({TEAM_COLUMNS})", "Microsoft.Dynamics.CRM.RetrieveSharedPrincipalsAndAccessResponse",
              f"solutions({SOLUTION_COLUMNS})", "solutioncomponents(objectid)", f"connectionreferences({REFERENCE_COLUMNS})",
-             f"environmentvariabledefinitions({VARIABLE_COLUMNS})", f"environmentvariablevalues({VALUE_COLUMNS})"}
+             f"environmentvariabledefinitions({VARIABLE_COLUMNS})", f"environmentvariablevalues({VALUE_COLUMNS})",
+             f"environmentvariablevalues({ONE_VALUE_COLUMNS})", "dependencies"}
+DEPENDENCY = {
+    "@odata.etag": "etag", "dependencyid": "id", "dependencytype": "number", "dependentcomponentobjectid": "id", "dependentcomponenttype": "number",
+    "dependentcomponentparentid": "id", "dependentcomponentbasesolutionid": "id", "requiredcomponentobjectid": "id", "requiredcomponenttype": "number",
+    "requiredcomponentparentid": "id", "requiredcomponentbasesolutionid": "id", "_dependentcomponentnodeid_value": "id",
+    "_requiredcomponentnodeid_value": "id", "requiredcomponentintroducedversion": "left out"}
 # These are as long as an encoded secret, and are none.
 KINDS = {f"{FLOWS}/{below}" for below in (
     "runs", "runs/actions", "runs/actions/repetitions", "runs/actions/scopeRepetitions", "triggers", "triggers/histories")}
@@ -310,6 +319,9 @@ ROUTES = [
     Route("dataverse", "/api/data/v9.2/connectionreferences", rows(REFERENCE)),
     Route("dataverse", "/api/data/v9.2/environmentvariabledefinitions", rows(VARIABLE)),
     Route("dataverse", "/api/data/v9.2/environmentvariablevalues", rows(VALUE)),
+    # Answers with nothing.
+    Route("dataverse", "/api/data/v9.2/environmentvariablevalues({id})", {}),
+    Route("dataverse", "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)", rows(DEPENDENCY)),
     Route("dataverse", "/api/data/v9.2/systemusers", rows(USER)),
     Route("dataverse", "/api/data/v9.2/teams", rows(TEAM)),
     Route("dataverse", "/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)", SHARES),
@@ -368,6 +380,8 @@ CHANGES = [
     Change("enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", None, None, False),
     Change("admin enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", None, None, False),
     Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
+    *(Change("set", "PATCH", "dataverse", "/api/data/v9.2/environmentvariablevalues({id})", {"value": "setting"}, {"value": text}, True)
+      for text in VALUE_TEXTS),
     Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
     Change("admin add-co-owner", "POST", "flow-service", MODIFY,
            SHARED,
@@ -379,9 +393,9 @@ QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
     "include": {"includeSolutionCloudFlows", "softDeletedFlows"}, "connector": {"msnweather"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
-                                                           SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS},
+                                                           SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS, ONE_VALUE_COLUMNS},
     "$orderby": {"name,workflowid", "starttime desc", "uniquename", "connectionreferencelogicalname", "schemaname"}, "workflowId": "id",
-    "$filter": "filter", "@flow": "target row",
+    "$filter": "filter", "@flow": "target row", "@id": "id", "@type": {"380"},
 }
 FILTERS = {"isvisible eq true", "search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
            "status eq 'Failed'", "status eq 'Running'", "status eq 'Waiting'"}
@@ -447,12 +461,13 @@ WRITE = {
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
-                    "flow enable", "admin flow enable", "flow update", "run cancel", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+                    "flow enable", "admin flow enable", "flow update", "run cancel", "envvar set", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": {**CHANGES[0].body, **SHARED, **TAKEN_BACK, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "kind": {"not stated in Dataverse, so it could be a flow of Copilot Studio"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
-                   "run": "run", "started": "time", "connections": {"none"}, "applies": "told", "person": "name", "person's id": "id"},
+                   "run": "run", "started": "time", "connections": {"none"}, "applies": "told", "person": "name", "person's id": "id",
+                   "variable": "id", "type": {"string"}, "set by": {"environment"}, "value now": "told", "new value": "told"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -511,6 +526,7 @@ OUTPUT = {
     ("solution", "flows"): [ONE_FLOW],
     ("connref", "list"): [{"id": "id", "name": "name", "title": "name", "connector": CONNECTORS, "connection": "connection",
                            "bound": "flag", "active": "flag", "managed": "flag", "owner": "id"}],
+    ("envvar", "set"): WRITE,
     ("envvar", "list"): [{"id": "id", "name": "name", "title": "name", "type": {"string", "number", "boolean"},
                           "managed": "flag", "set_by": {"environment", "default", "none"}, "value": "setting", "default": "setting"}],
     ("env", "list"): [ENVIRONMENT],
