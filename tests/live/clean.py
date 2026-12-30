@@ -115,7 +115,7 @@ def id_in(part, segment):
 class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
-                    settings.env_id: "31", settings.flow_id: "32", settings.bare_flow_id: "33",
+                    settings.env_id: "31", settings.flow_service_id: "36", settings.flow_id: "32", settings.bare_flow_id: "33",
                     settings.run_flow_id: "34", settings.bound_flow_id: "35", settings.application_id: "13"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
@@ -528,7 +528,7 @@ class Cleaner:
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")
-            if column not in ("workflowid", "systemuserid", "teamid"):
+            if column not in ("workflowid", "systemuserid", "teamid", "azureactivedirectoryobjectid"):
                 return self.stop(at, "a filter that is not in FILTERS", text)
             made.append(f"{column} eq {self.kind_id(one, at)}")
         return " or ".join(made)

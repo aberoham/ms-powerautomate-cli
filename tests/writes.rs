@@ -2992,3 +2992,474 @@ async fn w50_somebody_elses_flow_and_no_write_are_refused() {
     update(&world, &file, &["--yes", "--no-write"], 1).await;
     assert!(changes(&world.dataverse).await.is_empty());
 }
+
+/// A person as Entra knows them, and as Dataverse does.
+/// What the flow service calls the flow, which is not the id of its row.
+const IN_SERVICE: &str = "00000000-0000-4000-8000-0000000000c3";
+const COLLEAGUE: &str = "00000000-0000-4000-8000-0000000000c1";
+const COLLEAGUE_THERE: &str = "00000000-0000-4000-8000-0000000000c2";
+const EDITS: &str =
+    "ReadAccess, WriteAccess, AppendAccess, AppendToAccess, CreateAccess, DeleteAccess, \
+                     ShareAccess, AssignAccess";
+
+/// Who has the flow beside its owner, on each service: an id and a role, or rights.
+#[derive(Clone, Default)]
+struct Given {
+    service: Vec<(&'static str, &'static str)>,
+    dataverse: Vec<(&'static str, &'static str)>,
+}
+
+impl Given {
+    fn co_owner() -> Self {
+        Self {
+            service: vec![(COLLEAGUE, "CanEdit")],
+            dataverse: vec![(COLLEAGUE_THERE, EDITS)],
+        }
+    }
+}
+
+/// What is there now, and what each later look at both services finds.
+type Shared = Arc<std::sync::Mutex<Vec<Given>>>;
+
+/// A stranger's flow with a row. What it is shared with is `before`, and
+/// `after`, in turn, once a request to change that was sent, which gets `response`.
+/// What the row says of its connections: one, by its reference.
+const CONNECTED: &str = r#"{"properties":{"definition":{},"connectionReferences":{"shared_a":{
+    "connection":{"connectionReferenceLogicalName":"contoso_a"},"api":{"name":"shared_a"}}}}}"#;
+
+impl From<Given> for Vec<Given> {
+    fn from(one: Given) -> Self {
+        vec![one]
+    }
+}
+
+async fn with_shares(
+    before: Given,
+    after: impl Into<Vec<Given>>,
+    person: Value,
+    response: ResponseTemplate,
+) -> World {
+    let after = after.into();
+    let world = administrator(true).await;
+    let mut found = theirs("Started", true);
+    found["name"] = json!(IN_SERVICE);
+    answer(&world.flow, &admin_path(), &[], 200, found).await;
+    let mut flow = row(1, 7);
+    flow["_ownerid_value"] = json!(STRANGER);
+    flow["resourceid"] = json!(IN_SERVICE);
+    flow["clientdata"] = json!(CONNECTED);
+    reads(&world.dataverse, &row_path(), vec![Some(flow)]).await;
+    let state: Shared = Arc::new(std::sync::Mutex::new(vec![before]));
+    let now = state.clone();
+    let permissions = move |_: &Request| {
+        let one = |(id, role): &(&str, &str)| {
+            json!({"name": id, "properties": {
+                "roleName": role, "principal": {"id": id, "type": "User"},
+            }})
+        };
+        let mut all = vec![one(&(OTHER, "Owner"))];
+        all.extend(now.lock().unwrap()[0].service.iter().map(one));
+        ResponseTemplate::new(200).set_body_json(json!({"value": all}))
+    };
+    Mock::given(method("GET"))
+        .and(path(format!("{}/permissions", admin_path())))
+        .respond_with(permissions)
+        .mount(&world.flow)
+        .await;
+    let now = state.clone();
+    let shares = move |_: &Request| {
+        let one = |(id, rights): &(&str, &str)| json!({"AccessMask": rights, "Principal": {"ownerid": id}});
+        let mut now = now.lock().unwrap();
+        let all: Vec<Value> = now[0].dataverse.iter().map(one).collect();
+        if now.len() > 1 {
+            now.remove(0);
+        }
+        ResponseTemplate::new(200).set_body_json(json!({"PrincipalAccesses": all}))
+    };
+    Mock::given(method("GET"))
+        .and(path(
+            "/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)",
+        ))
+        .respond_with(shares)
+        .mount(&world.dataverse)
+        .await;
+    let users = move |request: &Request| {
+        let filter = request
+            .url
+            .query_pairs()
+            .find(|(name, _)| name == "$filter");
+        let filter = filter.unwrap().1.into_owned();
+        let owner = json!({"systemuserid": STRANGER, "fullname": "Sam Example", "isdisabled": false,
+            "azureactivedirectoryobjectid": OTHER, "applicationid": null});
+        let all = [&owner, &person];
+        let asked = |one: &&&Value| {
+            ["systemuserid", "azureactivedirectoryobjectid"]
+                .iter()
+                .any(|column| {
+                    let id = one[*column].as_str();
+                    id.is_some_and(|id| filter.contains(&format!("{column} eq {id}")))
+                })
+        };
+        let found: Vec<&Value> = all.iter().filter(asked).copied().collect();
+        ResponseTemplate::new(200).set_body_json(json!({"value": found}))
+    };
+    Mock::given(method("GET"))
+        .and(path("/api/data/v9.2/systemusers"))
+        .respond_with(users)
+        .mount(&world.dataverse)
+        .await;
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/teams",
+        &[],
+        200,
+        json!({"value": []}),
+    )
+    .await;
+    let change = move |_: &Request| {
+        *state.lock().unwrap() = after.clone();
+        response.clone()
+    };
+    Mock::given(method("POST"))
+        .and(path(sharing_path()))
+        .respond_with(change)
+        .mount(&world.flow)
+        .await;
+    world
+}
+
+fn sharing_path() -> String {
+    format!("{}/modifyPermissions", admin_path()).replace(FLOW, IN_SERVICE)
+}
+
+fn colleague() -> Value {
+    json!({"systemuserid": COLLEAGUE_THERE, "fullname": "Alex Example", "isdisabled": false,
+        "azureactivedirectoryobjectid": COLLEAGUE, "applicationid": null})
+}
+
+async fn share(world: &World, what: &str, more: &[&str], code: i32) -> Value {
+    let args = [
+        "admin",
+        "flow",
+        what,
+        ENVIRONMENT,
+        FLOW,
+        "--user",
+        COLLEAGUE,
+        "--json",
+    ];
+    document(&world.run(&[&args[..], more].concat()).await, code)
+}
+
+async fn approved_share(world: &World, what: &str, code: i32) -> Value {
+    let plan = share(world, what, &["--dry-run"], 0).await["results"]["plan"].clone();
+    let digest = plan["digest"].as_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest, "--accept-unconditional"];
+    share(world, what, &more, code).await
+}
+
+#[tokio::test]
+async fn w51_a_person_is_made_a_co_owner_by_one_request_and_taken_back_by_another() {
+    let nobody = Given::default;
+    for (what, before, after, body) in [
+        (
+            "add-co-owner",
+            nobody(),
+            Given::co_owner(),
+            json!({"put": [{"properties": {
+                "principal": {"id": COLLEAGUE, "type": "User"}, "roleName": "CanEdit",
+            }}]}),
+        ),
+        (
+            "remove-co-owner",
+            Given::co_owner(),
+            nobody(),
+            json!({"delete": [{"id": COLLEAGUE}]}),
+        ),
+    ] {
+        let world = with_shares(before, after, colleague(), ResponseTemplate::new(200)).await;
+        let plan = share(&world, what, &["--dry-run"], 0).await["results"]["plan"].clone();
+        // The plan names who gains or loses the flow, and whose it is.
+        assert_eq!(plan["target"]["person"], "Alex Example");
+        // The request goes to the flow service, though the row was read.
+        assert_eq!(plan["target"]["changed on"], Value::Null);
+        assert_eq!(plan["target"]["person's id"], COLLEAGUE);
+        assert_eq!(plan["target"]["owner"], STRANGER);
+        let connections = plan["target"]["connections"].to_string();
+        assert!(connections.contains("contoso_a"), "{connections}");
+        assert_eq!(plan["body"], body);
+        let effects = plan["effects"].to_string();
+        assert!(effects.contains("Alex Example"), "{effects}");
+        let digest = plan["digest"].as_str().unwrap();
+        // It gives access and nothing guards it, so each has to be accepted.
+        let told = share(&world, what, &["--yes"], 3).await;
+        assert_eq!(told["error"]["code"], "DigestRequired");
+        let told = share(&world, what, &["--yes", "--expect-digest", digest], 3).await;
+        assert_eq!(told["error"]["code"], "UnconditionalNotAccepted");
+        assert!(changes(&world.flow).await.is_empty());
+        let told = approved_share(&world, what, 0).await["results"].clone();
+        assert_eq!(told["write"], "applied");
+        let made = changes(&world.flow).await;
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].url.path(), sharing_path());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&made[0].body).unwrap(),
+            body
+        );
+        assert!(changes(&world.dataverse).await.is_empty());
+        // Once more: there is nothing to do.
+        let told = share(&world, what, &["--dry-run"], 0).await["results"].clone();
+        assert_eq!(told["write"], "not_needed", "{told}");
+    }
+}
+
+#[tokio::test]
+async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
+    let half = Given {
+        dataverse: vec![],
+        ..Given::co_owner()
+    };
+    let mut another = Given::co_owner();
+    another.service.push((PERSON, "CanEdit"));
+    let refused = || {
+        let body = json!({"error": {"code": "XrmApplyUserFailed", "message": "no"}});
+        ResponseTemplate::new(400).set_body_json(body)
+    };
+    let ok = || ResponseTemplate::new(200);
+    for (after, response, code, verdict) in [
+        // The service says yes to what it does not do, as for an application.
+        (Given::default(), ok(), 4, "not_applied"),
+        (Given::default(), refused(), 1, "rejected_unchanged"),
+        (half, ok(), 4, "changed_by_other"),
+        // Somebody else came too.
+        (another, ok(), 4, "changed_by_other"),
+        (Given::co_owner(), refused(), 4, "changed_by_other"),
+    ] {
+        let after = vec![after];
+        let world = with_shares(Given::default(), after, colleague(), response).await;
+        let told = approved_share(&world, "add-co-owner", code).await;
+        assert_eq!(told["results"]["write"], verdict, "{told}");
+        assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+    // One service knows it a moment before the other.
+    for (what, before, after) in [
+        ("add-co-owner", Given::default(), Given::co_owner()),
+        ("remove-co-owner", Given::co_owner(), Given::default()),
+    ] {
+        let half = Given {
+            dataverse: vec![],
+            ..Given::co_owner()
+        };
+        let after = vec![half, after];
+        let world = with_shares(before, after, colleague(), ok()).await;
+        let told = approved_share(&world, what, 0).await;
+        assert_eq!(told["results"]["write"], "applied", "{what}");
+    }
+}
+
+#[tokio::test]
+async fn w51_nothing_is_sent_for_somebody_who_is_not_plainly_known() {
+    let with = |field: &str, value: Value| {
+        let mut person = colleague();
+        person[field] = value;
+        person
+    };
+    let gone = with(
+        "azureactivedirectoryobjectid",
+        json!("00000000-0000-4000-8000-0000000000c9"),
+    );
+    let reads_only = Given {
+        service: vec![(COLLEAGUE, "CanView")],
+        dataverse: vec![(COLLEAGUE_THERE, "ReadAccess")],
+    };
+    let only_there = Given {
+        service: vec![],
+        ..Given::co_owner()
+    };
+    // The service calls this `CanEdit` too.
+    let narrow = Given {
+        dataverse: vec![(COLLEAGUE_THERE, "ReadAccess, WriteAccess")],
+        ..Given::co_owner()
+    };
+    // Another row of Dataverse has the share.
+    let elsewhere = Given {
+        dataverse: vec![(STRANGER, EDITS)],
+        ..Given::co_owner()
+    };
+    let ok = || ResponseTemplate::new(200);
+    for (person, given, what, why) in [
+        (colleague(), narrow.clone(), "add-co-owner", "another way"),
+        (colleague(), narrow, "remove-co-owner", "another way"),
+        (colleague(), elsewhere, "remove-co-owner", "another way"),
+        (gone, Given::default(), "add-co-owner", "no person"),
+        (
+            with("isdisabled", json!(true)),
+            Given::default(),
+            "add-co-owner",
+            "enabled",
+        ),
+        (
+            with("isdisabled", Value::Null),
+            Given::default(),
+            "add-co-owner",
+            "enabled",
+        ),
+        (
+            with("fullname", Value::Null),
+            Given::default(),
+            "add-co-owner",
+            "name",
+        ),
+        (
+            with("applicationid", json!(OTHER)),
+            Given::default(),
+            "add-co-owner",
+            "application",
+        ),
+        (
+            colleague(),
+            reads_only.clone(),
+            "add-co-owner",
+            "another way",
+        ),
+        (colleague(), reads_only, "remove-co-owner", "another way"),
+        (colleague(), only_there, "remove-co-owner", "another way"),
+    ] {
+        let world = with_shares(given, Given::default(), person, ok()).await;
+        let told = share(&world, what, &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        let message = told["error"]["message"].as_str().unwrap();
+        assert!(message.contains(why), "{message}");
+        assert!(changes(&world.flow).await.is_empty());
+    }
+    // Somebody who left keeps nothing.
+    let left = with("isdisabled", json!(true));
+    let world = with_shares(Given::co_owner(), Given::default(), left, ok()).await;
+    let told = approved_share(&world, "remove-co-owner", 0).await;
+    assert_eq!(told["results"]["write"], "applied");
+
+    // The owner, and a name in place of an id.
+    let world = with_shares(Given::default(), Given::default(), colleague(), ok()).await;
+    for (user, why) in [(OTHER, "owns the flow"), ("Alex Example", "object id")] {
+        let args = [
+            "admin",
+            "flow",
+            "remove-co-owner",
+            ENVIRONMENT,
+            FLOW,
+            "--user",
+            user,
+            "--dry-run",
+            "--json",
+        ];
+        let told = document(&world.run(&args).await, 1);
+        assert!(told["error"]["message"].to_string().contains(why), "{told}");
+    }
+}
+
+#[tokio::test]
+async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
+    // Without a row it was never tried.
+    let world = administrator(false).await;
+    let flow = theirs("Started", false);
+    answer(&world.flow, &admin_path(), &[], 200, flow).await;
+    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+    let message = told["error"]["message"].to_string();
+    assert!(message.contains("no row in Dataverse"), "{message}");
+
+    // Half an answer about who has it is none.
+    let ok = || ResponseTemplate::new(200);
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let shares = "/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)";
+    Mock::given(method("GET"))
+        .and(path(shares))
+        .respond_with(refusal())
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+    let message = told["error"]["message"].to_string();
+    assert!(message.contains("did not say in full"), "{message}");
+
+    // Whose connections somebody could use has to be known, or that there are none.
+    for silent in [
+        json!({"definition": {}}),
+        json!({"definition": {}, "connectionReferences": {"shared_a": null}}),
+    ] {
+        let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+        let mut flow = row(1, 7);
+        flow["_ownerid_value"] = json!(STRANGER);
+        flow["resourceid"] = json!(IN_SERVICE);
+        flow["clientdata"] = json!(json!({ "properties": silent }).to_string());
+        Mock::given(method("GET"))
+            .and(path(row_path()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+            .with_priority(1)
+            .mount(&world.dataverse)
+            .await;
+        let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains("which connections"), "{message}");
+    }
+
+    // What it needs is told once.
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let need = format!("admin flow add-co-owner {ENVIRONMENT} {FLOW} --user {COLLEAGUE}");
+    let told = world.run(&["doctor", "--for", &need, "--json"]).await;
+    let told = told.captured.stdout.text();
+    assert!(told.contains("flow-service and dataverse"), "{told}");
+    assert!(!told.contains("where the environment has it"), "{told}");
+
+    // A state that only Dataverse tells counts too.
+    for (state, why) in [(2, "suspended"), (9, "whether the flow is on")] {
+        let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+        let mut flow = row(1, 7);
+        flow["_ownerid_value"] = json!(STRANGER);
+        flow["resourceid"] = json!(IN_SERVICE);
+        flow["statecode"] = json!(state);
+        Mock::given(method("GET"))
+            .and(path(row_path()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+            .with_priority(1)
+            .mount(&world.dataverse)
+            .await;
+        let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains(why), "{message}");
+    }
+
+    // The id that the request names has to be that of this row.
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let mut flow = row(1, 7);
+    flow["_ownerid_value"] = json!(STRANGER);
+    flow["resourceid"] = json!(OTHER);
+    flow["clientdata"] = json!(CONNECTED);
+    Mock::given(method("GET"))
+        .and(path(row_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+    let message = told["error"]["message"].to_string();
+    assert!(message.contains("the same flow"), "{message}");
+
+    // Whoever has it is a part of what was approved, and so is the person's row.
+    let mut again = colleague();
+    again["systemuserid"] = json!("00000000-0000-4000-8000-0000000000ca");
+    let world = with_shares(Given::default(), Given::co_owner(), again, ok()).await;
+    let elsewhere = share(&world, "add-co-owner", &["--dry-run"], 0).await;
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let plan = share(&world, "add-co-owner", &["--dry-run"], 0).await;
+    let digest = |told: &Value| told["results"]["plan"]["digest"].clone();
+    assert_ne!(digest(&plan), digest(&elsewhere));
+    let mut other = Given::default();
+    other.service.push((PERSON, "CanEdit"));
+    let world = with_shares(other, Given::co_owner(), colleague(), ok()).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest, "--accept-unconditional"];
+    let told = share(&world, "add-co-owner", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch");
+    assert!(changes(&world.flow).await.is_empty());
+}

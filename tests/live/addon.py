@@ -168,6 +168,9 @@ class Recorder:
         # Whatever is below this flow was made for tests, and nothing of it is in another list.
         if self.runs and re.search(f"/flows/{re.escape(self.runs)}/", path, re.I):
             return
+        # Who has a flow is the point of these, and `paflow` asks for one flow, or for people by their ids.
+        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams)$", path, re.I):
+            return
         asked = sorted(pair for pair in query.split("&") if "token" not in pair.partition("=")[0].lower())
         seen = self.kinds.setdefault((step, path, *asked), set())
         kept = []
@@ -213,6 +216,9 @@ class Recorder:
         path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
         for change in clean.tables.CHANGES:
             host, ids = places[change.service]
+            if change.has_row:
+                # The flow service shares a flow by its own id alone.
+                ids = [named("ENV_ID"), named("FLOW_SERVICE_ID")]
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
             if not all(ids):
@@ -237,7 +243,10 @@ class Recorder:
                 exactly(request.content)
                 permitted = (self.out / CONTENT).read_text()
                 return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
-            return sent == change.sends
+            # In one spelling, and for this person alone.
+            person = os.environ.get("PAFLOW_LIVE_USER_ID", "").strip().lower()
+            known = json.dumps(change.sends).replace(clean.tables.THE_PERSON, person or "nobody")
+            return exactly(request.content) == exactly(known)
         except (OSError, TypeError, ValueError):
             return False
 

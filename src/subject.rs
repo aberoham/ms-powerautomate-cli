@@ -76,6 +76,9 @@ pub struct Subject {
     /// The version of the row. The flow service gives none.
     pub e_tag: Option<String>,
     pub fingerprint: String,
+    /// What the flow service calls it, as it said on the way here. That is not
+    /// always the id of the row.
+    pub in_service: Option<FlowName>,
     /// A service that was asked on the way here says that the flow is on.
     pub on_somewhere: bool,
     pub told: Told,
@@ -172,6 +175,7 @@ impl Subject {
         };
         let on = found.states.iter().any(|(_, state, _)| *state == State::On);
         let mut subject = Self::read(transport, at).await?;
+        subject.in_service = found.service.clone();
         subject.on_somewhere = on || subject.flow.state == State::On;
         Ok(subject)
     }
@@ -272,6 +276,7 @@ impl Subject {
             flow,
             e_tag: version,
             fingerprint,
+            in_service: None,
             on_somewhere: false,
             told,
             raw,

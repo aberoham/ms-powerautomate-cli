@@ -399,6 +399,14 @@ const SAMPLES: &[(&str, &str)] = &[
     ("admin flow enable", "contoso-dev contoso-flow"),
     ("admin flow delete", "contoso-dev contoso-flow"),
     ("admin flow restore", "contoso-dev contoso-flow"),
+    (
+        "admin flow add-co-owner",
+        "contoso-dev contoso-flow --user 00000000-0000-4000-8000-000000000001",
+    ),
+    (
+        "admin flow remove-co-owner",
+        "contoso-dev contoso-flow --user 00000000-0000-4000-8000-000000000001",
+    ),
     ("admin run list", "contoso-dev contoso-flow"),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),

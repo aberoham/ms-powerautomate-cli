@@ -32,9 +32,11 @@ class Run:
 
     def __init__(self, program, raw, env, settings, writes=False):
         self.writes = writes
+        self.undoing = False
+        self.service_id = settings.flow_service_id
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
-                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{solution}": settings.solution_name,
+                     "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{person}": settings.user_id, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
                      "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION)}
@@ -62,10 +64,12 @@ class Run:
         if "{changed}" in args and not (self.raw / CHANGED_DEFINITION).exists():
             (self.raw / CHANGED_DEFINITION).write_text(another_text((self.raw / SAVED_DEFINITION).read_text(encoding="utf-8")), encoding="utf-8")
         # A run is named after its flow, and a definition after the file.
-        whole = args[:6 if args[:2] == ("flow", "update") else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
+        named = args[:2] == ("flow", "update") or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
+        whole = args[:6 + (args[0] == "admin") if named else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
         command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
-            surface = SURFACES[reference.partition(":")[0]]
+            # A co-owner is a matter of the flow service, also for a flow with a row.
+            surface = "flow-service" if command.endswith("co-owner") else SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             if command == "update":
@@ -103,8 +107,14 @@ class Run:
         if self.writes and not good:
             # What was to be true before the next change is not.
             raise Stopped
+        # A plan that has nothing to do is none.
+        results = (shown or {}).get("results") or {}
+        if self.undoing and "--dry-run" in args and expect == 0 and results.get("write") == "not_needed" and "plan" not in results:
+            raise AsItWas
         if self.writes and "--dry-run" in args and expect == 0:
             self.made_for_tests(shown, self.filled(reference).partition(":")[2])
+            if command.endswith("-co-owner"):
+                self.one_flow_in_both_services(number)
             if command == "update":
                 self.one_place_while_off(shown["results"]["plan"])
             self.checked.add(whole)
@@ -120,6 +130,19 @@ class Run:
             print("  BAD the flow was not made for tests")
             self.good = False
             raise Stopped
+
+    def one_flow_in_both_services(self, number):
+        """Stops unless the flow service said in this step that the two ids of the variables are of one flow. The proxy lets the second one through."""
+        for file in self.raw.glob(f"{number:03}-*.json"):
+            record = (json.loads(file.read_text()).get("response") or {}).get("json")
+            inner = record.get("properties") if isinstance(record, dict) else None
+            if isinstance(inner, dict):
+                ids = record.get("name"), inner.get("workflowEntityId")
+                if tuple(str(one).lower() for one in ids) == (self.service_id, self.fill["{flow}"]):
+                    return
+        print("  BAD the two ids of the flow are not of one flow")
+        self.good = False
+        raise Stopped
 
     def one_place_while_off(self, plan):
         """Stops when the flow is on, or when it differs from the file in more than the one text: somebody else changed it."""
@@ -157,11 +180,19 @@ def put_back(scenario, run):
     somebody else has changed since."""
     if not run.sent:
         return
+    run.undoing = True
     try:
-        scenario.undo(run)
+        try:
+            scenario.undo(run)
+        except AsItWas:
+            pass
         print("  what the scenario changed is as it was")
     except Stopped:
         print(f"  BAD look at the flow: it may not be as it was. What it had is in {run.fill['{saved}']}")
+
+
+class AsItWas(Exception):
+    """There is nothing to put back."""
 
 
 class Stopped(Exception):

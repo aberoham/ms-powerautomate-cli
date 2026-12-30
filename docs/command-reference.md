@@ -288,6 +288,32 @@ Bring back one deleted flow, turned off, once its plan is approved. Only a flow 
 | `--yes` | Approve the plan without being asked |
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
+## `paflow admin flow add-co-owner`
+
+Make a person a co-owner of a flow, whoever owns it, after showing a plan. Only a flow with a row in Dataverse
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+| `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
+| `--user <ID>` | The person, by the object id that Entra gives them. 'flow owners' shows it |
+
+## `paflow admin flow remove-co-owner`
+
+Take a flow back from a co-owner, whoever owns it, after showing a plan
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+| `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
+| `--user <ID>` | The person, by the object id that Entra gives them. 'flow owners' shows it |
+
 ## `paflow admin run list`
 
 List the runs of a flow, whoever owns it. What a run did, only an owner can read

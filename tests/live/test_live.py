@@ -40,12 +40,14 @@ DOMAIN = NAME + "tests." + "onmicrosoft.com"
 VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "APPLICATION_ID": planted("application"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
-    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
+    "FLOW_ID": planted("flow"), "FLOW_SERVICE_ID": planted("flow in its service"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
     "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
 STRANGER = planted("somebody else")
+# What the flow service says of the flow with a row.
+ONE_FLOW = {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": SETTINGS.flow_id}}
 LIST = "/environmentmanagement/environments"
 QUERY = "?api-version=2022-03-01-preview"
 # As Dataverse and the flow service write them: a cookie with ids in it, encoded twice.
@@ -655,6 +657,134 @@ class Recording(Folder):
         for text in (tables.CHANGED_TEXT, tables.CHANGED_TEXT.upper(), {"a": 1}):
             with self.assertRaises(run.Stopped), mock.patch("builtins.print"):
                 run.another_text(json.dumps({"content": content(text)}))
+
+    def test_the_reads_of_who_has_a_flow_are_not_shortened(self):
+        def row(who, role):
+            return {"name": who, "properties": {"roleName": role, "principal": {"id": who, "type": "User"}}}
+
+        recorder = addon.Recorder(self.folder, True)
+        flow = "/providers/Microsoft.ProcessSimple/scopes/admin/environments/e/flows/f"
+        for path, rows, kept in [
+                (f"{flow}/permissions?x=1", [row("a", "Owner"), row("b", "CanEdit"), row("c", "CanEdit")], 3),
+                ("/api/data/v9.2/systemusers?$filter=x", [{"systemuserid": "a", "fullname": "A"}, {"systemuserid": "b", "fullname": "B"}], 2),
+                ("/api/data/v9.2/teams?$filter=x", [{"teamid": "a", "name": "A"}, {"teamid": "b", "name": "B"}], 2),
+                (flow.replace("/flows/f", "/v2/flows"), [{"name": "a"}, {"name": "b"}], 1)]:
+            # And not in the next read of the same step either.
+            for _ in range(2):
+                request = self.flow(FLOW, "GET")
+                request.request.path = path
+                request.response = types.SimpleNamespace(content=json.dumps({"value": rows}).encode())
+                recorder.shorten(request, "001")
+                self.assertEqual(kept, len(json.loads(request.response.content)["value"]), path)
+                kept = kept if kept > 1 else 0
+
+    def test_a_recorded_co_owner_is_cleaned(self):
+        me, there = SETTINGS.user_id, planted("the person in Dataverse")
+        base = f"/providers/Microsoft.ProcessSimple/scopes/admin/environments/{SETTINGS.env_id}/flows/{SETTINGS.flow_id}"
+        body = {"put": [{"properties": {"principal": {"id": me, "type": "User"}, "roleName": "CanEdit"}}]}
+        rights = max(tables.RIGHTS, key=len)
+        share = urllib.parse.quote(json.dumps({"@odata.id": f"workflows({SETTINGS.flow_id})"}, separators=(",", ":")))
+        users = urllib.parse.urlencode({"$select": tables.USER_COLUMNS, "$filter": f"azureactivedirectoryobjectid eq {me}"})
+        steps = [step(["admin", "flow", "add-co-owner", "{env}", "workflow:{flow}", "--user", "{person}", "--yes"], [
+            exchange(f"/api/data/v9.2/systemusers?{users}", {"value": [{
+                "systemuserid": there, "ownerid": there, "fullname": "Dana Quill", "isdisabled": False, "azureactivedirectoryobjectid": me}]}, host=HOST),
+            exchange(f"/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)?@flow={share}", {"PrincipalAccesses": [{
+                "AccessMask": rights, "Principal": {"@odata.type": "#Microsoft.Dynamics.CRM.systemuser", "ownerid": there}}]}, host=HOST),
+            exchange(f"{base}/permissions?api-version=2016-11-01", {"value": [{"name": me, "properties": {
+                "roleName": "CanEdit", "principal": {"id": me, "type": "User"}}}]}, host=FLOW),
+            exchange(f"{base.replace(SETTINGS.flow_id, SETTINGS.flow_service_id)}/modifyPermissions?api-version=2016-11-01", None, host=FLOW, method="POST", request={"json": body}),
+        ], {"write": "applied", "delivered": "yes", "read": "as-intended", "answer": {"kind": "accepted", "status": 200}, "plan": {
+            "command": "admin flow add-co-owner", "method": "POST", "body": body,
+            "target": {"flow": SETTINGS.flow_id, "name": SETTINGS.flow_name, "person": "Dana Quill", "person's id": me},
+            "effects": [f'Makes "Dana Quill" a co-owner of "{SETTINGS.flow_name}", in the flow service and in Dataverse.'],
+            "warnings": ["a co-owner can read, change, turn on, share and delete the flow, and see its runs with what was in them"]}})]
+        document, problems = self.cleaned(steps)
+        self.assertEqual([], [(str(problem), problem.shown) for problem in problems])
+        text = json.dumps(document).casefold()
+        for value in ("quill", me, there, SETTINGS.flow_id, SETTINGS.flow_service_id):
+            self.assertNotIn(value.casefold(), text)
+        self.assertIn("modifypermissions", text)
+
+    def test_only_the_person_who_is_signed_in_becomes_a_co_owner(self):
+        path = tables.MODIFY.replace("{id}", "{}")
+        ours = path.format(SETTINGS.env_id, SETTINGS.flow_service_id)
+
+        def put(person, role="CanEdit"):
+            return {"put": [{"properties": {"principal": {"id": person, "type": "User"}, "roleName": role}}]}
+
+        def out(person):
+            return {"delete": [{"id": person}]}
+
+        me, add, remove = SETTINGS.user_id.lower(), "admin add-co-owner", "admin remove-co-owner"
+        both = {**put(me), **out(me)}
+        with mock.patch.dict(os.environ, {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}):
+            for command, at, body, passes in [
+                    (add, ours, put(me), True), (remove, ours, out(me), True), (add, ours, out(me), False), (remove, ours, put(me), False),
+                    (add, ours, put(STRANGER), False), (remove, ours, out(STRANGER), False), (add, ours, put(me, "CanView"), False), (add, ours, both, False),
+                    (add, path.format(SETTINGS.env_id, STRANGER), put(me), False), (add, path.format(SETTINGS.env_id, SETTINGS.flow_id), put(me), False), (add, ours.replace("scopes/admin/", ""), put(me), False),
+                    (add, path.format(f"Default-{SETTINGS.tenant_id}", SETTINGS.bare_flow_id), put(me), False)]:
+                (self.folder / addon.PERMIT).write_text(addon.permit_text(command, "flow-service", ""))
+                request = self.flow(FLOW, "POST")
+                request.request.path, request.request.content = at, json.dumps(body).encode()
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, (command, at, body))
+
+    def test_a_co_owner_gets_the_permit_of_the_plan_for_that_person(self):
+        permits = []
+
+        def program(command, **_):
+            permit = self.folder / addon.PERMIT
+            permits.append(permit.read_text() if permit.exists() else None)
+            (self.folder / f"{len(permits):03}-1.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            plan = {"results": {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        def change(what, person):
+            return "admin", "flow", what, "{env}", "workflow:{flow}", "--user", person
+
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            paflow(*change("add-co-owner", "{person}"), "--dry-run")
+            paflow(*change("add-co-owner", "{unknown}"), "--yes")
+            paflow(*change("remove-co-owner", "{person}"), "--yes")
+            paflow(*change("add-co-owner", "{person}"), "--yes")
+            paflow(*change("add-co-owner", "{person}"), "--yes")
+        self.assertEqual([None, None, None, addon.permit_text("admin add-co-owner", "flow-service", ""), None], permits)
+
+    def test_the_two_ids_have_to_be_of_one_flow(self):
+        paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+        inner = {"workflowEntityId": SETTINGS.flow_id}
+        with mock.patch("builtins.print"):
+            for record in ({}, None, {"json": None}, {"json": [ONE_FLOW]}, {"json": {**ONE_FLOW, "name": STRANGER}},
+                           {"json": {**ONE_FLOW, "properties": None}}, {"json": {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": STRANGER}}},
+                           {"json": {"properties": inner}}):
+                (self.folder / "001-1.json").write_text(json.dumps({"response": record}))
+                with self.assertRaises(run.Stopped):
+                    paflow.one_flow_in_both_services(1)
+            (self.folder / "001-2.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            paflow.one_flow_in_both_services(1)
+
+    def test_a_co_owner_who_never_was_one_is_not_taken_back(self):
+        """The service refused the change that the proxy let through."""
+        def program(command, **_):
+            self.count += 1
+            (self.folder / f"{self.count:03}-1.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            plan = {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}
+            if "remove-co-owner" in command:
+                plan = {"write": "not_needed"}
+            (self.folder / addon.PERMIT).unlink(missing_ok=True)
+            code = 0 if "--dry-run" in command else 1 if "--expect-digest" in command else 3
+            return types.SimpleNamespace(returncode=code, stdout=json.dumps({"results": plan}), stderr="")
+
+        self.count = 0
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print") as said:
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            with self.assertRaises(run.Stopped):
+                run.scenarios.admin_co_owner(paflow)
+            self.assertTrue(paflow.sent)
+            run.put_back(run.scenarios.admin_co_owner, paflow)
+            self.assertIn("is as it was", said.call_args[0][0])
 
     def test_a_flow_is_put_back_after_a_stop_in_the_middle(self):
         """The flow is `held`, and each update that is approved changes it. The step that fails is named by its number."""

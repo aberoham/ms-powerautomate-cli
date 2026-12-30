@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `paflow admin flow add-co-owner --user <id>` makes a person a co-owner of a flow that has a row in Dataverse, whoever owns it, and
+  `paflow admin flow remove-co-owner` takes it back. Each shows a plan that names the person, and is approved like a deletion.
 - `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that
   `flow definition` saved and you changed. It saves a copy first, and never removes a connection reference.
 - `paflow flow list --limit` stops reading once it has that many flows. It used to read every page first.

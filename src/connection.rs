@@ -225,6 +225,9 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
     };
     let mut names = Vec::new();
     for (key, one) in content["connectionReferences"].as_object()? {
+        if !one.is_object() {
+            return None;
+        }
         let found = Use::read(key, one, surface);
         let connector = found
             .connector

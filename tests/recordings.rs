@@ -19,7 +19,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{content_host, sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 12] = [
+const PLACEHOLDERS: [(&str, &str); 13] = [
     ("{org}", "org:contoso.crm.dynamics.com"),
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
@@ -34,6 +34,7 @@ const PLACEHOLDERS: [(&str, &str); 12] = [
         "{default_env}",
         "Default-00000000-0000-4000-8000-000000000002",
     ),
+    ("{person}", "00000000-0000-4000-8000-000000000011"),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
 ];
 /// Stands for the path of a saved copy.
@@ -198,9 +199,18 @@ async fn play(
 ) -> Result<(i32, Value, String), String> {
     let words = step["args"].as_array().unwrap();
     let changes = words.iter().any(|word| {
-        ["disable", "enable", "delete", "restore", "cancel", "update"]
-            .map(Some)
-            .contains(&word.as_str())
+        [
+            "disable",
+            "enable",
+            "delete",
+            "restore",
+            "cancel",
+            "update",
+            "add-co-owner",
+            "remove-co-owner",
+        ]
+        .map(Some)
+        .contains(&word.as_str())
     });
     let admin = step["args"][0] == "admin";
     let level = match (admin, changes) {
