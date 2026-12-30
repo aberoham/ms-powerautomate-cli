@@ -15,7 +15,7 @@ The number is usually in the message.
 | `AADSTS500011`, `AADSTS650052` | The tenant has no such service | For Dataverse, check the environment. For the others, see [auth.md](auth.md) |
 | `AADSTS700016` | No such application in this tenant | Check `--client-id` and `--tenant-id` |
 | `AADSTS7000218` | The registration does not allow public client flows | Turn on *Allow public client flows*, or try `--browser` |
-| `AADSTS530035` | Security defaults stopped it. They block a sign-in with a device code (Docs). It was also the answer when a saved sign-in was renewed (Observed 2026-12-29) | Sign in again with the same command and `--browser`. If that is refused too, ask an administrator |
+| `AADSTS530035` | Security defaults stopped it. They block a sign-in with a device code (Docs). It was also the answer when a saved sign-in was renewed (Observed 2026-12-29) | Sign in again with `paflow auth login`, the options you used the first time, and `--browser`. If that is refused too, ask an administrator |
 | `AADSTS50076`, `AADSTS50079`, `AADSTS50158`, `AADSTS53000`, `AADSTS53003` | Conditional Access wants more | Sign in again. `--browser` on a managed computer can meet rules that a device code cannot |
 
 **A sign-in works, and one service is missing.** Each service has its own consent. `paflow auth status` names those that are there, and
