@@ -217,6 +217,7 @@ pub async fn read(
     let mut in_a_row = 0;
     for (at, row) in rows.iter_mut().enumerate() {
         if in_a_row == PATIENCE {
+            row.why = Some(format!("{PATIENCE} in a row failed, so the rest was left"));
             continue;
         }
         match fill(session, place, row, asked.get(at), now).await {

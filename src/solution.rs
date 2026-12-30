@@ -787,6 +787,14 @@ impl<'a> Organisation<'a> {
             let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
                 continue;
             };
+            if !ids
+                .iter()
+                .any(|id| id.as_str().eq_ignore_ascii_case(&entra))
+            {
+                return Err(PaflowError::message(
+                    "Dataverse named somebody who was not asked for",
+                ));
+            }
             if !seen.insert(id(record, "systemuserid")?) {
                 continue;
             }

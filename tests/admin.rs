@@ -868,3 +868,17 @@ async fn people_from_a_list_that_broke_off_are_not_told() {
     assert_eq!(people, "stopped-early");
     assert_eq!(column(&shown, "recent_runs")[0]["read"], 10);
 }
+
+#[tokio::test]
+async fn somebody_who_was_not_asked_for_is_not_believed() {
+    let world = to_look_over(true).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let users = json!({"value": [{"systemuserid": FLOW, "fullname": "Sam Example",
+        "isdisabled": true, "azureactivedirectoryobjectid": STRANGER}]});
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &[], 200, users).await;
+    let shown = run(&world, &[&LOOK[..], &["--flow", OTHER]].concat(), 4).await;
+    let reason = shown["outcome"]["sources"]["dataverse"]["reason"].to_string();
+    assert!(reason.contains("not asked for"), "{reason}");
+}
