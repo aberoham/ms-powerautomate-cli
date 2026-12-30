@@ -295,7 +295,12 @@ pub async fn change(
             }
         };
         warnings.push(UNGUARDED.to_owned());
-        let ids = [environment.as_str(), row.as_str()];
+        // It reads a flow by the id of the row too, and changes who has it by its
+        // own alone (Observed 2026-12-30).
+        let Some(own) = &subject.in_service else {
+            return refused("the flow service did not say by which id it knows the flow");
+        };
+        let ids = [environment.as_str(), own.as_str()];
         let request = WriteRequest::new(
             session.transport.cloud(),
             &ADMIN_CHANGE_PERMISSIONS,

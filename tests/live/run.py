@@ -32,6 +32,7 @@ class Run:
 
     def __init__(self, program, raw, env, settings, writes=False):
         self.writes = writes
+        self.undoing = False
         self.program, self.raw, self.env = program, raw, env
         self.fill = {"{env}": settings.env_id, "{env_name}": settings.env_name, "{unknown}": UNKNOWN,
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{person}": settings.user_id, "{solution}": settings.solution_name,
@@ -105,6 +106,9 @@ class Run:
         if self.writes and not good:
             # What was to be true before the next change is not.
             raise Stopped
+        # A plan that has nothing to do is none.
+        if self.undoing and "--dry-run" in args and expect == 0 and "plan" not in (shown or {}).get("results", {}):
+            raise AsItWas
         if self.writes and "--dry-run" in args and expect == 0:
             self.made_for_tests(shown, self.filled(reference).partition(":")[2])
             if command == "update":
@@ -159,11 +163,19 @@ def put_back(scenario, run):
     somebody else has changed since."""
     if not run.sent:
         return
+    run.undoing = True
     try:
-        scenario.undo(run)
+        try:
+            scenario.undo(run)
+        except AsItWas:
+            pass
         print("  what the scenario changed is as it was")
     except Stopped:
         print(f"  BAD look at the flow: it may not be as it was. What it had is in {run.fill['{saved}']}")
+
+
+class AsItWas(Exception):
+    """There is nothing to put back."""
 
 
 class Stopped(Exception):

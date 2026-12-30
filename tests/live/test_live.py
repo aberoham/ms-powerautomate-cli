@@ -40,7 +40,7 @@ DOMAIN = NAME + "tests." + "onmicrosoft.com"
 VARIABLES = {
     "TENANT_ID": planted("tenant"), "CLIENT_ID": planted("client"), "USER_ID": planted("user"), "ENV_ID": planted("env"),
     "ORG_ID": planted("org"), "APPLICATION_ID": planted("application"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
-    "FLOW_ID": planted("flow"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
+    "FLOW_ID": planted("flow"), "FLOW_SERVICE_ID": planted("flow in its service"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
     "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
@@ -690,7 +690,7 @@ class Recording(Folder):
                 "AccessMask": rights, "Principal": {"@odata.type": "#Microsoft.Dynamics.CRM.systemuser", "ownerid": there}}]}, host=HOST),
             exchange(f"{base}/permissions?api-version=2016-11-01", {"value": [{"name": me, "properties": {
                 "roleName": "CanEdit", "principal": {"id": me, "type": "User"}}}]}, host=FLOW),
-            exchange(f"{base}/modifyPermissions?api-version=2016-11-01", None, host=FLOW, method="POST", request={"json": body}),
+            exchange(f"{base.replace(SETTINGS.flow_id, SETTINGS.flow_service_id)}/modifyPermissions?api-version=2016-11-01", None, host=FLOW, method="POST", request={"json": body}),
         ], {"write": "applied", "delivered": "yes", "read": "as-intended", "answer": {"kind": "accepted", "status": 200}, "plan": {
             "command": "admin flow add-co-owner", "method": "POST", "body": body,
             "target": {"flow": SETTINGS.flow_id, "name": SETTINGS.flow_name, "person": "Dana Quill", "person's id": me},
@@ -699,13 +699,13 @@ class Recording(Folder):
         document, problems = self.cleaned(steps)
         self.assertEqual([], [(str(problem), problem.shown) for problem in problems])
         text = json.dumps(document).casefold()
-        for value in ("quill", me, there, SETTINGS.flow_id):
+        for value in ("quill", me, there, SETTINGS.flow_id, SETTINGS.flow_service_id):
             self.assertNotIn(value.casefold(), text)
         self.assertIn("modifypermissions", text)
 
     def test_only_the_person_who_is_signed_in_becomes_a_co_owner(self):
         path = tables.MODIFY.replace("{id}", "{}")
-        ours = path.format(SETTINGS.env_id, SETTINGS.flow_id)
+        ours = path.format(SETTINGS.env_id, SETTINGS.flow_service_id)
 
         def put(person, role="CanEdit"):
             return {"put": [{"properties": {"principal": {"id": person, "type": "User"}, "roleName": role}}]}
@@ -719,7 +719,7 @@ class Recording(Folder):
             for command, at, body, passes in [
                     (add, ours, put(me), True), (remove, ours, out(me), True), (add, ours, out(me), False), (remove, ours, put(me), False),
                     (add, ours, put(STRANGER), False), (remove, ours, out(STRANGER), False), (add, ours, put(me, "CanView"), False), (add, ours, both, False),
-                    (add, path.format(SETTINGS.env_id, STRANGER), put(me), False), (add, ours.replace("scopes/admin/", ""), put(me), False),
+                    (add, path.format(SETTINGS.env_id, STRANGER), put(me), False), (add, path.format(SETTINGS.env_id, SETTINGS.flow_id), put(me), False), (add, ours.replace("scopes/admin/", ""), put(me), False),
                     (add, path.format(f"Default-{SETTINGS.tenant_id}", SETTINGS.bare_flow_id), put(me), False)]:
                 (self.folder / addon.PERMIT).write_text(addon.permit_text(command, "flow-service", ""))
                 request = self.flow(FLOW, "POST")
@@ -749,6 +749,27 @@ class Recording(Folder):
             paflow(*change("add-co-owner", "{person}"), "--yes")
             paflow(*change("add-co-owner", "{person}"), "--yes")
         self.assertEqual([None, None, None, addon.permit_text("admin add-co-owner", "flow-service", ""), None], permits)
+
+    def test_a_co_owner_who_never_was_one_is_not_taken_back(self):
+        """The service refused the change that the proxy let through."""
+        def program(command, **_):
+            self.count += 1
+            (self.folder / f"{self.count:03}-1.json").write_text("{}")
+            plan = {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}
+            if "remove-co-owner" in command:
+                plan = {"write": "not_needed"}
+            (self.folder / addon.PERMIT).unlink(missing_ok=True)
+            code = 0 if "--dry-run" in command else 1 if "--expect-digest" in command else 3
+            return types.SimpleNamespace(returncode=code, stdout=json.dumps({"results": plan}), stderr="")
+
+        self.count = 0
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print") as said:
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            with self.assertRaises(run.Stopped):
+                run.scenarios.admin_co_owner(paflow)
+            self.assertTrue(paflow.sent)
+            run.put_back(run.scenarios.admin_co_owner, paflow)
+            self.assertIn("is as it was", said.call_args[0][0])
 
     def test_a_flow_is_put_back_after_a_stop_in_the_middle(self):
         """The flow is `held`, and each update that is approved changes it. The step that fails is named by its number."""

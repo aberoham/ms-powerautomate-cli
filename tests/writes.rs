@@ -2994,6 +2994,8 @@ async fn w50_somebody_elses_flow_and_no_write_are_refused() {
 }
 
 /// A person as Entra knows them, and as Dataverse does.
+/// What the flow service calls the flow, which is not the id of its row.
+const IN_SERVICE: &str = "00000000-0000-4000-8000-0000000000c3";
 const COLLEAGUE: &str = "00000000-0000-4000-8000-0000000000c1";
 const COLLEAGUE_THERE: &str = "00000000-0000-4000-8000-0000000000c2";
 const EDITS: &str =
@@ -3039,14 +3041,9 @@ async fn with_shares(
 ) -> World {
     let after = after.into();
     let world = administrator(true).await;
-    answer(
-        &world.flow,
-        &admin_path(),
-        &[],
-        200,
-        theirs("Started", true),
-    )
-    .await;
+    let mut found = theirs("Started", true);
+    found["name"] = json!(IN_SERVICE);
+    answer(&world.flow, &admin_path(), &[], 200, found).await;
     let mut flow = row(1, 7);
     flow["_ownerid_value"] = json!(STRANGER);
     flow["clientdata"] = json!(CONNECTED);
@@ -3123,11 +3120,15 @@ async fn with_shares(
         response.clone()
     };
     Mock::given(method("POST"))
-        .and(path(format!("{}/modifyPermissions", admin_path())))
+        .and(path(sharing_path()))
         .respond_with(change)
         .mount(&world.flow)
         .await;
     world
+}
+
+fn sharing_path() -> String {
+    format!("{}/modifyPermissions", admin_path()).replace(FLOW, IN_SERVICE)
 }
 
 fn colleague() -> Value {
@@ -3199,10 +3200,7 @@ async fn w51_a_person_is_made_a_co_owner_by_one_request_and_taken_back_by_anothe
         assert_eq!(told["write"], "applied");
         let made = changes(&world.flow).await;
         assert_eq!(made.len(), 1);
-        assert_eq!(
-            made[0].url.path(),
-            format!("{}/modifyPermissions", admin_path())
-        );
+        assert_eq!(made[0].url.path(), sharing_path());
         assert_eq!(
             serde_json::from_slice::<Value>(&made[0].body).unwrap(),
             body

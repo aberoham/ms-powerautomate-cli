@@ -217,7 +217,8 @@ class Recorder:
         for change in clean.tables.CHANGES:
             host, ids = places[change.service]
             if change.has_row:
-                ids = [named("ENV_ID"), named("FLOW_ID")]
+                # The flow service shares a flow by its own id alone.
+                ids = [named("ENV_ID"), named("FLOW_SERVICE_ID")]
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
             if not all(ids):

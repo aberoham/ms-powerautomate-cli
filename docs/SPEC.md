@@ -1442,7 +1442,7 @@ plan and in the result.
   has to be accepted. `applied` needs a read that says `Cancelled`.
 
 **`admin flow add-co-owner <env> <flow> --user <id>`** and **`admin flow remove-co-owner`** give one person a flow beside its owner, and take it
-back. Built 2026-12-30, and not yet run live.
+back. Built and run live 2026-12-30.
 
 - **By `modifyPermissions` of the flow service,** in the administrators' form, with the role `CanEdit`. The service writes the share into Dataverse
   itself, with eight rights, and removes it there too (Observed 2026-12-29). `GrantAccess` in Dataverse would be the supported way. It shows as `CanEdit` too, but
@@ -1450,6 +1450,7 @@ back. Built 2026-12-30, and not yet run live.
 - **This is the one change of a flow with a row that is not made in Dataverse.** It changes no content of the row, and the request takes no
   precondition. So it is approved as an unconditional deletion is, and the fingerprint covers the flow and everybody who has it, on both services.
   Both have to answer in full.
+- **The request names the flow as the flow service does.** With the id of the row it is 404, though every read takes that id (Observed 2026-12-30).
 - **The plan names the person,** by the name that Dataverse has for the id. Somebody whom Dataverse does not know there, or without a name, is refused, and so
   are an application and, for adding, an account that is not plainly enabled. Somebody who left can be removed.
 - **Only plain cases.** A co-owner is a person with `CanEdit` on the flow service and just those eight rights in Dataverse, the same person by both ids. The
@@ -1459,8 +1460,8 @@ back. Built 2026-12-30, and not yet run live.
   `add-co-owner` gives the same share again, unless the account is disabled by then.
 - `applied` needs both services to show it, and everybody else as they were. A share that only one of them shows is waited for, and is
   `changed_by_other` at the deadline.
-- **There is no form for makers,** and none for a flow without a row: with a person neither was tried. That the permission `User` of the
-  registration is enough for it is an Assumption, since another client made the requests that were observed.
+- **There is no form for makers,** and none for a flow without a row: with a person neither was tried. The requests of `paflow` itself,
+  with the permission `User`, were accepted (Observed 2026-12-30).
 
 **Later, each when its question is answered.**
 
@@ -1933,7 +1934,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and not yet run live. **8.4** A definition update. Built, and run live. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and run live. **8.4** A definition update. Built, and run live. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known
