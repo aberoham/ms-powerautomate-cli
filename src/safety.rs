@@ -216,6 +216,16 @@ impl WritePlan {
         }
     }
 
+    fn body(&self) -> Value {
+        let body = &self.request.body;
+        if !self.request.withheld {
+            return serde_json::from_slice(body).unwrap_or_default();
+        }
+        let hash = Sha256::digest(body);
+        let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+        json!({ "withheld": true, "bytes": body.len(), "sha256": hash })
+    }
+
     fn document(&self) -> Value {
         let target: serde_json::Map<String, Value> = self
             .target
@@ -231,7 +241,7 @@ impl WritePlan {
             "route": request.route.at.name,
             "method": request.route.method.as_str(),
             "url": request.url().as_str(),
-            "body": serde_json::from_slice::<Value>(&request.body).unwrap_or_default(),
+            "body": self.body(),
             "if_match": request.if_match,
             "fingerprint": self.fingerprint,
             "digest": self.digest,
@@ -266,7 +276,10 @@ impl WritePlan {
             format!("{} {}", request.route.method.as_str(), request.url()),
         ));
         if !request.body.is_empty() {
-            let body = String::from_utf8_lossy(&request.body).into_owned();
+            let body = match request.withheld {
+                true => self.body().to_string(),
+                false => String::from_utf8_lossy(&request.body).into_owned(),
+            };
             lines.push(("body", body));
         }
         if let Some(tag) = &request.if_match {

@@ -2,6 +2,7 @@
 
 `paflow flow disable <environment> <flow>` turns one flow off. `paflow flow delete <environment> <flow>` deletes one
 that is off, and `paflow flow enable <environment> <flow>` turns one on. `paflow run cancel <environment> <flow> <run>` cancels one run.
+`paflow flow update <environment> <flow> --definition <file>` replaces the definition of one.
 `paflow admin flow disable`, `enable` and `delete` do the same with other people's flows, and
 `paflow admin flow restore` brings back a deleted one. **No other command changes anything in a tenant.** This page says what
 stands between typing such a command and the change.
@@ -12,7 +13,8 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, turning a flow on and cancelling a run ask for more: see below.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on and
+   cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
 4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
@@ -28,7 +30,7 @@ stands between typing such a command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | it was as asked already: off, on, cancelled or, for a restore, not deleted. Nothing was sent | 0 |
+| `not_needed` | it was as asked already: off, on, cancelled, with that definition or, for a restore, not deleted. Nothing was sent | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
@@ -118,6 +120,29 @@ changed what the flow does since the last read.
 - A flow with a connection reference that has no connection, or with a definition that the service finds invalid, is refused and stays
   as it was (Observed 2026-12-29). The result is `rejected_unchanged`, with the service's reason.
 - A flow that the service suspended is refused, because the reason for that has to be dealt with first.
+
+## Replacing a definition
+
+Save the definition, change the file, look at the difference, and put it there:
+
+```bash
+paflow flow definition <environment> <flow> --source dataverse --out flow.json
+paflow flow update <environment> <flow> --definition flow.json --dry-run
+```
+
+- **Type the start of the flow's id,** or give `--yes` with `--expect-digest`, as for a deletion.
+- **Only a flow with a row in Dataverse.** The flow service replaced a definition also when the request named a version that did not exist
+  (Observed 2026-12-29), so it would not notice somebody else's change. Dataverse refuses an old version.
+- **It counts at once, also while the flow is on:** the next run used the new definition (Observed 2026-12-29). There is no draft in between.
+- **The plan names the places that change, and not what stands there,** because a definition can hold a secret that `paflow` does not recognise.
+  It shows the size and the SHA-256 of the body. When the service refuses a definition, its reason is printed, and that can quote a name or a
+  value from it.
+- **What was changed in the flow after the file was read is replaced too.** The plan says when the file says that it was read. Look for places
+  that you did not change.
+- A file that removes a connection reference, or points one at another, is refused. It can add one.
+- The name and the state are not changed, whatever the file says of them. A managed or a suspended flow is refused.
+- A copy is saved first, as before a deletion. What stands under `definition` in it, in a file of its own, is what this command takes.
+- A definition that the service finds invalid is refused, and the flow stays as it was (Observed 2026-12-29).
 
 ## Cancelling a run
 

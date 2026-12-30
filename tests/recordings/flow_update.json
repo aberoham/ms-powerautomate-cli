@@ -1,0 +1,3394 @@
+{
+ "recorded": "2026-12-30",
+ "steps": [
+  {
+   "args": [
+    "flow",
+    "definition",
+    "{env}",
+    "workflow:{flow}",
+    "--source",
+    "dataverse",
+    "--out",
+    "{saved}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "bytes": 1,
+     "file": "(saved copy)",
+     "format": "paflow.definition/1",
+     "name": "Contoso Flow",
+     "possible_secrets": [],
+     "reference": "workflow:00000000-0000-4000-8000-000000000032",
+     "source": "dataverse",
+     "state": "off"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{changed}",
+    "--dry-run",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"1\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "write": "planned"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{saved}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [],
+     "name": null,
+     "same": true,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{changed}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 3,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "error": {
+     "code": "DigestRequired",
+     "message": "nothing was changed, because this cannot be taken back, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
+     "status": 0
+    },
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"1\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "write": "not_sent"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{changed}",
+    "--yes",
+    "--expect-digest",
+    "{digest}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"1\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"contentVersion\": \"1.0.0.0\", \"parameters\": {\"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}, \"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}}, \"triggers\": {\"Made-up name 5\": {\"type\": \"Request\", \"kind\": \"Button\", \"inputs\": {\"schema\": {\"type\": \"object\", \"properties\": {}, \"required\": []}}}}, \"actions\": {\"Made-up name 6\": {\"runAfter\": {}, \"type\": \"Compose\", \"inputs\": \"Made-up name 7\"}}, \"outputs\": {}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:05Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "text/html; charset=utf-8"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "PATCH",
+     "request": {
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}"
+     },
+     "requestHeaders": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "if-match": "W/\"1\"",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "status": 204,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "note: what is stored of it was saved to (saved copy)",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "answer": {
+      "kind": "accepted",
+      "status": 204
+     },
+     "delivered": "yes",
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"1\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "read": "as-intended",
+     "saved_copy": "(saved copy)",
+     "why": null,
+     "write": "applied"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{changed}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [],
+     "name": null,
+     "same": true,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{saved}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [
+      {
+       "change": "changed",
+       "path": "$.properties.definition.actions['Made-up name 6'].inputs"
+      }
+     ],
+     "name": null,
+     "same": false,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{changed}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "why": "\"Contoso Flow\" has this definition already",
+     "write": "not_needed"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{saved}",
+    "--dry-run",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"2\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "write": "planned"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{changed}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [],
+     "name": null,
+     "same": true,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{saved}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 3,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "error": {
+     "code": "DigestRequired",
+     "message": "nothing was changed, because this cannot be taken back, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
+     "status": 0
+    },
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"2\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "write": "not_sent"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{saved}",
+    "--yes",
+    "--expect-digest",
+    "{digest}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"2\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"paflow put this here\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:06Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    },
+    {
+     "headers": {
+      "content-type": "text/html; charset=utf-8"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "PATCH",
+     "request": {
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"Made-up name 7\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}"
+     },
+     "requestHeaders": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "if-match": "W/\"2\"",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "status": 204,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"Made-up name 7\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "note: what is stored of it was saved to (saved copy)",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "answer": {
+      "kind": "accepted",
+      "status": 204
+     },
+     "delivered": "yes",
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": {
+       "bytes": 1,
+       "sha256": "(hash)",
+       "withheld": true
+      },
+      "command": "flow update",
+      "digest": "(hash)",
+      "effects": [
+       "Replaces the definition of \"Contoso Flow\". It differs in 1 place:",
+       "changes $.properties.definition.actions['Made-up name 6'].inputs"
+      ],
+      "fingerprint": "(hash)",
+      "if_match": "W/\"2\"",
+      "method": "PATCH",
+      "route": "dataverse.workflow-change",
+      "saved_definition": {
+       "path": "(saved copy)",
+       "read_at": "(when it was read)",
+       "sha256": "(hash)"
+      },
+      "target": {
+       "applies": "once the flow is turned on",
+       "changed on": "dataverse, where its row was read",
+       "connections": "none",
+       "environment": "00000000-0000-4000-8000-000000000031",
+       "flow": "00000000-0000-4000-8000-000000000032",
+       "managed": "false",
+       "name": "Contoso Flow",
+       "organisation": "00000000-0000-4000-8000-000000000021",
+       "owner": "00000000-0000-4000-8000-00000000004b",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://contoso.crm.dynamics.com/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)",
+      "warnings": [
+       "the plan names the places and not what stands there. 'paflow flow diff --show-values' shows that",
+       "the file says that it was read at (when it was read). Whatever was changed in the flow since then is replaced too",
+       "that the service takes a definition does not show that it works",
+       "when the service refuses it, the reason that it gives can quote the definition"
+      ]
+     },
+     "read": "as-intended",
+     "saved_copy": "(saved copy)",
+     "why": null,
+     "write": "applied"
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{saved}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"Made-up name 7\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [],
+     "name": null,
+     "same": true,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "diff",
+    "{env}",
+    "workflow:{flow}",
+    "{changed}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"Made-up name 7\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "content": [
+      {
+       "change": "changed",
+       "path": "$.properties.definition.actions['Made-up name 6'].inputs"
+      }
+     ],
+     "name": null,
+     "same": false,
+     "source": "dataverse",
+     "state": null
+    }
+   }
+  },
+  {
+   "args": [
+    "flow",
+    "update",
+    "{env}",
+    "workflow:{flow}",
+    "--definition",
+    "{saved}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Enabled",
+      "createdBy": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.00000Z",
+      "createdFor": {
+       "id": "00000000-0000-4000-8000-000000000011",
+       "type": "User"
+      },
+      "dataverseId": "00000000-0000-4000-8000-000000000021",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "displayName": "Contoso Dev",
+      "domainName": "Made-up name 2",
+      "geo": "region-1",
+      "id": "00000000-0000-4000-8000-000000000031",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "platformSku": "Standard",
+      "protectionLevel": "Standard",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "schemaType": "Standard",
+      "state": "Enabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Developer",
+      "url": "https://contoso.crm.dynamics.com",
+      "version": "9.2.0.0"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/00000000-0000-4000-8000-000000000031?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#Microsoft.Dynamics.CRM.WhoAmIResponse",
+      "BusinessUnitId": "00000000-0000-4000-8000-00000000004a",
+      "OrganizationId": "00000000-0000-4000-8000-000000000021",
+      "UserId": "00000000-0000-4000-8000-00000000004b"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/WhoAmI"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=minimal"
+     },
+     "host": "contoso.crm.dynamics.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json",
+      "odata-maxversion": "4.0",
+      "odata-version": "4.0"
+     },
+     "response": {
+      "@odata.context": "https://contoso.crm.dynamics.com/api/data/v9.2/$metadata#workflows(workflowid,workflowidunique,resourceid,name,category,type,statecode,statuscode,ismanaged,modernflowtype,createdon,modifiedon,_ownerid_value,clientdata)/$entity",
+      "@odata.etag": "W/\"3\"",
+      "_ownerid_value": "00000000-0000-4000-8000-00000000004b",
+      "category": 5,
+      "clientdata": "{\"properties\": {\"connectionReferences\": {}, \"definition\": {\"$schema\": \"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#\", \"actions\": {\"Made-up name 6\": {\"inputs\": \"Made-up name 7\", \"runAfter\": {}, \"type\": \"Compose\"}}, \"contentVersion\": \"1.0.0.0\", \"outputs\": {}, \"parameters\": {\"Made-up name 4\": {\"defaultValue\": {}, \"type\": \"SecureObject\"}, \"Made-up name 3\": {\"defaultValue\": {}, \"type\": \"Object\"}}, \"triggers\": {\"Made-up name 5\": {\"inputs\": {\"schema\": {\"properties\": {}, \"required\": [], \"type\": \"object\"}}, \"kind\": \"Button\", \"type\": \"Request\"}}}}, \"schemaVersion\": \"1.0.0.0\"}",
+      "createdon": "2026-01-01T00:00:04Z",
+      "ismanaged": false,
+      "modernflowtype": 0,
+      "modifiedon": "2026-01-01T00:00:07Z",
+      "name": "Contoso Flow",
+      "resourceid": "00000000-0000-4000-8000-00000000004c",
+      "statecode": 0,
+      "statuscode": 1,
+      "type": 1,
+      "workflowid": "00000000-0000-4000-8000-000000000032",
+      "workflowidunique": "00000000-0000-4000-8000-00000000004d"
+     },
+     "status": 200,
+     "target": "/api/data/v9.2/workflows(00000000-0000-4000-8000-000000000032)?$select=workflowid%2Cworkflowidunique%2Cresourceid%2Cname%2Ccategory%2Ctype%2Cstatecode%2Cstatuscode%2Cismanaged%2Cmodernflowtype%2Ccreatedon%2Cmodifiedon%2C_ownerid_value%2Cclientdata"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "why": "\"Contoso Flow\" has this definition already",
+     "write": "not_needed"
+    }
+   }
+  }
+ ],
+ "synthetic": false
+}

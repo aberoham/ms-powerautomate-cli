@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that
+  `flow definition` saved and you changed. It saves a copy first, and never removes a connection reference.
 - `paflow flow list --limit` stops reading once it has that many flows. It used to read every page first.
 - Without `--json` or `--plain`, what a list leaves out is told in words, where it was a line of JSON.
 - Tables for a person show times in whole seconds, cut a long name or error to 60 characters, and leave out `KIND` when no flow states

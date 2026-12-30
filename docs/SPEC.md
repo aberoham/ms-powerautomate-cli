@@ -372,6 +372,7 @@ the phase in section 11.
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
 | `run cancel <env> <flow> <run>` | write | F | 8 |
+| `flow update <env> <flow> --definition FILE` | write | D | 8 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
 | `run content <env> <flow> <run> <action> [--repetition NAME] --input\|--output --out FILE [--force]` | read | F, C | 2 |
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
@@ -1416,6 +1417,20 @@ plan and in the result.
 - Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
 - The plan names the connections that the flow uses, or says that the service did not.
 
+**`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and run live 2026-12-30.
+
+- **Only a flow with a row,** by a conditional `PATCH` of `clientdata`. It applies at once in both services, also while the flow is on, and the next
+  run uses it. An old version gets 412 with `0x80060882`, and an invalid definition 400 with `0x80060467`, with nothing changed (Observed 2026-12-29).
+- **Not on the flow service.** Its `PATCH` applied with an `If-Match` that named no version of the flow (Observed 2026-12-29), so section 7.2 rules it out.
+- The file is an envelope of section 4.9 from Dataverse, of the same tenant, place and flow. Its `content` is sent whole. The name and the state in it are not.
+- A connection reference that is there must be in the file unchanged. One may be added, and the plan names all that the flow will use.
+- **The plan withholds the body.** It names up to 40 places that change, says how many there are, and gives the size and the SHA-256 of the body.
+  The digest covers the body itself.
+- `applied` needs a read with another version and exactly the content that was sent. Dataverse gives the same JSON back (Observed 2026-12-30, for
+  definitions with a few steps). If it does not for a larger one, the result is `changed_by_other`, which has to be corrected here first.
+- A flow that was made in Dataverse and never turned on answers 412 to its own version (Observed 2026-12-30). So it reads as changed by somebody else, and
+  `docs/troubleshooting.md` says what to do.
+
 **`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
 
 - The flow is looked up as for every change, in Dataverse too where the environment has it. The run is on the flow service alone. There is no route for an administrator (404, Observed 2026-12-29).
@@ -1428,9 +1443,8 @@ plan and in the result.
 
 | Write | What must be known first |
 |---|---|
-| Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
-| Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
-| Rebinding a reference, setting a variable | A query that lists every flow and app that depends on one. None is known |
+| Co-owners | Answered for the administrator's route and a person (`docs/api-notes.md`). Open: the same by a maker for their own flow, and for a flow without a row |
+| Rebinding a reference, setting a variable | `RetrieveDependentComponents` lists the flows that depend on one (`docs/api-notes.md`). Open: whether it follows a flow that stops using it, whether it has apps, and what it leaves out for a caller who may not read them |
 
 Not candidates: create, run, resubmit, cancelling every run of a flow, changing the owner, solution
 import, connection create or delete, deleting run rows.
@@ -1686,6 +1700,7 @@ not be dropped without editing this table.
 | `w47` | The file of `--saved-definition` is named in the plan, the digest and the result, and refuses the plan when it is of anything else or old |
 | `w48` | A flow is turned on by its version or its route, only when plainly off, and a refused activation leaves it as it was |
 | `w49` | One run that is going is cancelled, once, and what became of it is what the read afterwards shows |
+| `w50` | A definition is replaced by the version that the plan was made from, after a copy; the plan does not show it; a file of another flow, or one that drops a connection, is refused |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1894,7 +1909,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. Built, and run live. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known
@@ -1967,7 +1982,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | **Answered: no.** It lacked flows that were only shared (`api-notes.md`). Both are sent |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of runs |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md` |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |

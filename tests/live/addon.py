@@ -21,6 +21,8 @@ import clean
 SERVICES = r"(?:" + clean.CONTENT_HOST + r"|api\.flow\.microsoft\.com|api\.powerplatform\.com|[a-z0-9-]+(?:\.api)?\.crm\d*\.dynamics\.com)"
 # Stands beside the recording while a step may change something, once.
 PERMIT = "may-change"
+# The one definition that such a step may send.
+CONTENT = "may-send"
 REQUEST_HEADERS = ["accept", "content-type", "if-match", "odata-maxversion", "odata-version", "prefer"]
 RESPONSE_HEADERS = ["content-type", "retry-after", "www-authenticate", "x-ms-request-id", "x-ms-service-request-id",
                     "x-ms-correlation-id", "x-ms-correlation-request-id", "req_id", "traceparent"]
@@ -115,9 +117,22 @@ def kind(row):
     return json.dumps([sorted(row), sorted(inner), words], sort_keys=True)
 
 
-def permit_text(command, service):
-    """Each service has one of the two flows of the variables, so this names one change of one flow."""
-    return f"{command} {service}"
+def exactly(text):
+    """JSON in one spelling. In Python `True == 1`, and of two fields of one name the last wins: here neither passes."""
+    def fields(pairs):
+        if len({name for name, _ in pairs}) < len(pairs):
+            raise ValueError("two fields of one name")
+        return {"object": dict(pairs)}
+
+    # A number with a fraction stays the text that it was, because rounding would hide a difference. No object looks like one:
+    # each is inside another.
+    return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": text}), sort_keys=True)
+
+
+def permit_text(command, service, version):
+    """Each service has one of the two flows of the variables, so this names one change of one flow, and of the version
+    that the plan was made from, where there is one."""
+    return f"{command} {service} {version}"
 
 
 class Recorder:
@@ -209,8 +224,7 @@ class Recorder:
                 return change
         return None
 
-    @staticmethod
-    def as_known(change, request):
+    def as_known(self, change, request):
         """The body that the change has, and one version where it is for one."""
         tag = request.headers.get("if-match", "")
         if not (re.fullmatch(r'W/"[0-9]+"', tag) if change.guarded else tag == ""):
@@ -218,15 +232,23 @@ class Recorder:
         if change.sends is None:
             return not request.content
         try:
-            return json.loads(request.content) == change.sends
-        except ValueError:
+            sent = json.loads(request.content)
+            if change.sends == clean.tables.THE_DEFINITION:
+                exactly(request.content)
+                permitted = (self.out / CONTENT).read_text()
+                return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
+            return sent == change.sends
+        except (OSError, TypeError, ValueError):
             return False
 
     def permitted(self, flow):
         """One change in a step that approves one. `run.py` writes to a file which, and that change takes it."""
         change = self.writes and self.known_change(flow)
         permit = self.out / PERMIT
-        if not change or not permit.exists() or permit.read_text() != permit_text(change.command, change.service):
+        if not change or not permit.exists():
+            return False
+        version = flow.request.headers.get("if-match", "")
+        if permit.read_text() != permit_text(change.command, change.service, version):
             return False
         permit.unlink()
         return True

@@ -1,17 +1,21 @@
 """The scenarios. To add one, write a function here and say with `scenario` whether it writes.
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
-`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, and `{out}`, a file that is not there yet: no value of a tenant is in this file. A command or an answer that is
+`{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{out}`, a file that is not there yet, `{saved}`, a file that
+stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
+
+import re
 
 ALL = {}
 
 
-def scenario(writes, application=False):
-    """`application` is for one that an application runs, which signed in as itself."""
+def scenario(writes, application=False, undo=None):
+    """`application` is for one that an application runs, which signed in as itself. `undo` puts back what the scenario
+    changed, when it stops in the middle."""
     def add(function):
-        function.writes, function.application = writes, application
+        function.writes, function.application, function.undo = writes, application, undo
         ALL[function.__name__] = function
         return function
     return add
@@ -171,6 +175,39 @@ def flow_enable(paflow):
 def admin_enable(paflow):
     """Needs a sign-in at admin-write. Both flows must be off, start by hand alone, and are off afterwards."""
     turned_on_and_off(paflow, "admin", "flow")
+
+
+def one_text(content):
+    """Whether a comparison names the text of one action, and nothing else."""
+    return len(content) == 1 and content[0]["change"] == "changed" and re.fullmatch(
+        r"\$\.properties\.definition\.actions(\.\w+|\['[^']+'\])\.inputs", content[0]["path"]) is not None
+
+
+def replaced(paflow, file, other):
+    """The flow has the definition of `other`, and then that of `file`."""
+    flow = ("{env}", "workflow:{flow}")
+    paflow("flow", "update", *flow, "--definition", file, "--dry-run")
+    # The digest holds the version of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
+    paflow("flow", "diff", *flow, other, shows={"same": True, "content": []})
+    paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
+    paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
+    paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
+    paflow("flow", "diff", *flow, other, shows={"same": False, "content": one_text})
+    paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
+
+
+def its_own_again(paflow):
+    """The stop can have come after the flow had its own definition again."""
+    if not paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}")["results"]["same"]:
+        replaced(paflow, "{saved}", "{changed}")
+
+
+@scenario(writes=True, undo=its_own_again)
+def flow_update(paflow):
+    """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
+    paflow("flow", "definition", "{env}", "workflow:{flow}", "--source", "dataverse", "--out", "{saved}")
+    replaced(paflow, "{changed}", "{saved}")
+    replaced(paflow, "{saved}", "{changed}")
 
 
 @scenario(writes=True)

@@ -895,7 +895,8 @@ pub struct WriteRoute {
     pub scope: Option<&'static str>,
 }
 
-/// Turns off the flow of a row. The body says so.
+/// Turns the flow of a row on or off, or replaces its definition. The body says
+/// which.
 pub static CHANGE_WORKFLOW: WriteRoute = WriteRoute {
     method: Method::Patch,
     at: Route {
@@ -1137,6 +1138,9 @@ pub struct WriteRequest {
     pub body: Vec<u8>,
     /// Sent as `If-Match`: one version, and never `*`.
     pub if_match: Option<String>,
+    /// A plan shows the size and the hash of the body, because it can hold a
+    /// secret that nobody recognised.
+    pub withheld: bool,
 }
 
 impl WriteRequest {
@@ -1158,7 +1162,13 @@ impl WriteRequest {
             request: Request::new(cloud, &route.at, resource, ids, &[])?,
             body: body.map_or(Ok(Vec::new()), serde_json::to_vec)?,
             if_match,
+            withheld: false,
         })
+    }
+
+    pub fn withheld(mut self) -> Self {
+        self.withheld = true;
+        self
     }
 
     pub fn resource(&self) -> &Resource {

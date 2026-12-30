@@ -283,6 +283,22 @@ class Cleaning(Folder):
         cleaner.value(table, {"clientdata": "canary"}, "answer")
         self.assertEqual("answer.clientdata: not JSON in a string", str(cleaner.problems[1]))
 
+    def test_a_plan_of_an_update_keeps_no_name_time_or_other_place(self):
+        cleaner = clean.Cleaner(SETTINGS)
+        for name in ("Secret_step", "Secret step 2"):
+            shown = f"$.properties.definition.actions{'.' + name if ' ' not in name else f'[{chr(39)}{name}{chr(39)}]'}.inputs"
+            new = cleaner.kind_place(shown, "at")
+            self.assertRegex(new, r"^\$\.properties\.definition\.actions\['Made-up name \d+'\]\.inputs$")
+            self.assertEqual(f"changes {new}", cleaner.kind_told(f"changes {shown}", "at"))
+        said = "the file says that it was read at 2026-12-30T08:09:10.123Z. Whatever was changed in the flow since then is replaced too"
+        self.assertEqual(said.replace("2026-12-30T08:09:10.123Z", clean.READ_AT), cleaner.kind_told(said, "at"))
+        self.assertEqual("It differs in 1 place:", cleaner.kind_told("It differs in 1 place:", "at"))
+        self.assertEqual(tables.CHANGED_TEXT, cleaner.kind_name(tables.CHANGED_TEXT, "at"))
+        self.assertEqual([], cleaner.problems)
+        for other in ("$.properties.connectionReferences.Secret", "$.properties.definition.actions.Secret.inputs.Secret"):
+            self.assertIsNone(cleaner.kind_told(f"changes {other}", "at"))
+        self.assertEqual(2, len(cleaner.problems))
+
     def test_a_challenge_loses_its_addresses(self):
         cleaner = clean.Cleaner(SETTINGS)
         text = f'Bearer authorization_uri="https://login.example/{SETTINGS.tenant_id}", error="insufficient_claims", claims="e30="'
@@ -552,20 +568,175 @@ class Recording(Folder):
                 service = "flow-service" if host == FLOW else "dataverse"
                 # The permit for the other flow does not count.
                 other = {"flow-service": "dataverse", "dataverse": "flow-service"}[service]
-                permit.write_text(addon.permit_text((command or ["disable"])[0], other))
+                permit.write_text(addon.permit_text((command or ["disable"])[0], other, tag))
                 self.assertFalse(send(), path)
                 # A request that goes elsewhere than it says is not one of them.
-                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service, tag))
                 self.elsewhere = True
                 self.assertFalse(send(), path)
                 self.elsewhere = False
                 permit.unlink()
                 # Nothing without the permit, and one change with it.
                 self.assertFalse(send(), path)
-                permit.write_text(addon.permit_text((command or ["disable"])[0], service))
+                permit.write_text(addon.permit_text((command or ["disable"])[0], service, tag))
                 self.assertEqual(passes, send(), (path, body, tag))
                 self.assertFalse(send(), path)
                 permit.unlink(missing_ok=True)
+
+    def test_a_definition_is_sent_only_as_the_file_has_it(self):
+        named = {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}
+        content = {"properties": {"on": True, "size": 1.5, "definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}}}
+        path = f"/api/data/v9.2/workflows({SETTINGS.flow_id})"
+        other = json.loads(json.dumps(content).replace('"a"', '"b"'))
+        with mock.patch.dict(os.environ, named):
+            for body, there, tag, passes in [
+                    ({"clientdata": json.dumps(content, indent=1)}, True, 'W/"7"', True),
+                    ({"clientdata": json.dumps(content)}, True, "", False),
+                    ({"clientdata": json.dumps(content)}, True, 'W/"8"', False),
+                    ({"clientdata": json.dumps(content).replace("1.5", '{"fraction": "1.5"}')}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content)}, False, 'W/"7"', False),
+                    ({"clientdata": json.dumps(other)}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content), "name": "x"}, True, 'W/"7"', False),
+                    ({"clientdata": content}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace("1.5", "1.50000000000000001")}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace("true", "1")}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace('"on"', '"on": false, "on"')}, True, 'W/"7"', False),
+                    ({"statecode": 0, "statuscode": 1}, True, 'W/"7"', False)]:
+                # The plan was made from this version.
+                version = 'W/"7"'
+                (self.folder / addon.CONTENT).unlink(missing_ok=True)
+                if there:
+                    (self.folder / addon.CONTENT).write_text(json.dumps(content))
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("update", "dataverse", version))
+                request = self.flow(HOST, "PATCH")
+                request.request.path, request.request.content = path, json.dumps(body).encode()
+                if tag:
+                    request.request.headers["if-match"] = tag
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, body)
+
+    def test_an_update_is_permitted_for_the_file_of_its_plan_alone(self):
+        seen = []
+
+        def program(command, **_):
+            permitted = self.folder / addon.CONTENT
+            seen.append(json.loads(permitted.read_text()) if permitted.exists() else None)
+            (self.folder / f"{len(seen):03}-1.json").write_text("{}")
+            plan = {"results": {"same": True, "plan": {
+                "target": {"name": "paflow-01", "flow": SETTINGS.flow_id, "state": self.state, "applies": self.applies}, "digest": "0", "if_match": 'W/"7"', "effects": [self.effect]}}}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        one = "Replaces the definition. It differs in 1 place:"
+        off = "once the flow is turned on"
+        self.state, self.effect, self.applies = "off", one, off
+
+        def content(text):
+            return {"properties": {"definition": {"actions": {"Note": {"type": "Compose", "inputs": text}}}}}
+
+        (self.folder / clean.SAVED_DEFINITION).write_text(json.dumps({"content": content("before")}))
+        change = ("flow", "update", "{env}", "workflow:{flow}", "--definition")
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print"):
+            paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            for file, more in (("{changed}", "--dry-run"), ("{saved}", "--yes"), ("{changed}", "--yes"), ("{changed}", "--yes"),
+                               ("{saved}", "--dry-run"), ("{saved}", "--yes")):
+                paflow(*change, file, more)
+            # On, or changed by somebody else meanwhile: the plan approves nothing. Neither does a result that is another one.
+            for self.state, self.effect, self.applies in (
+                    ("on", one, off), ("off", one, "to the next run"), ("off", one.replace("1 place", "2 places"), off)):
+                with self.assertRaises(run.Stopped):
+                    paflow(*change, "{saved}", "--dry-run")
+                self.assertFalse(paflow.checked)
+            for wrong in ({"same": False}, {"same": 1}, {"other": None}, {"same": lambda value: not value}):
+                with self.assertRaises(run.Stopped):
+                    paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows=wrong)
+            paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows={"same": True})
+        self.assertEqual([None, None, content(tables.CHANGED_TEXT), None, None, content("before")], seen[:6])
+        for text in (tables.CHANGED_TEXT, tables.CHANGED_TEXT.upper(), {"a": 1}):
+            with self.assertRaises(run.Stopped), mock.patch("builtins.print"):
+                run.another_text(json.dumps({"content": content(text)}))
+
+    def test_a_flow_is_put_back_after_a_stop_in_the_middle(self):
+        """The flow is `held`, and each update that is approved changes it. The step that fails is named by its number."""
+        def content(text):
+            return {"properties": {"definition": {"actions": {"Note": {"type": "Compose", "inputs": text}}}}}
+
+        def program(command, **_):
+            self.count += 1
+            (self.folder / f"{self.count:03}-1.json").write_text("{}")
+            words = command[1:]
+            if "--out" in words:
+                Path(words[words.index("--out") + 1]).write_text(json.dumps({"content": content("before")}))
+            results = {}
+            if words[1] in ("diff", "update"):
+                file = Path(words[words.index("--definition") + 1] if words[1] == "update" else words[4])
+                text = json.loads(file.read_text())["content"]["properties"]["definition"]["actions"]["Note"]["inputs"]
+                same = text == self.held
+                results = {"same": same, "content": [] if same else [{"change": "changed", "path": "$.properties.definition.actions.Note.inputs"}],
+                           "write": "not_needed"}
+                if "--dry-run" in words:
+                    results["plan"] = {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id, "state": "off", "applies": "once the flow is turned on"},
+                                       "digest": "0", "if_match": 'W/"7"', "effects": ["Replaces it. It differs in 1 place:"]}
+            code = 0
+            if words[1] == "update" and words[-2] == "--yes" and not same:
+                code = 3
+            elif "--expect-digest" in words:
+                (self.folder / addon.PERMIT).unlink()
+                self.held = text
+            if self.count == self.fails:
+                if self.late:
+                    raise run.subprocess.TimeoutExpired(command, 400)
+                code = 1
+            return types.SimpleNamespace(returncode=code, stdout=json.dumps({"results": results}), stderr="")
+
+        with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print") as said:
+            # At the change itself, whose answer was lost, and at each look after it.
+            for self.fails, stops, self.late in ((None, False, False), (5, True, False), (5, True, True), (6, True, False), (6, True, True),
+                                                 (7, True, False), (8, True, False), (9, True, False), (11, True, False),
+                                                 (12, True, False), (12, True, True), (13, True, False), (15, True, False)):
+                self.count, self.held = 0, "before"
+                for file in (clean.SAVED_DEFINITION, clean.CHANGED_DEFINITION):
+                    (self.folder / file).unlink(missing_ok=True)
+                paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
+                try:
+                    run.scenarios.flow_update(paflow)
+                    self.assertFalse(stops)
+                except run.Stopped:
+                    self.assertTrue(stops)
+                    self.assertEqual("before" if self.fails >= 12 else tables.CHANGED_TEXT, self.held)
+                    said.reset_mock()
+                    run.put_back(run.scenarios.flow_update, paflow)
+                    self.assertIn("is as it was", said.call_args[0][0])
+                    self.assertFalse(paflow.good)
+                self.assertEqual("before", self.held, self.fails)
+            # Another run changed it, and this one nothing: it is left.
+            self.fails, self.count, self.held = 3, 0, "before"
+            for file in (clean.SAVED_DEFINITION, clean.CHANGED_DEFINITION):
+                (self.folder / file).unlink(missing_ok=True)
+            untouched = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            with self.assertRaises(run.Stopped):
+                run.scenarios.flow_update(untouched)
+            self.held = tables.CHANGED_TEXT
+            run.put_back(run.scenarios.flow_update, untouched)
+            self.assertEqual(tables.CHANGED_TEXT, self.held)
+            # Somebody else changed it: it is left, and the file is named.
+            self.held = "newer"
+            run.put_back(run.scenarios.flow_update, paflow)
+            self.assertEqual("newer", self.held)
+            self.assertIn(clean.SAVED_DEFINITION, said.call_args[0][0])
+
+    def test_the_copy_of_a_run_that_went_wrong_is_not_removed(self):
+        raw = self.folder / "flow_update"
+        raw.mkdir()
+        (raw / clean.SAVED_DEFINITION).write_text("{}")
+        for steps in (None, '{"good": false}', "{"):
+            if steps:
+                (raw / "steps.json").write_text(steps)
+            with self.assertRaises(SystemExit):
+                run.record("flow_update", run.scenarios.flow_update, "paflow", self.folder, SETTINGS)
+            self.assertTrue((raw / clean.SAVED_DEFINITION).exists())
+        (raw / "steps.json").write_text('{"good": true}')
+        self.assertTrue(run.finished(raw))
 
     def test_only_an_approved_step_after_a_checked_plan_may_change(self):
         seen = []
@@ -619,7 +790,7 @@ class Recording(Folder):
                     paflow("admin", "flow", {"disable": "delete", "delete": "disable"}[command], "{env}", reference, "--yes")
                     self.assertIsNone(permits[-1])
                     paflow(*change, "--yes")
-                    self.assertEqual(addon.permit_text(*permit), permits[-1])
+                    self.assertEqual(addon.permit_text(*permit, ""), permits[-1])
                     self.planned = STRANGER
                     with self.assertRaises(run.Stopped):
                         paflow(*change, "--dry-run")
@@ -671,6 +842,12 @@ class Sentences(unittest.TestCase):
 
 
 class Setup(unittest.TestCase):
+    def test_a_comparison_names_one_text(self):
+        place = {"path": "$.properties.definition.actions.Note.inputs", "change": "changed"}
+        self.assertTrue(scenarios.one_text([place]))
+        for other in ([], [place, place], [{**place, "change": "added"}], [{**place, "path": place["path"] + ".x"}]):
+            self.assertFalse(scenarios.one_text(other))
+
     def test_a_missing_variable_is_named_without_a_value(self):
         for name, value in [("TENANT_ID", "canary"), ("ENV_NAME", "Canar"), ("ORG_HOST", "canary.example"), ("PRIVATE", "")]:
             changed = {f"PAFLOW_LIVE_{key}": item for key, item in {**VARIABLES, name: value}.items()}
@@ -687,7 +864,7 @@ class Setup(unittest.TestCase):
         for name, scenario in scenarios.ALL.items():
             self.assertIsInstance(scenario.writes, bool)
             said = []
-            scenario(lambda *args, expect=0: said.append(args))
+            scenario(lambda *args, expect=0, shows=None: said.append(args))
             for args in said:
                 self.assertTrue(any(args[:len(start)] == start for start in tables.OUTPUT), f"{name}: {args}")
 

@@ -356,12 +356,16 @@ fn below(path: &str, name: &str) -> String {
     match plain {
         true => format!("{path}.{name}"),
         false => {
-            // As in a JSON string, but for the quotes.
-            let text = Value::from(name).to_string();
-            let inside = text[1..text.len() - 1].replace("\\\"", "\"");
-            format!("{path}['{}']", inside.replace('\'', "\\'"))
+            format!("{path}['{}']", in_a_path(name))
         }
     }
+}
+
+/// As in a JSON string, but for the quotes.
+pub fn in_a_path(name: &str) -> String {
+    let text = Value::from(name).to_string();
+    let inside = text[1..text.len() - 1].replace("\\\"", "\"");
+    inside.replace('\'', "\\'")
 }
 
 /// Where a value looks like a secret, and like which kind. A best effort: what
@@ -374,6 +378,11 @@ pub fn secrets(content: &Value, redactor: &Redactor) -> Vec<(String, &'static st
     let mut found = Vec::new();
     look(content, "$", "", redactor, &mut found);
     for (_, _, text) in &found {
+        // A key that is one stands in a path in another form.
+        let escaped = in_a_path(text);
+        if escaped != *text && text.len() >= SHORTEST {
+            redactor.register(&escaped);
+        }
         // The redactor takes each line of a text for a secret of its own, and
         // a line can be an ordinary word.
         let shortest = match text.contains(['\r', '\n']) {
