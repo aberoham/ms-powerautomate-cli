@@ -3665,6 +3665,12 @@ async fn w52_a_variable_gets_its_value_by_its_version_or_for_the_first_time() {
     let target = &told["results"]["plan"]["target"];
     assert_eq!(target["value now"], "planted-new");
     assert_eq!(target["new value"], "planted-other");
+    // Whoever looked at the values can approve without showing them again.
+    let digest = |told: &Value| told["results"]["plan"]["digest"].clone();
+    let masked = give(&world, false, "planted-other", &["--dry-run"], 0).await;
+    assert_eq!(digest(&told), digest(&masked));
+    let other = give(&world, false, "planted-third", &["--dry-run"], 0).await;
+    assert_ne!(digest(&other), digest(&masked));
 }
 
 #[tokio::test]

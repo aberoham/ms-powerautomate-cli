@@ -260,7 +260,7 @@ pub async fn set(
     let plan = async || {
         let place = Place::find(&session, &target).await?;
         let bound = place.organisation(&session.transport).await?;
-        let organisation = Organisation::of(&session, &place).await?;
+        let organisation = Organisation::at(&session, bound.host.clone());
         let (found, set) = organisation.variable(name).await?;
         fits(found.kind, wanted).map_err(|why| PaflowError::NotSent(why.to_owned()))?;
         if found.value.as_deref() == Some(wanted) {
@@ -289,12 +289,14 @@ pub async fn set(
             ("name", found.name.clone()),
             ("type", found.kind.to_owned()),
             ("set by", found.from().to_owned()),
+        ]);
+        let values = [
             (
                 "value now",
                 shown(found.value.as_deref().or(found.default.as_deref())),
             ),
             ("new value", shown(Some(wanted))),
-        ]);
+        ];
         let mut warnings = users.warnings;
         if !uses.flows.is_empty() || !uses.hidden.is_empty() {
             warnings.push(
@@ -363,7 +365,7 @@ pub async fn set(
             value: found.value,
             set,
         };
-        let plan = WritePlan::new(&session, input);
+        let plan = WritePlan::new(&session, input).telling(values);
         Ok(Planned::Change(Box::new(plan), before))
     };
     let folder = args.backup_dir.clone();

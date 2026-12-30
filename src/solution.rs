@@ -11,6 +11,7 @@ use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
 use crate::http::Listing;
 use crate::ids::{Guid, WorkflowId};
+use crate::odata::ODataLiteral;
 use crate::output::{Completeness, Source};
 use crate::routes::{
     is_one_version, Request, Route, CONNECTION_REFERENCES, DEPENDENTS, FLOW_SHARES, SOLUTIONS,
@@ -245,7 +246,12 @@ pub struct Organisation<'a> {
 impl<'a> Organisation<'a> {
     pub async fn of(session: &'a Session, place: &Place) -> Result<Self> {
         let host = place.organisation(&session.transport).await?.host;
-        Ok(Self { session, host })
+        Ok(Self::at(session, host))
+    }
+
+    /// Where the organisation was looked up already.
+    pub fn at(session: &'a Session, host: OrgHost) -> Self {
+        Self { session, host }
     }
 
     /// Without what one page repeats of another (R-15).
@@ -484,7 +490,7 @@ impl<'a> Organisation<'a> {
                 "Dataverse did not give {what} in a way that is certain"
             )))
         };
-        let filter = format!("schemaname eq '{}'", name.replace('\'', "''"));
+        let filter = format!("schemaname eq {}", ODataLiteral::new(name));
         let query = [("$select", VARIABLE_COLUMNS), ("$filter", &*filter)];
         let mut listing = self.all(&VARIABLES, &query).await?;
         let rows = listing.read(Variable::read)?;

@@ -204,6 +204,13 @@ impl WritePlan {
         }
     }
 
+    /// Shows more of the target than the digest covers. Only for what an
+    /// option hides or shows, and what the fingerprint or the body holds.
+    pub fn telling(mut self, more: impl IntoIterator<Item = (&'static str, String)>) -> Self {
+        self.target.extend(more);
+        self
+    }
+
     pub fn change(&self) -> &WriteRequest {
         &self.request
     }
