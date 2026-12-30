@@ -451,7 +451,7 @@ WRITE = {
         "url": "link", "body": {**CHANGES[0].body, **SHARED, **TAKEN_BACK, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
-                   "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
+                   "managed": {"true", "false"}, "kind": {"not stated in Dataverse"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
                    "run": "run", "started": "time", "connections": {"none"}, "applies": "told", "person": "name", "person's id": "id"},
     },
 }
