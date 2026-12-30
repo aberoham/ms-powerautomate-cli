@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.6
 
 - A flow whose row in Dataverse states no kind can be changed, and the plan says that none is stated. It was refused, which could be
   every flow of a tenant.
