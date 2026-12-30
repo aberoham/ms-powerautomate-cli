@@ -565,7 +565,7 @@ async fn a_flow_that_its_row_calls_another_kind_is_not_exported_from_the_service
     assert_eq!(files.count(), 0);
 }
 
-/// Nobody writes to the pipe, so only the interrupt can end this.
+/// Nothing is written to the pipe, so only the interrupt can end this.
 #[cfg(unix)]
 #[test]
 fn an_interrupt_ends_a_comparison_that_waits_for_a_pipe() {
@@ -589,8 +589,15 @@ fn an_interrupt_ends_a_comparison_that_waits_for_a_pipe() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    std::thread::sleep(Duration::from_secs(1));
-    assert!(child.try_wait().unwrap().is_none(), "it did not wait");
+    // To open it for writing takes a reader, so then the command has it open.
+    let (opened, wait) = std::sync::mpsc::channel();
+    let path = pipe.clone();
+    std::thread::spawn(move || opened.send(std::fs::File::options().write(true).open(path)));
+    let writer = wait.recv_timeout(Duration::from_secs(30));
+    if writer.is_err() {
+        child.kill().unwrap();
+    }
+    let _writer = writer.expect("the command never opened the pipe").unwrap();
     let interrupt = Command::new("kill")
         .args(["-INT", &child.id().to_string()])
         .status();

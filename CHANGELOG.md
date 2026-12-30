@@ -4,6 +4,7 @@
 
 - The plan of `flow disable` and `admin flow disable` says that `paflow` cannot turn the flow on again.
 - `auth refresh` fails when the new token is about to end, where it said that all was well.
+- When two commands renew the same token at once, the one that lasts longer is kept.
 - Ctrl-C ends `flow diff` while it waits for a pipe.
 - A certificate with an empty signature is refused.
 

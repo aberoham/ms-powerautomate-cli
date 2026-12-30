@@ -690,9 +690,22 @@ impl StoredTokens {
                 "the sign-in was replaced or removed while this command ran; run it again",
             )
         })?;
-        // Two processes can renew the token of one service at once. Each token
-        // is good until it ends, so it does not matter which one stays.
+        // Two processes can renew the token of one service at once. Of the two
+        // new ones, the one that lasts longer stays.
+        let key = token_key(resource);
+        let before = current.credential.tokens.get(&key);
+        let theirs = stored
+            .tokens
+            .get(&key)
+            .filter(|theirs| before.is_none_or(|before| before.secret != theirs.secret))
+            .cloned();
         stored.accept(resource, &answer, Some(&redeemed), now);
+        if let Some(theirs) = theirs {
+            let ours = stored.tokens.get(&key).map_or(0, |ours| ours.expires_at);
+            if theirs.expires_at > ours {
+                stored.tokens.insert(key, theirs);
+            }
+        }
         stored.save(self.store.as_ref())?;
         current.credential = stored;
         current.refused.remove(&token_key(resource));
