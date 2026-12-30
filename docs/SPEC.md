@@ -1344,28 +1344,33 @@ reads.
     an administrator with no way to remove it.
   - The plan names the creator where the record states no owner.
   - Whether a flow has no row is established as in the table above.
-- **The result says once what was done.** The plan goes to standard error, and standard output gets one line with the
-  result, the command and the flow, so that either can be kept without the other.
+- **The result says once what was done.** Without `--json`, the plan of a change goes to standard error. Once a request was sent,
+  standard output gets one line with the result, the command and the flow, so that it can be kept without the plan.
 
 **Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
 has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
 plan and in the result.
 
 - **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else. The bytes of `--raw` do not say which tenant
-  they came from. The file is read with the limits of `flow diff`, and a duplicate key is an error.
-- **It must be of the same flow.** The tenant and the environment (or, without one, the organisation) are those of the plan, the flow's id is
-  among the envelope's `ids`, and `content` holds a definition. Anything missing or different refuses the plan, exit 1. A
-  name is not compared, since it can change.
+  they came from. The file is read with the limits of `flow diff`, and a duplicate key is an error. Only a regular file is opened,
+  and without waiting, so that a pipe cannot hold up a deletion.
+- **It must be of the same flow.** The tenant and the environment and the organisation, where either side has them, are those of the plan, and at
+  least one of the two is on both sides. An id is compared with the id of its own kind (section 3.4), never with any that the envelope has: the
+  id of the surface that the plan changes must be there and equal, and no other kind that both sides have may differ. `content` holds a
+  definition. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
 - **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
   says, so the plan says "a file that says it is of this flow". The plan gives the file's `read_at` and, when both sides have
   one, the time of the flow's last change in the file and now. Different times are a warning and not a refusal: turning the flow
-  off, which has to come first, may move that time (Assumption).
+  off, which has to come first, may move that time (Assumption). A time is printed only after it was parsed, in the
+  tool's own form. `read_at` that is no time refuses the file, and a missing time of the last change is said.
 - **The digest covers the SHA-256 of the file,** and its path is shown but not covered. The file is read again after
-  the approval, and other bytes stop the deletion.
+  the approval and before the last read of the flow, which stays the last thing before the request. Other bytes, or any failure to read
+  them, end in `not_sent`, exit 1. The result still names the copy if one was saved by then.
 - **It loosens nothing.** The flow must be off, the approval is the same, and the copy is saved as before. The warning that the copy
   has no definition stays, and names the file instead of saying how to make one.
 - **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for
-  the secrets in it. Nothing of its content is printed; the result has `saved_definition` with `path`, `sha256` and `read_at`.
+  the secrets in it. Of what it says only those two times are printed. A path is
+  cleaned like every other text. The result has `saved_definition` with `path`, `sha256` and `read_at`.
 - **Only for `admin flow delete`.** The copy that `flow delete` saves has the definition already. Where the administrative
   command gets it too, the file is still checked and named.
 

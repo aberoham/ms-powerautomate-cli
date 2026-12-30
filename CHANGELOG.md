@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- When `paflow admin flow delete` can save no definition, the plan says how to keep it: an owner or a co-owner saves it first with
-  `paflow flow definition`.
-- After a change, standard output has one line with the result, the command and the flow. It used to repeat the plan's
+- When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or
+  a co-owner runs first.
+- After a change was sent, standard output has one line, without `--json`, with the result, the command and the flow. It used to repeat the plan's
   description of the change.
 
 ## 0.1.0-rc.3

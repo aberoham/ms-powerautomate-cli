@@ -10,8 +10,8 @@ command and the change.
 1. **It looks first.** It reads the environment, finds out which service holds the flow, and reads everything
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
-   `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON. Standard output then
-   gets one line: the result, the command and the flow.
+   `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON. Once a request
+   was sent, standard output gets one line: the result, the command and the flow.
 3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
@@ -91,8 +91,10 @@ Your role decides what the services let you change.
 **For a flow without a row in Dataverse, the copy saved before a deletion can lack the definition,** because the service gives an
 administrator a summary of the steps at most. The plan says what the copy will hold.
 **If you may want to know later what the flow did, save its definition before you delete it.** An owner or a co-owner of the flow can, with
-`paflow flow definition <environment> <flow> --out <file>`. If the owner has left, an administrator can first make somebody
-a co-owner in the Power Platform admin center (Docs). `paflow` does not do that for you.
+the command that the plan prints. If the owner has left, an administrator can first make somebody a co-owner, for example with
+`Set-AdminFlowOwnerRole` in PowerShell (Docs). **A co-owner can also change the flow and use the connections in it** (Docs), so choose
+who, and take it back if the flow stays. `paflow` does not do that for you. That a new co-owner can save the definition follows
+from their right to edit the flow (Derived).
 
 ## Turning a flow off
 
