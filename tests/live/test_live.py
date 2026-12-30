@@ -585,7 +585,7 @@ class Recording(Folder):
 
     def test_a_definition_is_sent_only_as_the_file_has_it(self):
         named = {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}
-        content = {"properties": {"definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}}}
+        content = {"properties": {"on": True, "definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}}}
         path = f"/api/data/v9.2/workflows({SETTINGS.flow_id})"
         other = json.loads(json.dumps(content).replace('"a"', '"b"'))
         with mock.patch.dict(os.environ, named):
@@ -596,6 +596,8 @@ class Recording(Folder):
                     ({"clientdata": json.dumps(other)}, True, 'W/"7"', False),
                     ({"clientdata": json.dumps(content), "name": "x"}, True, 'W/"7"', False),
                     ({"clientdata": content}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace("true", "1")}, True, 'W/"7"', False),
+                    ({"clientdata": json.dumps(content).replace('"on"', '"on": false, "on"')}, True, 'W/"7"', False),
                     ({"statecode": 0, "statuscode": 1}, True, 'W/"7"', False)]:
                 (self.folder / addon.CONTENT).unlink(missing_ok=True)
                 if there:
@@ -616,8 +618,12 @@ class Recording(Folder):
             permitted = self.folder / addon.CONTENT
             seen.append(json.loads(permitted.read_text()) if permitted.exists() else None)
             (self.folder / f"{len(seen):03}-1.json").write_text("{}")
-            plan = {"results": {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}}
+            plan = {"results": {"same": True, "plan": {
+                "target": {"name": "paflow-01", "flow": SETTINGS.flow_id, "state": self.state}, "digest": "0", "effects": [self.effect]}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
+
+        one = "Replaces the definition. It differs in 1 place:"
+        self.state, self.effect = "off", one
 
         def content(text):
             return {"properties": {"definition": {"actions": {"Note": {"type": "Compose", "inputs": text}}}}}
@@ -629,7 +635,16 @@ class Recording(Folder):
             for file, more in (("{changed}", "--dry-run"), ("{saved}", "--yes"), ("{changed}", "--yes"), ("{changed}", "--yes"),
                                ("{saved}", "--dry-run"), ("{saved}", "--yes")):
                 paflow(*change, file, more)
-        self.assertEqual([None, None, content(tables.CHANGED_TEXT), None, None, content("before")], seen)
+            # On, or changed by somebody else meanwhile: the plan approves nothing. Neither does a result that is another one.
+            for self.state, self.effect in (("on", one), ("off", one.replace("1 place", "2 places"))):
+                with self.assertRaises(run.Stopped):
+                    paflow(*change, "{saved}", "--dry-run")
+                self.assertFalse(paflow.checked)
+            for wrong in ({"same": False}, {"other": None}):
+                with self.assertRaises(run.Stopped):
+                    paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows=wrong)
+            paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}", shows={"same": True})
+        self.assertEqual([None, None, content(tables.CHANGED_TEXT), None, None, content("before")], seen[:6])
         for text in (tables.CHANGED_TEXT, {"a": 1}):
             with self.assertRaises(run.Stopped), mock.patch("builtins.print"):
                 run.another_text(json.dumps({"content": content(text)}))
@@ -754,7 +769,7 @@ class Setup(unittest.TestCase):
         for name, scenario in scenarios.ALL.items():
             self.assertIsInstance(scenario.writes, bool)
             said = []
-            scenario(lambda *args, expect=0: said.append(args))
+            scenario(lambda *args, expect=0, shows=None: said.append(args))
             for args in said:
                 self.assertTrue(any(args[:len(start)] == start for start in tables.OUTPUT), f"{name}: {args}")
 

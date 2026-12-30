@@ -117,6 +117,16 @@ def kind(row):
     return json.dumps([sorted(row), sorted(inner), words], sort_keys=True)
 
 
+def exactly(text):
+    """JSON in one spelling. In Python `True == 1`, and of two fields of one name the last wins: here neither passes."""
+    def fields(pairs):
+        if len({name for name, _ in pairs}) < len(pairs):
+            raise ValueError("two fields of one name")
+        return dict(pairs)
+
+    return json.dumps(json.loads(text, object_pairs_hook=fields), sort_keys=True)
+
+
 def permit_text(command, service):
     """Each service has one of the two flows of the variables, so this names one change of one flow."""
     return f"{command} {service}"
@@ -221,8 +231,9 @@ class Recorder:
         try:
             sent = json.loads(request.content)
             if change.sends == clean.tables.THE_DEFINITION:
-                permitted = json.loads((self.out / CONTENT).read_text())
-                return set(sent) == {"clientdata"} and json.loads(sent["clientdata"]) == permitted
+                exactly(request.content)
+                permitted = (self.out / CONTENT).read_text()
+                return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
             return sent == change.sends
         except (OSError, TypeError, ValueError):
             return False

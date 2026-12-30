@@ -140,11 +140,17 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
         .await;
 }
 
-/// A definition is sent as JSON in a string, and the spaces in it say nothing.
+fn hash(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A definition is sent as JSON in a string, and the spaces in it say nothing. That it is a string does.
 fn unfolded(mut body: Value) -> Value {
     if let Some(inner) = body.get("clientdata").and_then(Value::as_str) {
-        if let Ok(inner) = serde_json::from_str(inner) {
-            body["clientdata"] = inner;
+        if let Ok(inner) = serde_json::from_str::<Value>(inner) {
+            body["clientdata"] = serde_json::json!({ "JSON in a string": inner });
         }
     }
     body
@@ -283,16 +289,26 @@ async fn play(
             }
             plan[name] = "(hash)".into();
         }
-        // The size and the hash are those of the made-up definition.
-        if plan["body"].get("withheld").is_some() {
-            assert_eq!(plan["body"]["sha256"].as_str().unwrap().len(), 64);
+        // These are of the made-up definition, so each is compared with the file here.
+        if let Some(file) = plan.get("saved_definition").cloned() {
+            let given = [&saved, &changed].map(|path| path.to_str().unwrap());
+            let path = file["path"].as_str().unwrap();
+            assert!(args.contains(&path) && given.contains(&path), "{path}");
+            let text = std::fs::read(path).unwrap();
+            assert_eq!(file["sha256"], hash(&text));
+            let envelope: Value = serde_json::from_slice(&text).unwrap();
+            assert_eq!(file["read_at"], envelope["read_at"]);
+            let body = serde_json::json!({ "clientdata": envelope["content"].to_string() });
+            let body = body.to_string();
+            let withheld = serde_json::json!({
+                "withheld": true, "bytes": body.len(), "sha256": hash(body.as_bytes())
+            });
+            assert_eq!(plan["body"], withheld);
             plan["body"]["sha256"] = "(hash)".into();
             plan["body"]["bytes"] = 1.into();
-        }
-        if let Some(file) = plan.get_mut("saved_definition") {
-            assert_eq!(file["sha256"].as_str().unwrap().len(), 64);
             let read_at = file["read_at"].as_str().unwrap().to_owned();
-            *file = serde_json::json!({ "path": SAVED, "sha256": "(hash)", "read_at": READ_AT });
+            plan["saved_definition"] =
+                serde_json::json!({ "path": SAVED, "sha256": "(hash)", "read_at": READ_AT });
             for warning in plan["warnings"].as_array_mut().unwrap() {
                 *warning = warning.as_str().unwrap().replace(&read_at, READ_AT).into();
             }
@@ -308,7 +324,8 @@ async fn play(
     }
     if step["args"][1] == "definition" {
         assert_eq!(printed["results"]["file"], saved.to_str().unwrap());
-        assert!(saved.is_file(), "no definition was saved");
+        let size = std::fs::metadata(&saved).unwrap().len();
+        assert_eq!(printed["results"]["bytes"], size);
         printed["results"]["file"] = SAVED.into();
         printed["results"]["bytes"] = 1.into();
     } else {

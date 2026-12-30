@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import addon
 import scenarios
@@ -49,7 +50,8 @@ class Run:
             arg = arg.replace(name, value)
         return arg
 
-    def __call__(self, *args, expect=0):
+    def __call__(self, *args, expect=0, shows=None):
+        """`shows` is what some fields of the results have to be."""
         number = len(self.steps) + 1
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
@@ -66,7 +68,7 @@ class Run:
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             if command == "update":
                 # The proxy lets through what is in this file, and nothing else.
-                content = json.loads(open(self.filled(whole[-1]), encoding="utf-8").read())["content"]
+                content = json.loads(Path(self.filled(whole[-1])).read_text(encoding="utf-8"))["content"]
                 (self.raw / addon.CONTENT).write_text(json.dumps(content))
             (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
             # One plan, one change: the same command again gets no second one.
@@ -82,6 +84,9 @@ class Run:
         self.steps.append({"args": args, "exit": done.returncode, "stdout": shown, "stderr": done.stderr.strip(),
                            "exchanges": count})
         good = done.returncode == expect and shown != "not JSON" and count > 0
+        if good and shows:
+            results = (shown or {}).get("results") or {}
+            good = all(name in results and results[name] == value for name, value in shows.items())
         self.good &= good
         # The output holds the tenant's data, so it is not printed.
         print(f"  {'ok ' if good else 'BAD'} exit {done.returncode}, {count} exchanges: paflow {' '.join(args)}")
@@ -90,6 +95,8 @@ class Run:
             raise Stopped
         if self.writes and "--dry-run" in args and expect == 0:
             self.made_for_tests(shown, self.filled(reference).partition(":")[2])
+            if command == "update":
+                self.one_place_while_off(shown["results"]["plan"])
             self.checked.add(whole)
             self.digest = shown["results"]["plan"]["digest"]
         return shown
@@ -100,6 +107,13 @@ class Run:
         named = str(target.get("flow", "")).lower() == flow.lower() != ""
         if not named or not target.get("name", "").startswith("paflow-"):
             print("  BAD the flow was not made for tests")
+            self.good = False
+            raise Stopped
+
+    def one_place_while_off(self, plan):
+        """Stops when the flow is on, or when it differs from the file in more than the one text: somebody else changed it."""
+        if plan["target"].get("state") != "off" or not plan["effects"][0].endswith(" It differs in 1 place:"):
+            print("  BAD the flow is on, or somebody else changed it")
             self.good = False
             raise Stopped
 
@@ -190,6 +204,8 @@ def record(name, scenario, program, folder, settings):
             scenario(run)
         except Stopped:
             print("  stopped here")
+            # Whatever stopped it, a part of a scenario is no recording.
+            run.good = False
     finally:
         proxy.terminate()
         proxy.wait()

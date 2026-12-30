@@ -183,9 +183,9 @@ def flow_update(paflow):
         paflow("flow", "update", *flow, "--definition", file, "--dry-run")
         paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
         paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
-        paflow("flow", "diff", *flow, file)
-        paflow("flow", "diff", *flow, other)
-        paflow("flow", "update", *flow, "--definition", file, "--yes")
+        paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
+        paflow("flow", "diff", *flow, other, shows={"same": False})
+        paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
 
 
 @scenario(writes=True)
