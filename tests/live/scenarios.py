@@ -11,10 +11,11 @@ import re
 ALL = {}
 
 
-def scenario(writes, application=False):
-    """`application` is for one that an application runs, which signed in as itself."""
+def scenario(writes, application=False, undo=None):
+    """`application` is for one that an application runs, which signed in as itself. `undo` puts back what the scenario
+    changed, when it stops in the middle."""
     def add(function):
-        function.writes, function.application = writes, application
+        function.writes, function.application, function.undo = writes, application, undo
         ALL[function.__name__] = function
         return function
     return add
@@ -182,20 +183,25 @@ def one_text(content):
         r"\$\.properties\.definition\.actions(\.\w+|\['[^']+'\])\.inputs", content[0]["path"]) is not None
 
 
-@scenario(writes=True)
+def replaced(paflow, file, other):
+    """The flow has the definition of `other`, and then that of `file`."""
+    flow = ("{env}", "workflow:{flow}")
+    paflow("flow", "update", *flow, "--definition", file, "--dry-run")
+    # The digest holds the version of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
+    paflow("flow", "diff", *flow, other, shows={"same": True, "content": []})
+    paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
+    paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
+    paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
+    paflow("flow", "diff", *flow, other, shows={"same": False, "content": one_text})
+    paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
+
+
+@scenario(writes=True, undo=lambda paflow: replaced(paflow, "{saved}", "{changed}"))
 def flow_update(paflow):
     """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
-    flow = ("{env}", "workflow:{flow}")
-    paflow("flow", "definition", *flow, "--source", "dataverse", "--out", "{saved}")
-    for file, other in (("{changed}", "{saved}"), ("{saved}", "{changed}")):
-        paflow("flow", "update", *flow, "--definition", file, "--dry-run")
-        # The digest holds the version of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
-        paflow("flow", "diff", *flow, other, shows={"same": True, "content": []})
-        paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
-        paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
-        paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
-        paflow("flow", "diff", *flow, other, shows={"same": False, "content": one_text})
-        paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
+    paflow("flow", "definition", "{env}", "workflow:{flow}", "--source", "dataverse", "--out", "{saved}")
+    replaced(paflow, "{changed}", "{saved}")
+    replaced(paflow, "{saved}", "{changed}")
 
 
 @scenario(writes=True)
