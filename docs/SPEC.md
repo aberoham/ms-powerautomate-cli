@@ -1854,8 +1854,9 @@ and evidence. `tests/documents.rs` compares them with the code. There is no manu
 `--help` say, and neither the archives nor the Homebrew formula carry one.
 
 **CI and release** are copied from `spo`: Linux, macOS and Windows; `clippy -D warnings`;
-`cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions stay
-pre-releases until the read commands have been used on a tenant that was not made for tests.
+`cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions were
+pre-releases until the read commands had been used on a tenant that was not made for tests. They have been, so 0.2.0 is the first plain version
+([releasing.md](releasing.md)).
 
 **New dependencies** beyond `spo`'s: none expected.
 
@@ -1908,8 +1909,6 @@ could not answer stays a gate on that work: it is not built on a guess.
 - **1.8 The combined inventory**, whose gate Q12 passed (section 8). Built: `inventory.rs`. Translation between surfaces. R-15 across surfaces,
   R-37.
 
-**Release v0.1.0**, read-only. A release candidate comes first; `docs/releasing.md` says how one is made.
-
 ### Phase W: the clean-up writes
 
 It follows phase 1 directly. What each route waits for is in section 7.3: the Dataverse forms for
@@ -1932,8 +1931,6 @@ Q13, the flow-service forms for Q12 wherever a database exists, both from sessio
 A sign-in at the level `write` needs a registration with the write permission, consented by a
 person beforehand. That it works was the first thing W.2's live step showed (Q1, Observed 2026-12-29).
 
-**Release v0.2.0.**
-
 ### Phase 2: run forensics
 
 - **2.1** `run list` from the flow service, `trigger list`, `trigger history`. Probes: `run-shape`, `action-shape`,
@@ -1946,8 +1943,6 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 - **2.7 Live:** compare a run with the portal, for a flow with a loop, a child flow and a failure
   (Q16b). Done 2026-12-29.
 
-**Release v0.3.0.**
-
 ### Phase 3: what a flow depends on
 
 - **3.1** `solution list`, `solution flows` (R-33). **3.2** `connref list`, `envvar list` (R-34).
@@ -1955,8 +1950,6 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
   reads connections is not known.
 - **3.4** `connection list`, `flow connections`. **3.5** `flow owners`. **3.6 Live:** those three. Done 2026-12-29. The probes
   `connections` and `sharing` were not needed: the answers were seen before the commands were written.
-
-**Release v0.4.0.**
 
 ### Phase 4: administration
 
@@ -1975,12 +1968,12 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
   built. **5.4** Whatever 5.3 showed to differ: `doctor` judges each command with `org:<host>`, since judged
   with an environment it called every one missing; and the code for an application user without a role.
 
-**Release v1.0.0**: the reads and the clean-up writes, stable.
+Phases 1 to 8 and W came out as 0.1.0-rc.1 to rc.10. No version is tied to a phase now.
 
 ### After phase 5
 
-The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Until the reads
-have been used on a tenant that was not made for tests, every version is a pre-release (section 10).
+The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Which
+versions are pre-releases is in section 10.
 
 ### Phase 6: finishing what there is
 

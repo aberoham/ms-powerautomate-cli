@@ -2,8 +2,11 @@
 
 Pushing a tag `v<version>` that matches `Cargo.toml` starts `.github/workflows/release.yml`. It runs the
 tests and the public-data lint, builds five archives, signs and notarizes the two for macOS, attests where
-all of them came from, and publishes them. A version with a hyphen, such as `0.1.0-rc.1`, becomes a
-pre-release.
+all of them came from, and publishes them. A version such as `0.2.0-rc.1`
+becomes a pre-release.
+
+**Versions** are plain semantic versions: a new feature raises the second number, a fix the third, and below 1.0.0 a new second number can also change
+something that people rely on. There is no `-rc` in front of each. One is for a version that somebody should really try first.
 
 ## Check a download
 
@@ -15,14 +18,14 @@ codesign --verify --strict --check-notarization paflow      # macOS
 ## Make a release
 
 1. Set the version in `Cargo.toml`, build once so that `Cargo.lock` follows, and give it a heading in
-   `CHANGELOG.md`. Merge that to `main`.
+   `CHANGELOG.md`. See that the note at the top of `README.md` is still true. Merge that to `main`.
 2. Push the tag `v<version>` on that commit. Only an administrator of the repository can.
 3. Approve the environment `release` when the workflow waits for it. The job that signs starts then.
 4. Look at the run's summary. The release does not wait for **Verify signed macOS aarch64-apple-darwin**, so
    see that it passed before you tell anyone.
 5. In [aberoham/homebrew-tap](https://github.com/aberoham/homebrew-tap), run the workflow **Update Paflow
    Formula**. It finds a stable release by itself on weekdays; a pre-release needs its tag.
-6. Set the version on `main` to the next one with `-dev` behind it, such as `0.1.0-rc.5-dev`, so that a build from
+6. Set the version on `main` to the next one with `-dev` behind it, such as `0.3.0-dev`, so that a build from
    `main` does not call itself the release.
 
 **If a step fails,** read why, then run the failed jobs again; the unsigned archives are kept for that. If only the last step
