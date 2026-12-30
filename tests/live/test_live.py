@@ -650,6 +650,14 @@ class Recording(Folder):
                 self.killed.clear()
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, (body, to, tag))
+            # A file that lacks something permits nothing, and does not stop the proxy.
+            (self.folder / addon.CONTENT).write_text(json.dumps({"definition": sent["definition"]}))
+            (self.folder / addon.PERMIT).write_text(addon.permit_text("update", "flow-service", ""))
+            request = self.flow(tables.HOSTS["flow-service"], "PATCH")
+            request.request.path, request.request.content = own, json.dumps({"properties": sent}).encode()
+            self.killed.clear()
+            addon.Recorder(self.folder, True).request(request)
+            self.assertTrue(self.killed)
 
     def test_an_update_is_permitted_for_the_file_of_its_plan_alone(self):
         seen = []

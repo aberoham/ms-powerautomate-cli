@@ -264,7 +264,7 @@ class Recorder:
             for stands_for, name in zip((clean.tables.THE_PERSON, *clean.tables.THE_CONNECTIONS), ("USER_ID", "FIRST_CONNECTION", "SECOND_CONNECTION")):
                 known = known.replace(stands_for, os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() or "nobody")
             return exactly(request.content) == exactly(known)
-        except (OSError, TypeError, ValueError):
+        except (KeyError, OSError, TypeError, ValueError):
             return False
 
     def permitted(self, flow):
