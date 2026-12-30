@@ -5,8 +5,6 @@ mod support;
 mod world;
 
 use serde_json::{json, Value};
-use wiremock::matchers::{path, query_param};
-use wiremock::{Mock, ResponseTemplate};
 use world::{
     answer, document, failure_code, sent, World, ENVIRONMENT, HOST, ORGANISATION, OTHER_HOST,
     PERSON, TENANT,
@@ -655,46 +653,44 @@ async fn a_signature_of_a_flow_beyond_the_limit_is_not_shown() {
     }
 }
 
-/// Repeats make the tool read the list again without the limit. What it had is
-/// kept when that fails.
+/// A flow that is there twice counts once, and what was read is kept when
+/// reading on fails.
 #[tokio::test]
-async fn what_was_read_before_a_limit_stays_when_reading_on_fails() {
-    let world = world().await;
-    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+async fn a_limit_counts_what_repeats_once_and_reads_no_further_than_it_must() {
+    let page = |rows: Value, next: &str| {
+        let next = format!("https://api.flow.microsoft.com{}?page={next}", flows());
+        json!({"value": rows, "nextLink": next})
+    };
     let alpha = || on_service(ONE, "Alpha", "Started");
-    let page = json!({"value": [alpha(), alpha()], "nextLink": next});
-    Mock::given(path(flows()))
-        .and(query_param("$filter", PERSONAL[0].1))
-        .respond_with(ResponseTemplate::new(200).set_body_json(page))
-        .up_to_n_times(1)
-        .with_priority(1)
-        .mount(&world.flow)
-        .await;
-    answer(&world.flow, &flows(), &[], 403, json!({})).await;
-    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
-    let listed = run(&world, &args, 4).await;
-    assert_eq!(names(&listed), ["Alpha"]);
-    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
-    assert_eq!(listed["outcome"]["complete"], false);
-
-    // It answers again with less, and then breaks off.
-    let world = self::world().await;
     let beta = || on_service(TWO, "Beta", "Started");
-    for (priority, rows) in [(1, json!([alpha(), beta(), beta()])), (2, json!([alpha()]))] {
-        let page = json!({ "value": rows, "nextLink": next });
-        Mock::given(path(flows()))
-            .and(query_param("$filter", PERSONAL[0].1))
-            .respond_with(ResponseTemplate::new(200).set_body_json(page))
-            .up_to_n_times(1)
-            .with_priority(priority)
-            .mount(&world.flow)
-            .await;
-    }
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    // All that is wanted is on the first page. Any other request would fail.
+    let world = world().await;
+    let first = page(json!([alpha(), alpha(), beta()]), "2");
+    answer(&world.flow, &flows(), &PERSONAL, 200, first).await;
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+
+    // It is on the second, and the third would fail.
+    let world = self::world().await;
+    let first = page(json!([alpha(), alpha()]), "2");
+    answer(&world.flow, &flows(), &PERSONAL, 200, first).await;
+    let second = page(json!([alpha(), beta()]), "3");
+    answer(&world.flow, &flows(), &[("page", "2")], 200, second).await;
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    let source = &listed["outcome"]["sources"]["flow-service"];
+    assert_eq!(source["pages"], 2);
+
+    // The second fails.
+    let world = self::world().await;
+    let first = page(json!([alpha(), alpha()]), "2");
+    answer(&world.flow, &flows(), &PERSONAL, 200, first).await;
     answer(&world.flow, &flows(), &SHARED, 200, json!({"value": []})).await;
     answer(&world.flow, &flows(), &[("page", "2")], 403, json!({})).await;
-    let args = ["flow", "list", ENVIRONMENT, "--limit", "3"];
     let listed = run(&world, &args, 4).await;
-    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(names(&listed), ["Alpha"]);
     assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
 }
 
