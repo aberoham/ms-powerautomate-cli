@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "ms-powerautomate-cli"
-version = "0.1.0-rc.5-dev"
+version = "0.1.0-rc.6-dev"
 dependencies = [
  "assert_cmd",
  "async-trait",
