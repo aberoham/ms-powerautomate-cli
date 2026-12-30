@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0
+
+The first version without `-rc`. It has all that the release candidates of 0.1.0 brought, and:
+
+- `paflow admin flow overview` no longer gives up on a flow whose runs started almost together. It takes the one that started last, and says
+  `mixed` when the status of another one differs or is not known.
+- `paflow flow update` by a co-owner was used on two real flows, and applied.
+
 ## 0.1.0-rc.10
 
 - `paflow flow update` no longer refuses a co-owner because the flow has another permission that names nobody.

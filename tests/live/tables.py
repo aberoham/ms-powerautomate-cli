@@ -525,7 +525,7 @@ OUTPUT = {
     ("admin", "flow", "list"): [{**ONE_FLOW, "connectors": [APIS]}],
     ("admin", "flow", "overview"): [{
         **ONE_FLOW, "connectors": [APIS], "creator": {"name": "name", "disabled": "flag"},
-        "recent_runs": {"last": ONE_RUN, "read": "number", "failed": "number", "unknown": "number", "more": "flag",
+        "recent_runs": {"last": ONE_RUN, "mixed": "flag", "read": "number", "failed": "number", "unknown": "number", "more": "flag",
                         "kept_days": "number"}}],
     ("admin", "flow", "get"): {**ONE_FLOW, "connectors": [APIS], "environment": {"id": "id", "name": "name"}},
     ("admin", "flow", "uses"): [{"reference": "reference", "name": "name", "state": STATES, "operations": [{"CurrentWeather"}], "is_trigger": "flag"}],

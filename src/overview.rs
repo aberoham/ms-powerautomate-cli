@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{json, Value};
 
 use crate::admin::{self, cut, Details, Which, PATIENCE};
@@ -23,6 +23,11 @@ pub const RECENT: usize = 10;
 /// How long the flow service keeps a run (Docs).
 pub const KEPT_DAYS: u32 = 30;
 
+/// Runs that start nearly together come in no strict order. Within a millisecond
+/// that was seen (2026-12-30). That a second is enough, and not too much, is an
+/// Assumption. Less than this apart is together.
+const TOGETHER: SignedDuration = SignedDuration::from_secs(1);
+
 pub enum Chosen {
     These(Vec<FlowRef>),
     First(usize),
@@ -32,6 +37,9 @@ pub enum Chosen {
 #[derive(Debug, Clone)]
 pub struct Recent {
     pub last: Option<Run>,
+    /// Whether others started, or may have started, together with the last one, with
+    /// a status that is another or not known.
+    pub mixed: bool,
     pub read: usize,
     /// Those that failed or took too long.
     pub failed: usize,
@@ -45,6 +53,7 @@ impl Recent {
     fn document(&self) -> Value {
         json!({
             "last": self.last.as_ref().map(Run::document),
+            "mixed": self.mixed,
             "read": self.read,
             "failed": self.failed,
             "unknown": self.unknown,
@@ -97,6 +106,43 @@ fn went_wrong(run: &Run) -> bool {
     matches!(run.course.status, Status::Failed | Status::TimedOut)
 }
 
+/// The run that started last, and how long before it the earliest of `rows` did.
+/// That the newest come first is an Assumption, and without it a later one could
+/// be among the `more` that were not read.
+fn last_of(rows: &[Run], more: bool) -> Result<Option<(&Run, SignedDuration)>> {
+    let unknown = |why: &str| {
+        PaflowError::message(format!(
+            "the service did not show that it sent the newest runs first{why}, so the last one is \
+             not known"
+        ))
+    };
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    if rows.len() == 1 && !more {
+        return Ok(Some((first, SignedDuration::ZERO)));
+    }
+    let start = first.course.start().ok_or_else(|| unknown(""))?;
+    let (mut last, mut latest) = (first, start);
+    // Against the earliest so far, so that small steps do not add up to a large one.
+    let mut earliest = start;
+    for run in &rows[1..] {
+        let start = run.course.start().ok_or_else(|| unknown(""))?;
+        if start.duration_since(earliest) >= TOGETHER {
+            return Err(unknown(""));
+        }
+        earliest = earliest.min(start);
+        if start > latest {
+            (last, latest) = (run, start);
+        }
+    }
+    let span = latest.duration_since(earliest);
+    if more && span < TOGETHER {
+        return Err(unknown(", because all that were read started together"));
+    }
+    Ok(Some((last, span)))
+}
+
 async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -> Result<Recent> {
     let wanted = Wanted {
         limit: Some(RECENT),
@@ -107,25 +153,29 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
     if !found.outcome.reasons.is_empty() {
         return Err(PaflowError::message("the list of its runs broke off"));
     }
-    // The newest came first with up to five runs (Observed 2026-12-30). That they always do is an
-    // Assumption, and without it the first is not the last.
-    let starts: Vec<Option<Timestamp>> = found.rows.iter().map(|run| run.course.start()).collect();
-    let in_order = |pair: &[Option<Timestamp>]| {
-        let both = pair[0].zip(pair[1]);
-        both.is_some_and(|(newer, older)| newer >= older)
-    };
-    if !starts.windows(2).all(in_order) {
-        return Err(PaflowError::message(
-            "the service did not show that it sent the newest runs first, so the last one is not known",
-        ));
-    }
+    let more = found.outcome.limited;
+    let last = last_of(&found.rows, more)?;
+    let mixed = last.is_some_and(|(last, span)| {
+        let together = |run: &&Run| {
+            let both = last.course.start().zip(run.course.start());
+            both.is_some_and(|(last, one)| last.duration_since(one) < TOGETHER)
+        };
+        let together: Vec<&Run> = found.rows.iter().filter(together).collect();
+        let last = last.course.status;
+        let alike = |run: &&Run| run.course.status == last && last != Status::Unknown;
+        // One that was not read can have started almost a second after the earliest
+        // that was, and so together with the last one.
+        more && span < TOGETHER * 2 || together.len() > 1 && !together.iter().all(alike)
+    });
+    let last = last.map(|(last, _)| last.clone());
     let unknown = |run: &&Run| run.course.status == Status::Unknown;
     Ok(Recent {
         read: found.rows.len(),
         failed: found.rows.iter().filter(|run| went_wrong(run)).count(),
         unknown: found.rows.iter().filter(unknown).count(),
-        more: found.outcome.limited,
-        last: found.rows.into_iter().next(),
+        more,
+        last,
+        mixed,
     })
 }
 
@@ -380,6 +430,7 @@ mod tests {
             flow: was_read.then(|| Flow::read(Surface::Service, &flow).unwrap()),
             details: None,
             recent: was_read.then_some(Recent {
+                mixed: false,
                 last: None,
                 read: 0,
                 failed: 0,

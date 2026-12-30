@@ -141,7 +141,7 @@ For a flow with a row in Dataverse, save it with `--source dataverse`.
   service replaced a definition also when the request named a version that did not exist (Observed 2026-12-29). `paflow` reads the flow again as the last
   thing before it sends, and `--yes` also needs `--accept-unconditional`, because a change in the moment that remains is not noticed.
 - **A flow without a row can also be one that you are a co-owner of,** if the service names you yourself and not a group. The plan says that somebody else owns
-  it. Nobody has tried it as a co-owner yet. There is no form for an administrator: the service has no route for it.
+  it. It was done twice, on a tenant that was not made for tests (Observed 2026-12-30). There is no form for an administrator: the service has no route for it.
 - **A flow without a row was changed also while a connection that it uses was not signed in** (Observed 2026-12-30). That does not repair the connection.
 - **It counts at once, also while the flow is on:** the next run used the new definition (Observed 2026-12-29). There is no draft in between.
 - **The plan names the places that change, and not what stands there,** because a definition can hold a secret that `paflow` does not recognise.

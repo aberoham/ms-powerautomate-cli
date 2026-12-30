@@ -127,6 +127,8 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   Automate, and one of them read as off for some seconds after that (2026-12-30).
 - **The administrators' list of runs comes newest first,** with `$top` and without (2026-12-30, on the tenant made for tests, flows with up to five runs). That it does
   so for more, and so that one small page has the last run, is an Assumption, and `admin flow overview` checks the order of what it gets.
+  Runs that start nearly together come in no strict order: one came after another that had started less than a millisecond before it (2026-12-30, on a tenant that was not
+  made for tests).
 - On a tenant that was not made for tests `admin flow overview` agreed with `run list`, and took between three and four seconds a flow (2026-12-30).
 - **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
   by the administrative route too.
@@ -191,7 +193,12 @@ Not tried: what a trigger does with events that came while the flow was off, and
 
 - References that were lost are put back by sending them again with the definition.
 
-Not tried: a co-owner, a flow without a row in an environment that has a database, a definition of many different kinds of steps, and in Dataverse a large one.
+**By a co-owner,** on a tenant that was not made for tests, two flows, beside a database (2026-12-30): with `CanEdit` in `permissions` the updates were applied. One has many
+kinds of steps, conditions and loops, and each `definition` came back the same. The references and their `source` stayed, and so did the owner and the state, and no run started.
+The designer had called two connections of one of them invalid some time before. The service made `definitionSummary` and `referencedResources` anew, with other ids and in another
+order, so only `definition` can be compared.
+
+Not tried: how such a flow runs after it, putting its copy back as a co-owner, and in Dataverse a large definition.
 
 ## Deleting a flow
 
@@ -323,8 +330,9 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
   `shared_conversionservice` took two.
 - `permissions` gives an id, a type and a role, and no name.
 - **An entry of `permissions` can name nobody.** Its `permissionType` is `AuthorizationDelegate` instead of `Principal`, it has a `roleName` such as `CanView`, an
-  `authorizationDelegate`, and no `principal` (Observed 2026-12-30, on a tenant that was not made for tests). What makes such an entry, and what the delegate holds, is not
-  known: Microsoft does not describe it, and the service refused six guesses at making one with `InvalidRequestContent`. The list is whole with it.
+  `authorizationDelegate`, and no `principal` (Observed 2026-12-30, on a tenant that was not made for tests). The delegate has an `accessDefinition`
+  with `sharePointBasePermissions` (`high`, `low`), a `delegatedAuthResource` (`resourceCollection`, `resourceId`) and a `delegationSource` (`contractVersion`,
+  `delegationService`). So it seems to give the flow to whoever has certain rights on something in SharePoint (Derived). Microsoft does not describe it. The list is whole with it.
 
 ## The routes for administrators (2026-12-29)
 
