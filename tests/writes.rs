@@ -608,7 +608,7 @@ async fn w10_a_flow_that_is_off_needs_nothing_and_a_suspended_one_is_left() {
 #[tokio::test]
 async fn w11_evidence_that_is_missing_is_a_refusal() {
     for (key, value) in [
-        ("modernflowtype", Value::Null),
+        ("modernflowtype", json!({})),
         ("modernflowtype", json!(1)),
         ("category", json!(0)),
         ("type", json!(2)),
@@ -633,6 +633,57 @@ async fn w11_evidence_that_is_missing_is_a_refusal() {
         yes(&world, &[], 1).await;
         assert!(changes(&world.dataverse).await.is_empty(), "{key}");
     }
+}
+
+/// A row without a kind behaves like any other. A column that did not come says
+/// nothing.
+#[tokio::test]
+async fn w11_a_row_that_states_no_kind_is_changed_and_the_plan_says_so() {
+    let mut silent = row(1, 7);
+    silent["modernflowtype"] = Value::Null;
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(&world.dataverse, &row_path(), vec![Some(silent.clone())]).await;
+    let told = yes(&world, &["--dry-run"], 0).await;
+    let target = &told["results"]["plan"]["target"];
+    assert_eq!(
+        target["kind"],
+        "not stated in Dataverse, so it could be a flow of Copilot Studio"
+    );
+
+    silent.as_object_mut().unwrap().remove("modernflowtype");
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(&world.dataverse, &row_path(), vec![Some(silent)]).await;
+    let told = yes(&world, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("what kind of flow"), "{told}");
+
+    // The first read stated one.
+    silent = row(1, 7);
+    silent["modernflowtype"] = Value::Null;
+    let mut other = row(1, 7);
+    other["modernflowtype"] = json!(1);
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(
+        &world.dataverse,
+        &row_path(),
+        vec![Some(other), Some(silent)],
+    )
+    .await;
+    let args = format!("workflow:{FLOW}");
+    let told = world
+        .run(&["flow", "disable", ENVIRONMENT, &args, "--dry-run", "--json"])
+        .await;
+    let told = document(&told, 1);
+    assert!(told.to_string().contains("do not agree"), "{told}");
+
+    // One that states its kind needs no word of it.
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(&world.dataverse, &row_path(), vec![Some(row(1, 7))]).await;
+    let told = yes(&world, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["target"]["kind"], Value::Null);
 }
 
 #[tokio::test]

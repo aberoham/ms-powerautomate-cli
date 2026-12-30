@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A flow whose row in Dataverse states no kind can be changed, and the plan says that none is stated. It was refused, which could be
+  every flow of a tenant.
 - `paflow admin flow add-co-owner --user <id>` makes a person a co-owner of a flow that has a row in Dataverse, whoever owns it, and
   `paflow admin flow remove-co-owner` takes it back. Each shows a plan that names the person, and is approved like a deletion.
 - `paflow flow update --definition <file>` replaces the definition of a flow of your own that has a row in Dataverse with one that

@@ -175,6 +175,14 @@ impl Subject {
         };
         let on = found.states.iter().any(|(_, state, _)| *state == State::On);
         let mut subject = Self::read(transport, at).await?;
+        // A row that states no kind now, and stated one a moment ago, is no case
+        // of a row without one.
+        let kind = &found.modern_flow_type;
+        if kind.is_some() && *kind != subject.flow.modern_flow_type {
+            return Err(PaflowError::NotSent(
+                "the two reads of the flow do not agree on what kind of flow it is".to_owned(),
+            ));
+        }
         subject.in_service = found.service.clone();
         subject.on_somewhere = on || subject.flow.state == State::On;
         Ok(subject)
@@ -315,13 +323,15 @@ impl Subject {
         ))
     }
 
-    /// Only an ordinary cloud flow is changed, and one that says so where its
-    /// record can.
+    /// Only an ordinary cloud flow is changed. A row can state no kind, and then
+    /// the plan says that.
     pub fn ordinary(&self) -> Result<()> {
         let kind = self.flow.modern_flow_type.as_deref();
         match (self.at.surface, kind) {
             (Surface::Service, None) | (_, Some("0")) => Ok(()),
-            // Rows of simple flows were seen without it (Observed 2026-12-29).
+            // One was turned off and on, replaced and deleted like any other (Observed
+            // 2026-12-30).
+            (_, None) if self.states_no_kind() => Ok(()),
             (_, None) => Err(PaflowError::NotSent(
                 "the service did not say what kind of flow it is, and only an ordinary cloud flow is \
                  changed. Whoever may edit the flow can do it in Power Automate"
@@ -333,6 +343,13 @@ impl Subject {
                     .to_owned(),
             )),
         }
+    }
+
+    /// The column is there, and empty.
+    fn states_no_kind(&self) -> bool {
+        let record: Option<Value> = serde_json::from_slice(&self.raw).ok();
+        self.at.surface != Surface::Service
+            && record.is_some_and(|record| record.get("modernflowtype") == Some(&Value::Null))
     }
 
     pub fn title(&self) -> String {
@@ -364,6 +381,12 @@ impl Subject {
                 owner(self.at.surface, &self.flow).map(|id| id.as_str().to_owned()),
             ),
             ("managed", managed),
+            (
+                "kind",
+                self.states_no_kind().then(|| {
+                    "not stated in Dataverse, so it could be a flow of Copilot Studio".to_owned()
+                }),
+            ),
             ("state", Some(self.flow.state.as_str().to_owned())),
             ("changed on", Some(evidence.to_owned())),
         ]

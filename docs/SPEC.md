@@ -1301,7 +1301,7 @@ A refused search refuses the change. The write scope of this route waits for a s
 - **A Dataverse row that is not an ordinary cloud flow.** The `workflow` table also holds classic
   workflows, business rules, business process flows, desktop flows and Copilot Studio flows
   (Docs). A write selects `category`, `type` and `modernflowtype` and goes ahead only on 5, 1 and
-  0. A missing `modernflowtype` is a refusal until Q20 is answered. The same holds on the flow
+  0, or on a row where `modernflowtype` is there and empty, which the plan says (Q20). The same holds on the flow
   service wherever its record says what kind of flow it is.
 - **A suspended flow.** `flow disable` does not touch it: writing a state over a suspension might
   clear the reason it was suspended. A flow already off is reported as such and nothing is sent.
@@ -1686,7 +1686,7 @@ not be dropped without editing this table.
 | `w07` | The outcome follows from the answer and the read, line by line of the table |
 | `w08` | A change that takes a moment is waited for |
 | `w09` | Nothing is sent twice, not even after a 401 |
-| `w10`, `w11` | A flow that is off, suspended, of another kind, or not fully known is not touched |
+| `w10`, `w11` | A flow that is off, suspended, of another kind, or not fully known is not touched. One whose row states no kind is, and the plan says so |
 | `w12`, `w13` | The access level, `--no-write`, and that no default says where |
 | `w14` | An interrupt after the request says that it was sent |
 | `w15` | What is kept of a change names no flow |
@@ -1999,25 +1999,25 @@ more: 29 for the flow service and 20 for Dataverse.
 | | Question | Asked by | Session | Until answered |
 |---|---|---|---|---|
 | Q1 | Does a public client holding only `Flows.Read.All` and `Activity.Read.All` get a token the flow service accepts? Can a user consent without an administrator? Is `Activity.Read.All` needed to read runs? | what happened when the registration was made, recorded by the person who made it; `auth login`; `run list` | before A; A; B for runs | Ask for both; expect an administrator |
-| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`, except for "Allow public client flows", which stays on |
+| Q2 | Which scope spelling does Entra accept for the flow audience? Does device code need "Allow public client flows"? Is a refresh token for one resource redeemed for another, as section 5.2 assumes? | `auth login` | A | **Answered** in `api-notes.md`, except for "Allow public client flows", which stays on. Trying it off needs a registration of its own and a sign-in by device code. **Blocked** on the test tenant: security defaults block those (Docs), and since 2026-12-29 it has refused to renew one (`AADSTS530035`) |
 | Q4 | Which environment read gives a maker the Dataverse host and the organisation id, under which field names? Which host form does a Dataverse next link use? | `environment-record`; `flow list --source dataverse` | A | **Answered** in `api-notes.md`, for an administrator |
-| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator |
+| Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator. **Blocked:** the test tenant has no second person whose account may be used |
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | **Answered** in `api-notes.md`, except for an environment without access and a 401 |
 | Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | **Answered** in `api-notes.md` for a new environment. Never infer "not in a solution" |
 | Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | **Answered: no.** It lacked flows that were only shared (`api-notes.md`). Both are sent |
-| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator |
+| Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator. For flows, an ordinary user got far fewer there than from the flow service. **Blocked** for a maker's runs, like Q5 |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
-| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md` |
+| Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of flows, which needs an environment with more than 50 of one's own |
 | Q11 | Which hosts serve `inputsLink` and `outputsLink`, how long do the links live, and what does a secure input look like? | `action-shape`, `content-link-hosts` | B | **Answered** in `api-notes.md` for one environment of each kind |
 | Q12 | Does a flow-service list carry `workflowEntityId`, or only a single read? What do it and `workflowUniqueId` hold, against the three Dataverse ids? Is there any link from a row to a flow-service name? | `flow-link-fields`, which reports for each pair of fields whether they are equal, never the values | A | **Answered** in `api-notes.md`: the gate of the combined inventory is passed, and a row's `workflowid` is a reference the flow service takes |
 | Q13 | Is `IsOptimisticConcurrencyEnabled` true for `workflow`? | `workflow-etag`, a metadata read | A | **Answered** in `api-notes.md`: true |
 | Q14 | Which keys sit in `clientdata`, at which depth, and which shape do stored actions have on each surface? | `clientdata-shape`, key names and types only | A | **Answered** for Dataverse in `api-notes.md` |
-| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner and the largest page. Always lossy |
+| Q16 | `flowruns`: which column holds the flow id, do filter, order and paging work, what is the page size, which status strings occur, and what does a co-owner see? | `flowrun-shape` | B | **Answered** in `api-notes.md`, except for a co-owner, which is **blocked** like Q5, and the largest page, which would take thousands of runs. Paging by `nextLink` does not need it. Always lossy |
 | Q16b | Does the flow-service run list match the portal's history for the same flow? | `run list`, by eye | 2.7 | **Answered** in `api-notes.md`: yes, for four flows with few runs |
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
-| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | live | C | **Answered** in `api-notes.md` for a share with a team. A share made in the portal is open. `flow owners` reads both services |
-| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? What is a row without one? | `workflow-kinds` | A | Mark anything not 0. Rows without one exist, for flows that the flow service lists like any other (`api-notes.md`). Microsoft does not say what that means, so such a row is not changed |
+| Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | live | C | **Answered** in `api-notes.md` for a share with a team. A share made in the portal is **blocked** like Q5. One made by `modifyPermissions` is in `api-notes.md`. `flow owners` reads both services |
+| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? What is a row without one? | `workflow-kinds` | A | Mark anything not 0. Rows without one exist, for flows that the flow service lists like any other. Microsoft does not say what that means. **One such row was turned off and on, replaced and deleted like any other** (`api-notes.md`), so such rows are changed, and the plan says that no kind is stated. Not tried: a co-owner, and cancelling a run. Whether a flow of Copilot Studio can lack its kind is open: the tenant has none |
 
 Questions that need a write (the statuses of start, stop and cancel; whether a `PATCH` of an
 active flow applies; whether the flow service honours `If-Match`) are not asked until section 7.1 is satisfied.

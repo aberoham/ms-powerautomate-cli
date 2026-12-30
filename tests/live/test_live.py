@@ -47,7 +47,10 @@ VARIABLES = {
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
 STRANGER = planted("somebody else")
 # What the flow service says of the flow with a row.
-ONE_FLOW = {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": SETTINGS.flow_id}}
+ONE_FLOW = {
+    "method": "GET", "host": "api.flow.microsoft.com", "status": 200,
+    "target": f"/providers/Microsoft.ProcessSimple/scopes/admin/environments/{SETTINGS.env_id}/flows/{SETTINGS.flow_id}?api-version=2016-11-01",
+    "response": {"json": {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": SETTINGS.flow_id}}}}
 LIST = "/environmentmanagement/environments"
 QUERY = "?api-version=2022-03-01-preview"
 # As Dataverse and the flow service write them: a cookie with ids in it, encoded twice.
@@ -736,7 +739,7 @@ class Recording(Folder):
         def program(command, **_):
             permit = self.folder / addon.PERMIT
             permits.append(permit.read_text() if permit.exists() else None)
-            (self.folder / f"{len(permits):03}-1.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            (self.folder / f"{len(permits):03}-1.json").write_text(json.dumps(ONE_FLOW))
             plan = {"results": {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}}
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(plan), stderr="")
 
@@ -755,21 +758,26 @@ class Recording(Folder):
     def test_the_two_ids_have_to_be_of_one_flow(self):
         paflow = run.Run("paflow", self.folder, {}, SETTINGS, True)
         inner = {"workflowEntityId": SETTINGS.flow_id}
+        another = {**ONE_FLOW, "response": {"json": {"name": STRANGER, "properties": inner}}}
         with mock.patch("builtins.print"):
-            for record in ({}, None, {"json": None}, {"json": [ONE_FLOW]}, {"json": {**ONE_FLOW, "name": STRANGER}},
-                           {"json": {**ONE_FLOW, "properties": None}}, {"json": {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": STRANGER}}},
-                           {"json": {"properties": inner}}):
-                (self.folder / "001-1.json").write_text(json.dumps({"response": record}))
+            for exchanges in ([], [{}], [another], [ONE_FLOW, another], [another, ONE_FLOW], [{**ONE_FLOW, "status": 404}], [{**ONE_FLOW, "host": HOST}],
+                              [{**ONE_FLOW, "method": "POST"}], [{**ONE_FLOW, "target": ONE_FLOW["target"].replace(SETTINGS.flow_id, STRANGER)}],
+                              [{**ONE_FLOW, "response": None}], [{**ONE_FLOW, "response": {"json": [1]}}],
+                              [{**ONE_FLOW, "response": {"json": {"name": SETTINGS.flow_service_id, "properties": {"workflowEntityId": STRANGER}}}}]):
+                for old in self.folder.glob("001-*.json"):
+                    old.unlink()
+                for number, one in enumerate(exchanges):
+                    (self.folder / f"001-{number}.json").write_text(json.dumps(one))
                 with self.assertRaises(run.Stopped):
                     paflow.one_flow_in_both_services(1)
-            (self.folder / "001-2.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            (self.folder / "001-0.json").write_text(json.dumps(ONE_FLOW))
             paflow.one_flow_in_both_services(1)
 
     def test_a_co_owner_who_never_was_one_is_not_taken_back(self):
         """The service refused the change that the proxy let through."""
         def program(command, **_):
             self.count += 1
-            (self.folder / f"{self.count:03}-1.json").write_text(json.dumps({"response": {"json": ONE_FLOW}}))
+            (self.folder / f"{self.count:03}-1.json").write_text(json.dumps(ONE_FLOW))
             plan = {"plan": {"target": {"name": "paflow-01", "flow": SETTINGS.flow_id}, "digest": "0"}}
             if "remove-co-owner" in command:
                 plan = {"write": "not_needed"}

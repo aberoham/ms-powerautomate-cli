@@ -133,13 +133,19 @@ class Run:
 
     def one_flow_in_both_services(self, number):
         """Stops unless the flow service said in this step that the two ids of the variables are of one flow. The proxy lets the second one through."""
+        path = f"/scopes/admin/environments/{self.fill['{env}']}/flows/{self.fill['{flow}']}"
+        said = []
         for file in self.raw.glob(f"{number:03}-*.json"):
-            record = (json.loads(file.read_text()).get("response") or {}).get("json")
+            exchange = json.loads(file.read_text())
+            of_flow = exchange.get("target", "").partition("?")[0].lower().endswith(path.lower())
+            if (exchange.get("method"), exchange.get("host"), of_flow) != ("GET", addon.clean.tables.HOSTS["flow-service"], True):
+                continue
+            record = (exchange.get("response") or {}).get("json")
             inner = record.get("properties") if isinstance(record, dict) else None
-            if isinstance(inner, dict):
-                ids = record.get("name"), inner.get("workflowEntityId")
-                if tuple(str(one).lower() for one in ids) == (self.service_id, self.fill["{flow}"]):
-                    return
+            ids = (record.get("name"), inner.get("workflowEntityId")) if isinstance(inner, dict) and exchange.get("status") == 200 else ()
+            said.append(tuple(str(one).lower() for one in ids))
+        if said and set(said) == {(self.service_id, self.fill["{flow}"])}:
+            return
         print("  BAD the two ids of the flow are not of one flow")
         self.good = False
         raise Stopped
