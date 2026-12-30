@@ -118,7 +118,7 @@ impl Shares {
         let theirs = |row: &&Owner| is(&row.entra, &who.entra) || is(&row.dataverse, &who.there);
         let (mine, others): (Vec<&Owner>, Vec<&Owner>) = rows.iter().partition(theirs);
         let list = |rows: &[&Owner]| {
-            let mut all: Vec<String> = rows.iter().map(|row| row.document().to_string()).collect();
+            let mut all: Vec<String> = rows.iter().map(|row| row.compared()).collect();
             all.sort();
             all
         };

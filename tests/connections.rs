@@ -270,6 +270,59 @@ async fn the_owners_are_those_of_both_services_and_one_person_is_one_row() {
     }
 }
 
+/// Such an entry names no principal, and the list is whole all the same. One of
+/// an unknown shape still stops it.
+#[tokio::test]
+async fn a_permission_that_is_a_delegation_is_a_row_without_an_id() {
+    let delegate = json!({"name": "d", "properties": {"permissionType": "AuthorizationDelegate",
+        "roleName": "CanView", "authorizationDelegate": {"id": "contoso-secret-part"}}});
+    let owner = json!({"name": PERSON, "properties": {"roleName": "Owner",
+        "permissionType": "Principal", "principal": {"id": PERSON, "type": "User"}}});
+    let mut broken = delegate.clone();
+    broken["properties"]["permissionType"] = json!("Principal");
+    let without = |field: &str| {
+        let mut one = delegate.clone();
+        one["properties"].as_object_mut().unwrap().remove(field);
+        one
+    };
+    let mut nameless = delegate.clone();
+    nameless["properties"]["principal"] = json!({"type": "User"});
+    for (extra, exit, rows) in [
+        (vec![delegate.clone(), delegate.clone()], 0, 3),
+        (vec![broken], 4, 1),
+        (vec![without("authorizationDelegate")], 4, 1),
+        (vec![without("roleName")], 4, 1),
+        (vec![nameless], 4, 1),
+    ] {
+        let world = world(ALL, &[]).await;
+        let mut all = vec![owner.clone()];
+        all.extend(extra);
+        answer(
+            &world.flow,
+            &at("/permissions"),
+            &[],
+            200,
+            json!({"value": all}),
+        )
+        .await;
+        let none = json!({"PrincipalAccesses": []});
+        let shares = table("RetrieveSharedPrincipalsAndAccess(Target=@flow)");
+        answer(&world.dataverse, &shares, &[], 200, none).await;
+        let users = json!({"value": [{"systemuserid": OWNER, "fullname": "Alex Example",
+            "isdisabled": false, "azureactivedirectoryobjectid": PERSON, "applicationid": null}]});
+        answer(&world.dataverse, &table("systemusers"), &[], 200, users).await;
+        let listed = run(&world, &["flow", "owners", ENVIRONMENT, SERVICE], exit).await;
+        assert_eq!(column(&listed, "role").len(), rows, "{listed}");
+        assert!(!listed.to_string().contains("contoso-secret-part"));
+        if exit == 0 {
+            let one = &listed["results"][1];
+            assert_eq!(one["type"], "AuthorizationDelegate");
+            assert_eq!(one["role"], "CanView");
+            assert_eq!(one["ids"]["entra"], Value::Null);
+        }
+    }
+}
+
 /// A flow without a row can stand in an environment that has a database.
 #[tokio::test]
 async fn why_a_service_does_not_apply_is_told_as_it_is() {

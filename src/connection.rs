@@ -18,6 +18,7 @@ use crate::output::{Completeness, Source, SourceStatus};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{Request, ADMIN_FLOW_PERMISSIONS, CONNECTIONS, FLOW_PERMISSIONS};
 use crate::run::Rows;
+use crate::safety;
 use crate::solution::{Organisation, Principal};
 use crate::token::Resource;
 
@@ -429,29 +430,60 @@ pub async fn of_flow(
 #[derive(Debug, Clone)]
 pub struct Owner {
     pub name: Option<String>,
-    /// The service's word, such as `User`.
+    /// The service's word, such as `User`, or [`DELEGATE`].
     pub kind: Option<String>,
     /// `Owner`, `CanEdit` and so on. A share in Dataverse has rights and no role.
     pub role: Option<String>,
     pub access: Vec<String>,
     pub entra: Option<String>,
+    /// A digest of what a [`DELEGATE`] holds, which is compared and never shown.
+    delegate: Option<String>,
     pub dataverse: Option<String>,
     /// Dataverse alone knows.
     pub disabled: Option<bool>,
     pub seen_on: Vec<Surface>,
 }
 
+/// The kind of a permission that names no principal: who has the flow by it is
+/// decided elsewhere.
+const DELEGATE: &str = "AuthorizationDelegate";
+
 impl Owner {
     fn on_service(record: &Value) -> Result<Self> {
         let entra = text(record, "/properties/principal/id");
+        let role = text(record, "/properties/roleName");
+        let properties = &record["properties"];
+        let holds = properties["authorizationDelegate"].as_object();
+        let plain = properties.get("principal").is_none()
+            && properties["permissionType"] == DELEGATE
+            && role.is_some();
+        let delegate = holds
+            .filter(|holds| plain && !holds.is_empty())
+            .map(|_| safety::digest(&[properties["authorizationDelegate"].to_string().as_bytes()]));
+        // One that is of both kinds is evidence of neither.
+        let both = properties.get("principal").is_some()
+            && (properties["permissionType"] == DELEGATE
+                || properties.get("authorizationDelegate").is_some());
+        if both {
+            return Err(PaflowError::message(
+                "the service sent a permission that names a principal and a delegate",
+            ));
+        }
+        if entra.is_none() && delegate.is_none() {
+            return Err(PaflowError::message(
+                "the service sent a permission without its principal",
+            ));
+        }
         Ok(Self {
             name: text(record, "/properties/principal/displayName"),
-            kind: text(record, "/properties/principal/type"),
-            role: text(record, "/properties/roleName"),
+            kind: match delegate {
+                Some(_) => Some(DELEGATE.to_owned()),
+                None => text(record, "/properties/principal/type"),
+            },
+            role,
             access: Vec::new(),
-            entra: Some(entra.ok_or_else(|| {
-                PaflowError::message("the service sent a permission without its principal")
-            })?),
+            entra,
+            delegate,
             dataverse: None,
             disabled: None,
             seen_on: vec![Surface::Service],
@@ -465,10 +497,16 @@ impl Owner {
             role: one.owner.then(|| "Owner".to_owned()),
             access: one.access,
             entra: one.entra,
+            delegate: None,
             dataverse: Some(one.id.as_str().to_owned()),
             disabled: one.disabled,
             seen_on: vec![Surface::Dataverse],
         }
+    }
+
+    /// All that tells this one from another, also what is not shown.
+    pub fn compared(&self) -> String {
+        json!([self.document(), self.delegate]).to_string()
     }
 
     pub fn document(&self) -> Value {
@@ -667,8 +705,9 @@ async fn on_service(
     let mut rows = listing.read(Owner::on_service)?;
     let mut seen = std::collections::HashSet::new();
     rows.retain(|row| {
-        let id = row.entra.as_ref().map(|id| id.to_ascii_lowercase());
-        seen.insert((id, row.role.clone()))
+        // Without an id nothing tells that two are the same.
+        let Some(id) = &row.entra else { return true };
+        seen.insert((id.to_ascii_lowercase(), row.role.clone()))
     });
     let mut source = listing.source("who the flow service gives the flow to, and in which role");
     source.items = Some(rows.len() as u64);
@@ -676,8 +715,8 @@ async fn on_service(
 }
 
 /// Whether the flow service gives this person themselves the flow to edit. A flow
-/// that is shared with a group they are in does not show here, and a list that did
-/// not end shows nothing.
+/// that is shared with a group they are in does not show here. That they are named
+/// is enough. That they are not takes the whole list, and each entry understood.
 pub async fn is_co_owner(
     transport: &Transport,
     environment: &str,
@@ -688,18 +727,25 @@ pub async fn is_co_owner(
     let resource = Resource::FlowService;
     let request = Request::new(transport.cloud(), &FLOW_PERMISSIONS, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
-    let rows = listing.read(Owner::on_service)?;
-    if let Some(why) = &listing.stopped {
-        return Err(PaflowError::NotSent(format!(
-            "somebody else owns the flow, and the list of who may edit it did not come whole: {why}"
-        )));
+    let mut unclear = None;
+    let mut named = false;
+    for row in listing.read(|record| Ok(Owner::on_service(record)))? {
+        match row {
+            Ok(row) => {
+                let id = row.entra.as_deref().and_then(Guid::parse);
+                named |= row.kind.as_deref() == Some("User")
+                    && row.role.as_deref() == Some("CanEdit")
+                    && id.as_ref() == Some(person);
+            }
+            Err(error) => unclear = Some(error.to_string()),
+        }
     }
-    Ok(rows.iter().any(|row| {
-        let id = row.entra.as_deref().and_then(Guid::parse);
-        row.kind.as_deref() == Some("User")
-            && row.role.as_deref() == Some("CanEdit")
-            && id.as_ref() == Some(person)
-    }))
+    match listing.stopped.take().or(unclear) {
+        Some(why) if !named => Err(PaflowError::NotSent(format!(
+            "somebody else owns the flow, and the list of who may edit it did not come whole: {why}"
+        ))),
+        _ => Ok(named),
+    }
 }
 
 async fn on_dataverse(
