@@ -270,10 +270,7 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
         "{text}"
     );
     let note = shown.captured.stderr.text();
-    assert!(
-        note.contains("--repetitions") && note.contains("order"),
-        "{note}"
-    );
+    assert!(note.contains("--repetitions"), "{note}");
     assert_eq!(
         column(&run(&world, &args, 0).await, "duration_ms"),
         [0, 0, 1000, 0]
@@ -282,6 +279,33 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
         .run(&[&args[..], &["--select", "took", "--plain"]].concat())
         .await;
     assert_eq!(plain.captured.stdout.text(), "0ms\n0ms\n1.0s\n0ms\n");
+}
+
+/// The order of what started at one time is no order.
+#[tokio::test]
+async fn actions_with_one_start_are_told_to_have_no_order() {
+    for (second, is_told) in [("02", true), ("03", false)] {
+        let world = world().await;
+        let start = |second: &str| json!(format!("2026-01-01T00:00:{second}Z"));
+        let ended = json!({"endTime": "2026-01-01T00:00:09Z"});
+        let skipped = json!({"endTime": "2026-01-01T00:00:09Z", "status": "Skipped"});
+        let rows = json!({"value": [
+            action("One", start("02"), ended), action("Other", start(second), skipped),
+        ]});
+        let route = at(&format!("/runs/{RUN}/actions"));
+        answer(&world.flow, &route, &[], 200, rows).await;
+        let args = ["run", "actions", ENVIRONMENT, SERVICE, RUN];
+        let shown = world.run(&args).await.captured;
+        let note = shown.stderr.text();
+        assert_eq!(
+            note.contains("does not say which ran first"),
+            is_told,
+            "{note}"
+        );
+        let text = shown.stdout.text();
+        assert_eq!(text.matches("7.0s").count(), 1, "{text}");
+        assert!(!text.contains("6.0s"), "{text}");
+    }
 }
 
 #[tokio::test]

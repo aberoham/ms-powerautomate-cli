@@ -501,8 +501,18 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
         writeln!(
             env.stderr,
             "note: '-' stands where the service gave less than a millisecond from the start to the \
-             end, as it does for an action in a loop. Such actions can have one start too, and then \
-             their order here says nothing. --repetitions shows how long each round of one took"
+             end, as it does for an action in a loop. --repetitions shows how long each round of one took"
+        )?;
+    }
+    let tied = |pair: &[Action]| {
+        let [one, other] = [0, 1].map(|at| pair[at].course.start());
+        one.is_some() && one == other
+    };
+    if human && rows.windows(2).any(tied) {
+        writeln!(
+            env.stderr,
+            "note: some of these have one and the same start, as those in a loop can. The order \
+             among them does not say which ran first"
         )?;
     }
     let results: Vec<Value> = rows.iter().map(Action::document).collect();

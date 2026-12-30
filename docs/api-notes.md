@@ -115,7 +115,8 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   flows. That it is no fault is an assumption.
 - **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds. With `0.1.0-rc.6` such actions still
   showed `0ms` and not `-`, so the two times probably differ by less than a millisecond (Assumption).
-- **Dataverse names the owners of a flow without a row** (`0.1.0-rc.7`), and has the account of one who had left as disabled, and that of a co-owner as not.
+- **Who has a flow without a row** (`0.1.0-rc.7`): the flow service said who and in which role, and Dataverse gave their names. It had the owner, who had
+  left, as disabled, and a co-owner as not.
 - **The actions in a loop all had one start, the end of the loop,** and a switch that held them came after them in that order.
 - **The administrators' routes answered there too** (`0.1.0-rc.6`): the whole list came to its end over many pages and met no 429. It listed a flow that `paflow` had deleted among the deleted ones.
 - **The permissions of a flow without a row name nobody,** and an owner whose account is gone looks like any other. `systemusers` can be asked for several people by

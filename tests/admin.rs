@@ -456,7 +456,7 @@ async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow()
     assert_eq!(column(&listed, "name"), vec![Value::Null; 5]);
     let reason = &listed["outcome"]["sources"]["dataverse"]["reason"];
     assert!(
-        reason.to_string().contains("could not be asked"),
+        reason.to_string().contains("Dataverse could not be asked"),
         "{reason}"
     );
 
@@ -504,7 +504,10 @@ async fn owners_have_names_and_who_left_is_told_also_without_a_row_of_the_flow()
     assert_eq!(listed["outcome"]["complete"], true);
     let shown = world.run(&args).await;
     let note = shown.captured.stderr.text();
-    assert!(note.contains("accounts of 1 of these people"), "{note}");
+    assert!(
+        note.contains("Dataverse does not say whether the accounts of 1 of these people"),
+        "{note}"
+    );
     assert!(!note.contains("may not be everything"), "{note}");
 
     // A person reads whole seconds, and a program what the service said.
@@ -881,4 +884,24 @@ async fn somebody_who_was_not_asked_for_is_not_believed() {
     let shown = run(&world, &[&LOOK[..], &["--flow", OTHER]].concat(), 4).await;
     let reason = shown["outcome"]["sources"]["dataverse"]["reason"].to_string();
     assert!(reason.contains("not asked for"), "{reason}");
+}
+
+#[tokio::test]
+async fn the_note_names_the_service_that_knows_every_account() {
+    let world = without_a_row(200).await;
+    let users = [(FLOW, GONE), (NAME, PERSON), (THIRD, STRANGER)].map(|(row, id)| {
+        json!({"systemuserid": row, "fullname": "Sam Example", "isdisabled": false,
+            "azureactivedirectoryobjectid": id})
+    });
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &[], 200, json!({"value": users})).await;
+    let reference = format!("service:{OTHER}");
+    let shown = world
+        .run(&["admin", "flow", "owners", ENVIRONMENT, &reference])
+        .await;
+    let note = shown.captured.stderr.text();
+    assert!(
+        note.contains("Dataverse was asked about the people"),
+        "{note}"
+    );
 }
