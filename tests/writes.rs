@@ -3342,9 +3342,9 @@ async fn w54_a_flow_without_a_row_beside_a_database_takes_its_own_file() {
 }
 
 /// A permission that names no principal (seen 2026-12-30).
-fn delegate() -> Value {
+fn delegate_of(what: &str) -> Value {
     json!({"name": "d", "properties": {"permissionType": "AuthorizationDelegate",
-        "roleName": "CanView", "authorizationDelegate": {"id": "contoso-secret-part"}}})
+        "roleName": "CanView", "authorizationDelegate": {"id": what}}})
 }
 
 /// Only here, and only where the service names the person: whoever else owns
@@ -3355,25 +3355,28 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
         json!({"name": id, "properties": {"roleName": role,
             "principal": {"id": id, "type": kind}}})
     };
-    let delegate = delegate();
+    let delegate = delegate_of("one");
     let theirs = |text| {
         let mut flow = bare(text, 0);
         flow["properties"]["creator"]["objectId"] = json!(STRANGER);
         flow
     };
-    for (shares, may) in [
-        (vec![one(PERSON, "User", "CanEdit")], true),
+    for (shares, words) in [
+        (vec![one(PERSON, "User", "CanEdit")], "you are a co-owner"),
         (
             vec![json!({"name": "x"}), one(PERSON, "User", "CanEdit")],
-            true,
+            "you are a co-owner",
         ),
-        (vec![delegate.clone(), one(PERSON, "User", "CanEdit")], true),
-        (vec![delegate], false),
-        (vec![json!({"name": "x"})], false),
-        (vec![one(PERSON, "User", "CanView")], false),
-        (vec![one(PERSON, "Group", "CanEdit")], false),
-        (vec![one(PERSON, "User", "Owner")], false),
-        (vec![], false),
+        (
+            vec![delegate.clone(), one(PERSON, "User", "CanEdit")],
+            "you are a co-owner",
+        ),
+        (vec![delegate], "does not name you"),
+        (vec![json!({"name": "x"})], "did not come whole"),
+        (vec![one(PERSON, "User", "CanView")], "does not name you"),
+        (vec![one(PERSON, "Group", "CanEdit")], "does not name you"),
+        (vec![one(PERSON, "User", "Owner")], "does not name you"),
+        (vec![], "does not name you"),
     ] {
         let world = bare_updates(vec![theirs("one")], ResponseTemplate::new(200)).await;
         let mut all = vec![one(STRANGER, "User", "Owner")];
@@ -3381,14 +3384,24 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
         let at = format!("{}/permissions", flow_path());
         answer(&world.flow, &at, &[], 200, json!({"value": all})).await;
         let file = saved_bare(&world, &theirs("two"), |_| {});
-        let told = update(&world, &file, &["--dry-run"], if may { 0 } else { 1 }).await;
-        let told = told.to_string();
-        let words = if may {
-            "you are a co-owner"
-        } else {
-            "somebody else owns"
-        };
-        assert!(told.contains(words), "{told}");
+        let exit = i32::from(words != "you are a co-owner");
+        let told = update(&world, &file, &["--dry-run"], exit).await;
+        assert!(told.to_string().contains(words), "{told}");
+    }
+    // The list breaks off after the first page.
+    for (person, words) in [
+        (PERSON, "you are a co-owner"),
+        (COLLEAGUE, "did not come whole"),
+    ] {
+        let world = bare_updates(vec![theirs("one")], ResponseTemplate::new(200)).await;
+        let at = format!("{}/permissions", flow_path());
+        let part = json!({"value": [one(person, "User", "CanEdit")],
+            "nextLink": "https://contoso.example/more"});
+        answer(&world.flow, &at, &[], 200, part).await;
+        let file = saved_bare(&world, &theirs("two"), |_| {});
+        let exit = i32::from(person != PERSON);
+        let told = update(&world, &file, &["--dry-run"], exit).await;
+        assert!(told.to_string().contains(words), "{told}");
     }
 }
 
@@ -3436,11 +3449,14 @@ const EDITS: &str =
 struct Given {
     service: Vec<(&'static str, &'static str)>,
     dataverse: Vec<(&'static str, &'static str)>,
+    /// What the permission that names nobody holds.
+    delegate: &'static str,
 }
 
 impl Given {
     fn co_owner() -> Self {
         Self {
+            delegate: "",
             service: vec![(COLLEAGUE, "CanEdit")],
             dataverse: vec![(COLLEAGUE_THERE, EDITS)],
         }
@@ -3486,8 +3502,9 @@ async fn with_shares(
                 "roleName": role, "principal": {"id": id, "type": "User"},
             }})
         };
-        let mut all = vec![one(&(OTHER, "Owner")), delegate()];
-        all.extend(now.lock().unwrap()[0].service.iter().map(one));
+        let now = now.lock().unwrap();
+        let mut all = vec![one(&(OTHER, "Owner")), delegate_of(now[0].delegate)];
+        all.extend(now[0].service.iter().map(one));
         ResponseTemplate::new(200).set_body_json(json!({"value": all}))
     };
     Mock::given(method("GET"))
@@ -3650,6 +3667,10 @@ async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
     };
     let mut another = Given::co_owner();
     another.service.push((PERSON, "CanEdit"));
+    let swapped = Given {
+        delegate: "another",
+        ..Given::co_owner()
+    };
     let refused = || {
         let body = json!({"error": {"code": "XrmApplyUserFailed", "message": "no"}});
         ResponseTemplate::new(400).set_body_json(body)
@@ -3662,6 +3683,7 @@ async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
         (half, ok(), 4, "changed_by_other"),
         // Somebody else came too.
         (another, ok(), 4, "changed_by_other"),
+        (swapped, ok(), 4, "changed_by_other"),
         (Given::co_owner(), refused(), 4, "changed_by_other"),
     ] {
         let after = vec![after];
@@ -3670,6 +3692,20 @@ async fn w51_what_became_of_a_co_owner_is_what_both_services_show() {
         assert_eq!(told["results"]["write"], verdict, "{told}");
         assert_eq!(changes(&world.flow).await.len(), 1);
     }
+    // The digest covers what the delegate holds, and nothing shows it.
+    let mut digests = Vec::new();
+    for delegate in ["contoso-part", "contoso-part", "another"] {
+        let before = Given {
+            delegate,
+            ..Given::default()
+        };
+        let world = with_shares(before, Given::co_owner(), colleague(), ok()).await;
+        let told = share(&world, "add-co-owner", &["--dry-run"], 0).await;
+        assert!(!told.to_string().contains("contoso-part"), "{told}");
+        digests.push(told["results"]["plan"]["digest"].clone());
+    }
+    assert_eq!(digests[0], digests[1]);
+    assert_ne!(digests[0], digests[2]);
     // One service knows it a moment before the other.
     for (what, before, after) in [
         ("add-co-owner", Given::default(), Given::co_owner()),
@@ -3698,6 +3734,7 @@ async fn w51_nothing_is_sent_for_somebody_who_is_not_plainly_known() {
         json!("00000000-0000-4000-8000-0000000000c9"),
     );
     let reads_only = Given {
+        delegate: "",
         service: vec![(COLLEAGUE, "CanView")],
         dataverse: vec![(COLLEAGUE_THERE, "ReadAccess")],
     };

@@ -18,6 +18,7 @@ use crate::output::{Completeness, Source, SourceStatus};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{Request, ADMIN_FLOW_PERMISSIONS, CONNECTIONS, FLOW_PERMISSIONS};
 use crate::run::Rows;
+use crate::safety;
 use crate::solution::{Organisation, Principal};
 use crate::token::Resource;
 
@@ -435,6 +436,8 @@ pub struct Owner {
     pub role: Option<String>,
     pub access: Vec<String>,
     pub entra: Option<String>,
+    /// A digest of what a [`DELEGATE`] holds, which is compared and never shown.
+    delegate: Option<String>,
     pub dataverse: Option<String>,
     /// Dataverse alone knows.
     pub disabled: Option<bool>,
@@ -448,9 +451,16 @@ const DELEGATE: &str = "AuthorizationDelegate";
 impl Owner {
     fn on_service(record: &Value) -> Result<Self> {
         let entra = text(record, "/properties/principal/id");
-        let delegate = record.pointer("/properties/principal").is_none()
-            && record["properties"]["permissionType"] == DELEGATE;
-        if entra.is_none() && !delegate {
+        let role = text(record, "/properties/roleName");
+        let properties = &record["properties"];
+        let holds = properties["authorizationDelegate"].as_object();
+        let plain = properties.get("principal").is_none()
+            && properties["permissionType"] == DELEGATE
+            && role.is_some();
+        let delegate = holds
+            .filter(|holds| plain && !holds.is_empty())
+            .map(|_| safety::digest(&[properties["authorizationDelegate"].to_string().as_bytes()]));
+        if entra.is_none() && delegate.is_none() {
             return Err(PaflowError::message(
                 "the service sent a permission without its principal",
             ));
@@ -458,12 +468,13 @@ impl Owner {
         Ok(Self {
             name: text(record, "/properties/principal/displayName"),
             kind: match delegate {
-                true => Some(DELEGATE.to_owned()),
-                false => text(record, "/properties/principal/type"),
+                Some(_) => Some(DELEGATE.to_owned()),
+                None => text(record, "/properties/principal/type"),
             },
-            role: text(record, "/properties/roleName"),
+            role,
             access: Vec::new(),
             entra,
+            delegate,
             dataverse: None,
             disabled: None,
             seen_on: vec![Surface::Service],
@@ -477,10 +488,16 @@ impl Owner {
             role: one.owner.then(|| "Owner".to_owned()),
             access: one.access,
             entra: one.entra,
+            delegate: None,
             dataverse: Some(one.id.as_str().to_owned()),
             disabled: one.disabled,
             seen_on: vec![Surface::Dataverse],
         }
+    }
+
+    /// All that tells this one from another, also what is not shown.
+    pub fn compared(&self) -> String {
+        json!([self.document(), self.delegate]).to_string()
     }
 
     pub fn document(&self) -> Value {

@@ -280,11 +280,18 @@ async fn a_permission_that_is_a_delegation_is_a_row_without_an_id() {
         "permissionType": "Principal", "principal": {"id": PERSON, "type": "User"}}});
     let mut broken = delegate.clone();
     broken["properties"]["permissionType"] = json!("Principal");
+    let without = |field: &str| {
+        let mut one = delegate.clone();
+        one["properties"].as_object_mut().unwrap().remove(field);
+        one
+    };
     let mut nameless = delegate.clone();
     nameless["properties"]["principal"] = json!({"type": "User"});
     for (extra, exit, rows) in [
-        (vec![delegate.clone(), delegate], 0, 3),
+        (vec![delegate.clone(), delegate.clone()], 0, 3),
         (vec![broken], 4, 1),
+        (vec![without("authorizationDelegate")], 4, 1),
+        (vec![without("roleName")], 4, 1),
         (vec![nameless], 4, 1),
     ] {
         let world = world(ALL, &[]).await;
