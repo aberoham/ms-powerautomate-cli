@@ -347,19 +347,21 @@ fn every_name_in_a_recording_is_marked_and_every_id_is_not() {
     fn compare(before: &Value, after: &Value, key: &str, seen: &mut [usize; 2]) {
         match (before, after) {
             (Value::String(before), Value::String(after)) => {
-                let is_marked = after.starts_with("[UNTRUSTED:") && after.contains(before);
+                let id = after.get(11..27).unwrap_or_default();
+                let is_marked = *after == format!("[UNTRUSTED:{id}]{before}[/UNTRUSTED:{id}]");
                 assert!(is_marked || before == after, "{key}: {after}");
                 let names = ["Contoso Flow", "Contoso Solution", "Made-up name", "value "];
                 if names.iter().any(|name| before.contains(name)) {
                     assert!(is_marked, "{key}: {after}");
                     seen[0] += 1;
                 }
-                if ["id", "state", "status", "code"].contains(&key) {
+                if ["id", "state", "status"].contains(&key) {
                     assert!(!is_marked, "{key}: {after}");
                     seen[1] += 1;
                 }
             }
             (Value::Array(before), Value::Array(after)) => {
+                assert_eq!(before.len(), after.len());
                 for (before, after) in before.iter().zip(after) {
                     compare(before, after, key, seen);
                 }

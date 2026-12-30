@@ -568,7 +568,7 @@ async fn dispatch(
 /// One file for each command. A command that is interrupted writes none.
 fn write_trace(env: &Env, folder: &Path, exchanges: &[Exchange]) -> Result<()> {
     let records: Vec<Value> = exchanges.iter().map(Exchange::record).collect();
-    let Some((_, bytes)) = printable(env, &json!(records), true) else {
+    let Some((_, bytes)) = printable(env, &json!(records), true, None) else {
         return Err(PaflowError::message("it holds a secret"));
     };
     let name = format!(
@@ -704,39 +704,35 @@ struct Printer {
 }
 
 impl Printer {
-    /// Puts markers around what others may have written. Secrets go first, so
-    /// that they are looked for in the text as it came.
-    fn wrapped(&self, env: &Env, documents: &mut [&mut Value]) -> Result<()> {
-        if self.wrap {
-            let marker = Marker::new()?;
-            for document in documents {
-                **document = env.redactor.redact_value(document);
-                marker.document(document);
-            }
-        }
-        Ok(())
+    /// For one run, with `--wrap-untrusted`.
+    fn marker(&self) -> Result<Option<Marker>> {
+        self.wrap.then(Marker::new).transpose()
     }
 
     /// The scope that `--results-only` leaves out of the results is written
     /// first, and results whose scope could not be told are not printed.
     fn deliver(&mut self, env: &mut Env, outcome: Outcome) -> Outcome {
-        let Some(mut document) = outcome.document else {
+        let Some(document) = outcome.document else {
             return outcome;
         };
-        let parts = std::iter::once(&mut document.stdout).chain(&mut document.scope);
-        if let Err(error) = self.wrapped(env, &mut parts.collect::<Vec<_>>()) {
-            return self.fail(env, true, &error);
-        }
+        let marker = match self.marker() {
+            Ok(marker) => marker,
+            Err(error) => return self.fail(env, true, &error),
+        };
+        let marker = marker.as_ref();
         let unprintable = || {
             PaflowError::message(
                 "refusing to print the result: a part of it outside a JSON string, such as a \
                  number, matches a secret the tool holds",
             )
         };
-        let Some((stdout, bytes)) = printable(env, &document.stdout, true) else {
+        let Some((stdout, bytes)) = printable(env, &document.stdout, true, marker) else {
             return self.fail(env, true, &unprintable());
         };
-        let scope = match document.scope.map(|scope| printable(env, &scope, false)) {
+        let scope = match document
+            .scope
+            .map(|scope| printable(env, &scope, false, marker))
+        {
             None => None,
             Some(None) => return self.fail(env, true, &unprintable()),
             Some(Some((safe, line))) => {
@@ -768,13 +764,12 @@ impl Printer {
     fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
         let message = safe_message(env, error);
         if json_mode && !self.stdout_failed {
-            let mut document = error_value(error, &message);
             // Without a marker the message is not shown.
-            if self.wrapped(env, &mut [&mut document]).is_err() {
-                let error = PaflowError::message("could not draw a random marker");
-                document = error_value(&error, &error.to_string());
-            }
-            if let Some((stdout, bytes)) = printable(env, &document, true) {
+            let (document, marker) = match self.marker() {
+                Ok(marker) => (error_value(error, &message), marker),
+                Err(failed) => (error_value(&failed, &failed.to_string()), None),
+            };
+            if let Some((stdout, bytes)) = printable(env, &document, true, marker.as_ref()) {
                 return match env.stdout.write_all(&bytes) {
                     Ok(()) => Outcome::finished(
                         1,
@@ -902,16 +897,30 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// the serialised bytes still match a secret, which can only happen outside
 /// string contents (a number, say); byte redaction there would break the
 /// JSON, so the caller fails closed instead.
-pub(crate) fn printable(env: &Env, value: &Value, pretty: bool) -> Option<(Value, Vec<u8>)> {
-    let safe = env.redactor.redact_value(value);
-    let mut text = if pretty {
-        serde_json::to_string_pretty(&safe).ok()?
-    } else {
-        serde_json::to_string(&safe).ok()?
+///
+/// The markers come last: a flow can hold a "secret" that is a part of one, and
+/// removing that from the marked text would take the markers away.
+pub(crate) fn printable(
+    env: &Env,
+    value: &Value,
+    pretty: bool,
+    marker: Option<&Marker>,
+) -> Option<(Value, Vec<u8>)> {
+    let serialised = |value: &Value| match pretty {
+        true => serde_json::to_string_pretty(value).ok(),
+        false => serde_json::to_string(value).ok(),
     };
+    let mut safe = env.redactor.redact_value(value);
+    let mut text = serialised(&safe)?;
+    if env.redactor.recognises(&text) {
+        return None;
+    }
+    if let Some(marker) = marker {
+        marker.document(&mut safe);
+        text = serialised(&safe)?;
+    }
     text.push('\n');
-    let known = env.redactor.recognises(&text);
-    (!known).then(|| (safe, escape_invisible(&text).into_bytes()))
+    Some((safe, escape_invisible(&text).into_bytes()))
 }
 
 /// Whether a command line Clap refused asked for JSON: `--json` before any
@@ -1144,6 +1153,30 @@ mod tests {
             assert_eq!(needs.len(), found.len());
             assert!(needs.iter().all(|(_, need)| *need != Need::Nothing));
         }
+    }
+
+    /// A flow whose author typed a part of a marker as a password.
+    #[tokio::test]
+    async fn a_secret_that_looks_like_a_marker_takes_no_marker_away() {
+        let (env, captured) = Env::in_memory();
+        env.redactor.register("[UNTRUSTED:");
+        env.redactor.register("[/UNTRUSTED:");
+        env.redactor.register("UNTRUST");
+        env.redactor.register("TED:");
+        driven(
+            env,
+            &["--json", "--wrap-untrusted"],
+            async |_, output, _| {
+                let results = json!({"name": "Alpha [UNTRUSTED: x"});
+                let document = output.document(&results, 1, &Completeness::local())?;
+                Ok(Outcome::finished(0, Some(document)))
+            },
+        )
+        .await;
+        let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
+        let name = printed["results"]["name"].as_str().unwrap();
+        assert!(name.starts_with("[UNTRUSTED:"), "{name}");
+        assert_eq!(name.matches("UNTRUSTED:").count(), 3, "{name}");
     }
 
     #[tokio::test]

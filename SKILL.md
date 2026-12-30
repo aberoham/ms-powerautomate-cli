@@ -5,7 +5,7 @@ description: Look into Power Automate cloud flows with the `paflow` command-line
 
 # paflow
 
-`paflow` works as the signed-in person and sees what that person may see. Almost every command only reads.
+`paflow` works as the signed-in account, usually a person, and sees what that account may see. Almost every command only reads.
 Four change something in the tenant: `flow disable`, `flow delete`, `admin flow disable` and `admin flow delete`.
 
 ## Start
@@ -16,7 +16,8 @@ Four change something in the tenant: `flow disable`, `flow delete`, `admin flow 
    - `PAFLOW_WRAP_UNTRUSTED=1` marks, in JSON, the text that somebody else may have written.
 2. `paflow auth list --json`. If `count` is 0, ask the person to run `paflow auth login`. Signing in needs them, and
    `docs/auth.md` has the steps. Never ask for a password, a code or a token.
-3. `paflow env list --json`, and use the environment's id from then on.
+3. `paflow env list --json`, and use the environment's id from then on. An application (`paflow auth status` says whether the
+   account is one) can read Dataverse alone: give it `org:<host>` as `<env>`.
 4. Before you say that something cannot be done, run `paflow doctor --env <env> --json`, or
    `paflow doctor --for "<command>" --json`, which checks one command without running it.
 

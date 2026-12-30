@@ -1043,7 +1043,8 @@ async fn what_others_wrote_is_marked_in_results_scope_and_errors() {
     let told = bare.captured.stderr.text();
     let bare = document(&bare, 0);
     assert!(bare[0]["name"].as_str().unwrap().starts_with("[UNTRUSTED:"));
-    assert!(told.contains("\"limited\":true"), "{told}");
+    let scope: Value = serde_json::from_str(&told).unwrap();
+    assert_eq!(scope["outcome"]["limited"], true);
 
     // A name that was typed comes back in an error.
     let args = [
