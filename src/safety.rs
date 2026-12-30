@@ -409,7 +409,7 @@ impl NotSent {
                  Compare it with the one that was approved"
             }
             Self::PlanChanged => {
-                "nothing was changed, because something about the flow changed after the plan was \
+                "nothing was changed, because what the plan is about changed after the plan was \
                  made. Run the command again to see the new plan"
             }
         }
