@@ -20,7 +20,7 @@ use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::flow::{Flow, Place};
 use crate::ids::{EnvironmentRef, Guid, WorkflowId};
-use crate::routes::{WriteRequest, CHANGE_VARIABLE, SET_VARIABLE};
+use crate::routes::{is_one_version, WriteRequest, CHANGE_VARIABLE, SET_VARIABLE};
 use crate::safety::{self, Answer, Approval, Consequence, Found, PlanInput, Planned, WritePlan};
 use crate::solution::{Dependents, Organisation, SetValue};
 use crate::token::Resource;
@@ -205,15 +205,24 @@ impl Users {
             };
             warnings.push(format!("other things use it too: {count} {what}"));
         }
+        let has_version = |flow: &Flow| flow.tag.as_deref().is_some_and(is_one_version);
+        if !found.flows.iter().all(has_version) {
+            return Err(PaflowError::NotSent(
+                "Dataverse did not say which version it holds of each flow that uses it".to_owned(),
+            ));
+        }
         let flows: Vec<_> = found
             .flows
             .iter()
+            // Who changed what one does since a plan was approved made another plan.
             .map(|flow| {
                 json!([
                     flow.workflow.as_ref().map(WorkflowId::as_str),
                     flow.name,
                     flow.owner,
-                    flow.raw_state
+                    flow.raw_state,
+                    flow.modified,
+                    flow.tag
                 ])
             })
             .collect();

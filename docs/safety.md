@@ -5,7 +5,8 @@ that is off, and `paflow flow enable <environment> <flow>` turns one on. `paflow
 `paflow flow update <environment> <flow> --definition <file>` replaces the definition of one.
 `paflow admin flow disable`, `enable` and `delete` do the same with other people's flows, and
 `paflow admin flow restore` brings back a deleted one. `paflow admin flow add-co-owner` and `remove-co-owner` give a person a flow
-beside its owner, and take it back. `paflow envvar set` and `paflow admin envvar set` give an environment variable another value. **No other command changes anything in a tenant.** This page says what
+beside its owner, and take it back. `paflow envvar set` and `paflow admin envvar set` give an environment variable another value,
+and `paflow connref bind` and `paflow admin connref bind` point a connection reference at another connection. **No other command changes anything in a tenant.** This page says what
 stands between typing such a command and the change.
 
 ## The steps
@@ -14,7 +15,7 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on, a co-owner, a variable
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, replacing a definition, turning a flow on, a co-owner, a variable, a connection reference
    and cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
@@ -217,6 +218,20 @@ value,** so the plan names them.
 - You type the first eight characters of the variable's id, or give `--yes` with `--expect-digest`.
 - The value that is replaced is saved first, in `backups` or in `--backup-dir`. **The copy holds the value in plain text.**
 - `applied` means that Dataverse has the new value. A flow that is on went on with the old one for up to a minute when this was tried.
+
+## Binding a connection reference
+
+`paflow connref bind <environment> <reference> --connection <id>` points a connection reference at another connection. **Every flow that uses the reference then
+works as the account of that connection,** so the plan names the flows, the connection and who made it.
+
+- `connref bind` works only if all that uses the reference are flows of your own. For anything else there is `paflow admin connref bind`, with the access level
+  `admin-write`.
+- The connection has to be one of yours, or shared with you, in that environment. `paflow connection list` shows them. One that does not work, or is of
+  another connector, is refused.
+- You type the first eight characters of the reference's id, or give `--yes` with `--expect-digest`.
+- To go back, bind it to the connection that the plan names under `bound to`. That works only if you have that one too, and not if that says `none`:
+  Dataverse ignores a request to bind a reference to nothing (Observed 2026-12-30).
+- Nothing says beforehand whether the account of the new connection may do what the flows do.
 
 ## Bringing back a deleted flow
 

@@ -217,6 +217,8 @@ pub struct Flow {
     pub creator_in_entra: Option<Guid>,
     pub created: Option<String>,
     pub modified: Option<String>,
+    /// The version of its row in Dataverse.
+    pub tag: Option<String>,
     pub managed: Option<bool>,
     /// The type of each trigger, with its kind.
     pub triggers: Option<Vec<String>>,
@@ -333,6 +335,7 @@ impl Flow {
             creator_in_entra: None,
             created: None,
             modified: None,
+            tag: None,
             managed: None,
             triggers: None,
             modern_flow_type: None,
@@ -382,6 +385,7 @@ impl Flow {
                 owner: guid(record, "/_ownerid_value"),
                 created: text(record, "/createdon"),
                 modified: text(record, "/modifiedon"),
+                tag: record["@odata.etag"].as_str().map(str::to_owned),
                 managed: record["ismanaged"].as_bool(),
                 modern_flow_type: text(record, "/modernflowtype"),
                 ..flow

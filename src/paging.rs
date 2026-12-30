@@ -68,13 +68,10 @@ impl Pager {
         let names: &[&str] = match self.paging {
             Paging::Single => &[],
             // The Power Platform API writes it both ways (Docs).
-            Paging::NextLink => &["nextLink", "@odata.nextLink"],
+            Paging::NextLink => NEXT_LINKS,
             Paging::Dataverse => &["@odata.nextLink"],
         };
-        names
-            .iter()
-            .filter_map(|name| body.get(name))
-            .find(|link| !link.is_null() && link.as_str() != Some(""))
+        links(body, names).next()
     }
 
     /// What follows the page `body`, whose rows were `rows`.
@@ -89,6 +86,11 @@ impl Pager {
             }
             return Next::End;
         };
+        if matches!(self.paging, Paging::NextLink)
+            && links(body, NEXT_LINKS).any(|other| other != link)
+        {
+            return stop("the service gave two different links to the next page");
+        }
         let Some(next) = link.as_str().and_then(|text| Url::parse(text).ok()) else {
             return stop("the link to the next page cannot be read");
         };
@@ -117,6 +119,16 @@ impl Pager {
         }
         Next::Page(next)
     }
+}
+
+const NEXT_LINKS: &[&str] = &["nextLink", "@odata.nextLink"];
+
+/// The links to a next page that `body` has under `names`.
+fn links<'a>(body: &'a Value, names: &'a [&'a str]) -> impl Iterator<Item = &'a Value> {
+    names
+        .iter()
+        .filter_map(|name| body.get(name))
+        .filter(|link| !link.is_null() && link.as_str() != Some(""))
 }
 
 /// Whether an answer holds a token for the next page. No route is known to
@@ -149,6 +161,15 @@ mod tests {
         ] {
             assert_eq!(pager().after(&body, &[]), Next::End, "{body}");
         }
+    }
+
+    #[test]
+    fn two_links_that_differ_are_not_followed() {
+        let page = |page: u32| format!("{FIRST}&page={page}");
+        let body = json!({"nextLink": page(2), "@odata.nextLink": page(3)});
+        assert!(matches!(pager().after(&body, &[]), Next::Stop(why) if why.contains("two")));
+        let body = json!({"nextLink": page(2), "@odata.nextLink": page(2)});
+        assert!(matches!(pager().after(&body, &[]), Next::Page(_)));
     }
 
     #[test]

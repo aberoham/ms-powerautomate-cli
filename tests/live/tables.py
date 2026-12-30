@@ -276,6 +276,9 @@ CONTEXTS |= {f"systemusers({USER_COLUMNS})", f"teams({TEAM_COLUMNS})", "Microsof
              f"solutions({SOLUTION_COLUMNS})", "solutioncomponents(objectid)", f"connectionreferences({REFERENCE_COLUMNS})",
              f"environmentvariabledefinitions({VARIABLE_COLUMNS})", f"environmentvariablevalues({VALUE_COLUMNS})",
              f"environmentvariablevalues({ONE_VALUE_COLUMNS})", "dependencies"}
+TYPE_COLUMNS = "name,solutioncomponenttype"
+CONTEXTS |= {f"solutioncomponentdefinitions({TYPE_COLUMNS})"}
+COMPONENT_TYPE = {"@odata.etag": "etag", "name": {"connectionreference"}, "solutioncomponenttype": "number", "solutioncomponentdefinitionid": "id"}
 DEPENDENCY = {
     "@odata.etag": "etag", "dependencyid": "id", "dependencytype": "number", "dependentcomponentobjectid": "id", "dependentcomponenttype": "number",
     "dependentcomponentparentid": "id", "dependentcomponentbasesolutionid": "id", "requiredcomponentobjectid": "id", "requiredcomponenttype": "number",
@@ -321,6 +324,8 @@ ROUTES = [
     Route("dataverse", "/api/data/v9.2/environmentvariablevalues", rows(VALUE)),
     # Answers with nothing.
     Route("dataverse", "/api/data/v9.2/environmentvariablevalues({id})", {}),
+    Route("dataverse", "/api/data/v9.2/connectionreferences({id})", {}),
+    Route("dataverse", "/api/data/v9.2/solutioncomponentdefinitions", rows(COMPONENT_TYPE)),
     Route("dataverse", "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)", rows(DEPENDENCY)),
     Route("dataverse", "/api/data/v9.2/systemusers", rows(USER)),
     Route("dataverse", "/api/data/v9.2/teams", rows(TEAM)),
@@ -363,6 +368,8 @@ class Change:
 THE_DEFINITION = "the definition"
 # Stands for the id in Entra of the person who is signed in.
 THE_PERSON = "the person"
+# Stand for the two connections of the variables.
+THE_CONNECTIONS = ("the first connection", "the second connection")
 SHARED = {"put": [{"properties": {"principal": {"id": "id", "type": {"User"}}, "roleName": {"CanEdit"}}}]}
 TAKEN_BACK = {"delete": [{"id": "id"}]}
 MODIFY = "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/modifyPermissions"
@@ -382,6 +389,8 @@ CHANGES = [
     Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
     *(Change("set", "PATCH", "dataverse", "/api/data/v9.2/environmentvariablevalues({id})", {"value": "setting"}, {"value": text}, True)
       for text in VALUE_TEXTS),
+    *(Change("bind", "PATCH", "dataverse", "/api/data/v9.2/connectionreferences({id})", {"connectionid": "connection"}, {"connectionid": one}, True)
+      for one in THE_CONNECTIONS),
     Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
     Change("admin add-co-owner", "POST", "flow-service", MODIFY,
            SHARED,
@@ -393,11 +402,11 @@ QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
     "include": {"includeSolutionCloudFlows", "softDeletedFlows"}, "connector": {"msnweather"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
-                                                           SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS, ONE_VALUE_COLUMNS},
+                                                           SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS, ONE_VALUE_COLUMNS, TYPE_COLUMNS},
     "$orderby": {"name,workflowid", "starttime desc", "uniquename", "connectionreferencelogicalname", "schemaname"}, "workflowId": "id",
-    "$filter": "filter", "@flow": "target row", "@id": "id", "@type": {"380"},
+    "$filter": "filter", "@flow": "target row", "@id": "id", "@type": {"380", "10170"},
 }
-FILTERS = {"isvisible eq true", "search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
+FILTERS = {"isvisible eq true", "name eq 'connectionreference'", "search('personal')", "search('team')", "category eq 5", "category eq 5 and type eq 1", "eventtype eq 'FlowRunIngestion'",
            "status eq 'Failed'", "status eq 'Running'", "status eq 'Waiting'"}
 
 # --- Headers.
@@ -461,13 +470,14 @@ WRITE = {
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
         "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
-                    "flow enable", "admin flow enable", "flow update", "run cancel", "envvar set", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
-        "url": "link", "body": {**CHANGES[0].body, **SHARED, **TAKEN_BACK, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
+                    "flow enable", "admin flow enable", "flow update", "run cancel", "envvar set", "connref bind", "admin flow add-co-owner", "admin flow remove-co-owner"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+        "url": "link", "body": {**CHANGES[0].body, "connectionid": "connection", **SHARED, **TAKEN_BACK, "withheld": "flag", "bytes": "size", "sha256": "hash"}, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"], "saved_definition": {"path": "out", "sha256": "hash", "read_at": "read at"},
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "kind": {"not stated in Dataverse, so it could be a flow of Copilot Studio"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
                    "run": "run", "started": "time", "connections": {"none"}, "applies": "told", "person": "name", "person's id": "id",
-                   "variable": "id", "type": {"string"}, "set by": {"environment"}, "value now": "told", "new value": "told"},
+                   "variable": "id", "type": {"string"}, "set by": {"environment"}, "value now": "told", "new value": "told",
+                   "reference": "id", "connector": APIS, "bound to": "connection", "connection": "connection", "its name": "name", "made by": "id"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -527,6 +537,7 @@ OUTPUT = {
     ("connref", "list"): [{"id": "id", "name": "name", "title": "name", "connector": CONNECTORS, "connection": "connection",
                            "bound": "flag", "active": "flag", "managed": "flag", "owner": "id"}],
     ("envvar", "set"): WRITE,
+    ("connref", "bind"): WRITE,
     ("envvar", "list"): [{"id": "id", "name": "name", "title": "name", "type": {"string", "number", "boolean"},
                           "managed": "flag", "set_by": {"environment", "default", "none"}, "value": "setting", "default": "setting"}],
     ("env", "list"): [ENVIRONMENT],

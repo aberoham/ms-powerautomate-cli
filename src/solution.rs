@@ -14,14 +14,17 @@ use crate::ids::{Guid, WorkflowId};
 use crate::odata::ODataLiteral;
 use crate::output::{Completeness, Source};
 use crate::routes::{
-    is_one_version, Request, Route, CONNECTION_REFERENCES, DEPENDENTS, FLOW_SHARES, SOLUTIONS,
-    SOLUTION_COMPONENTS, TEAMS, USERS, VARIABLES, VARIABLE_VALUES,
+    is_one_version, Request, Route, COMPONENT_TYPES, CONNECTION_REFERENCES, DEPENDENTS,
+    FLOW_SHARES, SOLUTIONS, SOLUTION_COMPONENTS, TEAMS, USERS, VARIABLES, VARIABLE_VALUES,
 };
 use crate::run::Rows;
 use crate::token::Resource;
 
 /// A flow, a classic workflow or a business rule, as a part of a solution (Docs).
 const WORKFLOW: u32 = 29;
+const REFERENCE_COLUMNS: &str =
+    "connectionreferenceid,connectionreferencelogicalname,connectionreferencedisplayname,\
+     connectorid,connectionid,statecode,ismanaged,_ownerid_value";
 const VARIABLE_COLUMNS: &str =
     "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged";
 /// So many ids are asked for in one address.
@@ -436,10 +439,17 @@ impl<'a> Organisation<'a> {
         let incomplete = |why: &str| {
             PaflowError::NotSent(format!("Dataverse did not say in full what uses it: {why}"))
         };
+        let asked = kind;
         let kind = kind.to_string();
         let query = [("@id", of.as_str()), ("@type", &*kind)];
         let mut listing = self.all(&DEPENDENTS, &query).await?;
         let rows = listing.read(|record| {
+            let about = record["requiredcomponenttype"].as_u64() == Some(u64::from(asked));
+            if !about || id(record, "requiredcomponentobjectid")? != *of {
+                return Err(PaflowError::message(
+                    "Dataverse answered with what uses something else",
+                ));
+            }
             let kind = record["dependentcomponenttype"].as_u64();
             let kind = kind.ok_or_else(|| {
                 PaflowError::message("Dataverse did not say what kind of thing uses it")
@@ -480,6 +490,58 @@ impl<'a> Organisation<'a> {
             others,
             all: rows,
         })
+    }
+
+    /// The type of a connection reference as a part of a solution, here.
+    pub async fn reference_type(&self) -> Result<u32> {
+        let query = [
+            ("$select", "name,solutioncomponenttype"),
+            ("$filter", "name eq 'connectionreference'"),
+        ];
+        let listing = self.all(&COMPONENT_TYPES, &query).await?;
+        let kind = match (&listing.rows[..], &listing.stopped) {
+            ([one], None) if one["name"] == "connectionreference" => {
+                one["solutioncomponenttype"].as_u64()
+            }
+            _ => None,
+        };
+        kind.and_then(|kind| u32::try_from(kind).ok())
+            .ok_or_else(|| {
+                PaflowError::NotSent(
+                    "Dataverse did not say how to ask what uses a connection reference".to_owned(),
+                )
+            })
+    }
+
+    /// One connection reference, by its name, and its version.
+    pub async fn reference(&self, name: &str) -> Result<(ConnectionReference, String)> {
+        let filter = format!(
+            "connectionreferencelogicalname eq {}",
+            ODataLiteral::new(name)
+        );
+        let query = [("$select", REFERENCE_COLUMNS), ("$filter", &*filter)];
+        let mut listing = self.all(&CONNECTION_REFERENCES, &query).await?;
+        let rows = listing.read(|record| {
+            let tag = text(record, "@odata.etag").filter(|tag| is_one_version(tag));
+            let tag = tag.ok_or_else(|| {
+                PaflowError::message(
+                    "Dataverse did not say which version of the reference it holds",
+                )
+            })?;
+            Ok((ConnectionReference::read(record)?, tag))
+        })?;
+        let certain = listing.stopped.is_none() && rows.len() <= 1;
+        match rows.into_iter().next() {
+            Some(one) if certain && one.0.name.eq_ignore_ascii_case(name) => Ok(one),
+            None if certain => Err(PaflowError::NotSent(format!(
+                "no connection reference named \"{name}\" is there that this account may read. \
+                 'paflow connref list' shows the names"
+            ))),
+            _ => Err(PaflowError::NotSent(
+                "Dataverse did not give one reference of that name in a way that is certain"
+                    .to_owned(),
+            )),
+        }
     }
 
     /// One variable, by its name, and the row that holds what this environment
@@ -724,12 +786,7 @@ impl<'a> Organisation<'a> {
 
     pub async fn references(&self) -> Result<Rows<ConnectionReference>> {
         let query = [
-            (
-                "$select",
-                "connectionreferenceid,connectionreferencelogicalname,\
-                 connectionreferencedisplayname,connectorid,connectionid,statecode,ismanaged,\
-                 _ownerid_value",
-            ),
+            ("$select", REFERENCE_COLUMNS),
             ("$orderby", "connectionreferencelogicalname"),
         ];
         let mut listing = self.all(&CONNECTION_REFERENCES, &query).await?;

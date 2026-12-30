@@ -129,10 +129,10 @@ def exactly(text):
     return json.dumps(json.loads(text, object_pairs_hook=fields, parse_float=lambda text: {"fraction": text}), sort_keys=True)
 
 
-def permit_text(command, service, version):
+def permit_text(command, service, version, wanted=""):
     """Each service has one of the two flows of the variables, so this names one change of one flow, and of the version
-    that the plan was made from, where there is one."""
-    return f"{command} {service} {version}"
+    that the plan was made from, where there is one. `wanted` is the text or the connection that it is to get."""
+    return f"{command} {service} {version} {wanted}"
 
 
 class Recorder:
@@ -150,6 +150,9 @@ class Recorder:
     def made_for_tests(self, row):
         inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
         names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), row.get("connectionreferencedisplayname"), row.get("displayname"), inner.get("displayName")]
+        ours = {os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() for name in ("FIRST_CONNECTION", "SECOND_CONNECTION")} - {""}
+        if str(row.get("name")).lower() in ours:
+            return True
         own = self.environment and self.environment in (str(row.get("id")).lower(), str(row.get("name")).lower())
         return bool(own) or any(isinstance(name, str) and name.startswith("paflow-") for name in names)
 
@@ -168,8 +171,9 @@ class Recorder:
         # Whatever is below this flow was made for tests, and nothing of it is in another list.
         if self.runs and re.search(f"/flows/{re.escape(self.runs)}/", path, re.I):
             return
-        # Who has a flow is the point of these, and `paflow` asks for one flow, or for people by their ids.
-        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams)$", path, re.I):
+        # Who has a flow is the point of these, and `paflow` asks for one flow, for people by their ids, or for one type of
+        # component by its name.
+        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams|solutioncomponentdefinitions)$", path, re.I):
             return
         # What uses one variable, and the value of one. `run.py` lets nothing change that others use.
         if "/RetrieveDependentComponents(" in urllib.parse.unquote(path) or "$filter=_environmentvariabledefinitionid_value eq " in urllib.parse.unquote_plus(query):
@@ -221,6 +225,8 @@ class Recorder:
             host, ids = places[change.service]
             if change.command == "set":
                 ids = [named("VARIABLE_VALUE_ID")]
+            if change.command == "bind":
+                ids = [named("REFERENCE_ID")]
             if change.has_row:
                 # The flow service shares a flow by its own id alone.
                 ids = [named("ENV_ID"), named("FLOW_SERVICE_ID")]
@@ -248,9 +254,10 @@ class Recorder:
                 exactly(request.content)
                 permitted = (self.out / CONTENT).read_text()
                 return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
-            # In one spelling, and for this person alone.
-            person = os.environ.get("PAFLOW_LIVE_USER_ID", "").strip().lower()
-            known = json.dumps(change.sends).replace(clean.tables.THE_PERSON, person or "nobody")
+            # In one spelling, and for this person or these connections alone.
+            known = json.dumps(change.sends)
+            for stands_for, name in zip((clean.tables.THE_PERSON, *clean.tables.THE_CONNECTIONS), ("USER_ID", "FIRST_CONNECTION", "SECOND_CONNECTION")):
+                known = known.replace(stands_for, os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() or "nobody")
             return exactly(request.content) == exactly(known)
         except (OSError, TypeError, ValueError):
             return False
@@ -262,7 +269,8 @@ class Recorder:
         if not change or not permit.exists():
             return False
         version = flow.request.headers.get("if-match", "")
-        if permit.read_text() != permit_text(change.command, change.service, version):
+        wanted = "".join(json.loads(flow.request.content).values()) if change.command in ("set", "bind") else ""
+        if permit.read_text() != permit_text(change.command, change.service, version, wanted):
             return False
         permit.unlink()
         return True

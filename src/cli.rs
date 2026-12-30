@@ -412,10 +412,18 @@ const SAMPLES: &[(&str, &str)] = &[
         "admin envvar set",
         "contoso-dev contoso_greeting --value-file value.txt",
     ),
+    (
+        "admin connref bind",
+        "contoso-dev contoso_reference --connection 0123",
+    ),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),
     ("solution flows", "contoso-dev contoso_core"),
     ("connref list", "contoso-dev"),
+    (
+        "connref bind",
+        "contoso-dev contoso_reference --connection 0123",
+    ),
     ("envvar list", "contoso-dev"),
     (
         "envvar set",

@@ -19,7 +19,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{content_host, sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 14] = [
+const PLACEHOLDERS: [(&str, &str); 17] = [
     ("{org}", "org:contoso.crm.dynamics.com"),
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
@@ -37,6 +37,9 @@ const PLACEHOLDERS: [(&str, &str); 14] = [
     ("{person}", "00000000-0000-4000-8000-000000000011"),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
     ("{variable}", "contoso_greeting"),
+    ("{reference}", "contoso_reference"),
+    ("{first_connection}", "0000000000004000800000000000003a"),
+    ("{second_connection}", "0000000000004000800000000000003b"),
 ];
 /// Stands for the path of a saved copy.
 const SAVED: &str = "(saved copy)";
@@ -213,6 +216,7 @@ async fn play(
             "cancel",
             "update",
             "set",
+            "bind",
             "add-co-owner",
             "remove-co-owner",
         ]

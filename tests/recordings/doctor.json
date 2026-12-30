@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 41,
+    "count": 43,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -449,6 +449,12 @@
       "status": "missing"
      },
      {
+      "check": "admin connref bind",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
       "check": "connection list",
       "evidence": "would use power-platform-api",
       "section": "Commands",
@@ -471,6 +477,12 @@
       "evidence": "would use power-platform-api and dataverse",
       "section": "Commands",
       "status": "have"
+     },
+     {
+      "check": "connref bind",
+      "evidence": "needs the access level write, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
      },
      {
       "check": "envvar list",

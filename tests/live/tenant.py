@@ -41,6 +41,11 @@ class Tenant:
     variable_id: str
     # The row that holds what this environment has set for it.
     variable_value_id: str
+    # A reference that is bound to the first of two connections of whoever is signed in. Only flows of theirs use it.
+    reference_name: str
+    reference_id: str
+    first_connection: str
+    second_connection: str
     # Signs in as itself, with a certificate.
     application_id: str
     org_host: str
@@ -53,7 +58,7 @@ class Tenant:
         domain = self.account.split("@")[1]
         return {self.tenant_id, self.client_id, self.user_id, self.account, domain, domain.split(".")[0],
                 self.env_id, self.env_name, self.flow_id, self.flow_service_id, self.flow_name, self.solution_name,
-                self.bare_flow_id, self.run_flow_id, self.run_id, self.bound_flow_id, self.org_id, self.variable_name, self.variable_id, self.variable_value_id, self.application_id, self.org_host, self.org_host.split(".")[0], *self.private}
+                self.bare_flow_id, self.run_flow_id, self.run_id, self.bound_flow_id, self.org_id, self.variable_name, self.variable_id, self.variable_value_id, self.reference_name, self.reference_id, self.first_connection, self.second_connection, self.application_id, self.org_host, self.org_host.split(".")[0], *self.private}
 
 
 def read(variables=os.environ):
@@ -78,6 +83,8 @@ def read(variables=os.environ):
         bound_flow_id=one("BOUND_FLOW_ID", GUID).lower(),
         variable_name=one("VARIABLE_NAME", re.compile(r"paflow_\w+")), variable_id=one("VARIABLE_ID", GUID).lower(),
         variable_value_id=one("VARIABLE_VALUE_ID", GUID).lower(),
+        reference_name=one("REFERENCE_NAME", re.compile(r"paflow_\w+")), reference_id=one("REFERENCE_ID", GUID).lower(),
+        first_connection=one("FIRST_CONNECTION", re.compile(r"[0-9a-f]{32}")), second_connection=one("SECOND_CONNECTION", re.compile(r"[0-9a-f]{32}")),
         org_id=one("ORG_ID", GUID).lower(), application_id=one("APPLICATION_ID", GUID).lower(), org_host=one("ORG_HOST", ORGANISATION),
         private=tuple(word.strip() for word in one("PRIVATE").split(";") if word.strip()))
     if not found.private or any(len(word) < 3 for word in found.private):

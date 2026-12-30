@@ -3560,7 +3560,10 @@ async fn variable(
         set.into_iter().map(Some).collect(),
     )
     .await;
-    let of = |(kind, id): &(u32, &str)| json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id});
+    let of = |(kind, id): &(u32, &str)| {
+        json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id,
+            "requiredcomponenttype": 380, "requiredcomponentobjectid": GREETING})
+    };
     let uses: Vec<Value> = uses.iter().map(of).collect();
     answer(
         &world.dataverse,
@@ -3895,4 +3898,303 @@ async fn w52_what_dataverse_says_in_two_ways_or_not_at_all_is_a_refusal() {
     let more = ["--yes", "--expect-digest", digest];
     let told = give(&world, true, "planted-new", &more, 1).await;
     assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+}
+
+const REFERENCE: &str = "00000000-0000-4000-8000-0000000000e1";
+const BOUND_NOW: &str = "000000000000400080000000000000d1";
+const NEXT: &str = "000000000000400080000000000000d2";
+const REFERENCES: &str = "/api/data/v9.2/connectionreferences";
+
+fn reference(connection: Value, version: u32) -> Value {
+    json!({"value": [{
+        "@odata.etag": format!("W/\"{version}\""), "connectionreferenceid": REFERENCE,
+        "connectionreferencelogicalname": "contoso_mail", "connectionreferencedisplayname": "Mail",
+        "connectorid": "/providers/Microsoft.PowerApps/apis/shared_office365",
+        "connectionid": connection, "statecode": 0, "ismanaged": false, "_ownerid_value": USER,
+    }]})
+}
+
+fn mailbox(id: &str, connector: &str, status: &str) -> Value {
+    json!({"name": id, "properties": {
+        "displayName": "Shared mailbox", "statuses": [{"status": status}],
+        "apiId": format!("/providers/Microsoft.PowerApps/apis/{connector}"),
+        "createdBy": {"id": PERSON}, "lastModifiedTime": "2026-01-02T00:00:00Z",
+    }})
+}
+
+/// A reference as each read gives it, the connections that this account has,
+/// and the flows that use the reference.
+async fn bindable(
+    access: &str,
+    reads_of_it: Vec<Value>,
+    connections: Vec<Value>,
+    uses: &[(u32, &str)],
+    flows: Vec<Value>,
+    response: ResponseTemplate,
+) -> World {
+    let world = match access {
+        "admin-write" => World::at_level_with_scope(&ALL, access, "User").await,
+        _ => World::at_level(&ALL, access).await,
+    };
+    environment(&world, true).await;
+    let at = format!("/connectivity/environments/{ENVIRONMENT}/connections");
+    let connections = json!({ "value": connections });
+    answer(&world.platform, &at, &[], 200, connections).await;
+    // Its type is another number elsewhere.
+    let kinds =
+        json!({"value": [{"name": "connectionreference", "solutioncomponenttype": 10_042}]});
+    let at = "/api/data/v9.2/solutioncomponentdefinitions";
+    let asked = [("$filter", "name eq 'connectionreference'")];
+    answer(&world.dataverse, at, &asked, 200, kinds).await;
+    let of = |(kind, id): &(u32, &str)| {
+        json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id,
+            "requiredcomponenttype": 10_042, "requiredcomponentobjectid": REFERENCE})
+    };
+    let uses: Vec<Value> = uses.iter().map(of).collect();
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)",
+        &[("@id", REFERENCE), ("@type", "10042")],
+        200,
+        json!({ "value": uses }),
+    )
+    .await;
+    let rows = json!({ "value": flows });
+    answer(&world.dataverse, "/api/data/v9.2/workflows", &[], 200, rows).await;
+    let states = reads_of_it.into_iter().map(Some).collect();
+    reads(&world.dataverse, REFERENCES, states).await;
+    let one = format!("{REFERENCES}({REFERENCE})");
+    takes(&world.dataverse, "PATCH", &one, response).await;
+    world
+}
+
+async fn rebind(world: &World, administrator: bool, more: &[&str], code: i32) -> Value {
+    let args = [
+        "connref",
+        "bind",
+        ENVIRONMENT,
+        "contoso_mail",
+        "--connection",
+        NEXT,
+        "--json",
+    ];
+    let admin: &[&str] = if administrator { &["admin"] } else { &[] };
+    document(&world.run(&[admin, &args[..], more].concat()).await, code)
+}
+
+const ONE_USER: &[(u32, &str)] = &[(29, FLOW)];
+
+/// A plan reads the reference twice, and an approved change makes two plans.
+fn then(after: Value) -> Vec<Value> {
+    let now = || reference(json!(BOUND_NOW), 7);
+    vec![now(), now(), now(), now(), after]
+}
+
+#[tokio::test]
+async fn w53_a_reference_is_bound_by_its_version_and_the_plan_names_who_uses_it() {
+    let mine = || vec![mailbox(NEXT, "shared_office365", "Connected")];
+    let flows = || vec![row(1, 3)];
+    let before = || vec![reference(json!(BOUND_NOW), 7)];
+    let world = bindable("write", before(), mine(), ONE_USER, flows(), taken()).await;
+    let told = rebind(&world, false, &["--dry-run"], 0).await;
+    let plan = &told["results"]["plan"];
+    let digest = plan["digest"].as_str().unwrap().to_owned();
+    assert_eq!(plan["effects"][1], "1 flow uses it: \"Alpha\" (on).");
+    assert_eq!(plan["target"]["bound to"], BOUND_NOW);
+    assert_eq!(plan["target"]["its name"], "Shared mailbox");
+    assert_eq!(plan["target"]["made by"], PERSON);
+    let told = rebind(&world, false, &["--yes"], 3).await;
+    assert_eq!(told["error"]["code"], "DigestRequired");
+    assert!(changes(&world.dataverse).await.is_empty());
+
+    let approved = ["--yes", "--expect-digest", &digest];
+    let stale = || {
+        let body = json!({"error": {"code": "0x80060882", "message": "no"}});
+        ResponseTemplate::new(412).set_body_json(body)
+    };
+    let of = |id: &str, version| reference(json!(id), version);
+    for (after, response, code, verdict) in [
+        (of(NEXT, 8), taken(), 0, "applied"),
+        (of(BOUND_NOW, 7), taken(), 4, "not_applied"),
+        (of(BOUND_NOW, 7), stale(), 1, "rejected_unchanged"),
+        (of(NEXT, 8), stale(), 4, "changed_by_other"),
+        (of(OTHER, 8), taken(), 4, "changed_by_other"),
+    ] {
+        let world = bindable("write", then(after), mine(), ONE_USER, flows(), response).await;
+        let told = rebind(&world, false, &approved, code).await;
+        assert_eq!(told["results"]["write"], verdict, "{told}");
+        let made = changes(&world.dataverse).await;
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+        let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+        assert_eq!(body, json!({"connectionid": NEXT}));
+    }
+    // Bound to nothing, it can be bound. Bound to this one, nothing is sent.
+    let none = vec![reference(Value::Null, 7)];
+    let world = bindable("write", none, mine(), ONE_USER, flows(), taken()).await;
+    let told = rebind(&world, false, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["target"]["bound to"], "none");
+    let there = vec![of(NEXT, 7)];
+    let world = bindable("write", there, mine(), ONE_USER, flows(), taken()).await;
+    let told = rebind(&world, false, &["--yes"], 0).await;
+    assert_eq!(told["results"]["write"], "not_needed");
+    assert!(changes(&world.dataverse).await.is_empty());
+    // Nor is the plan the same once one of the flows was changed, or the
+    // connection was.
+    let mut edited = row(1, 4);
+    edited["modifiedon"] = json!("2026-01-03T00:00:00Z");
+    let mut signed_in_again = mailbox(NEXT, "shared_office365", "Connected");
+    signed_in_again["properties"]["lastModifiedTime"] = json!("2026-01-03T00:00:00Z");
+    for (connections, flows) in [
+        // Two changes within one second have one time.
+        (mine(), vec![row(1, 4)]),
+        (mine(), vec![edited]),
+        (vec![signed_in_again], vec![row(1, 3)]),
+    ] {
+        let world = bindable("write", before(), connections, ONE_USER, flows, taken()).await;
+        let told = rebind(&world, false, &approved, 1).await;
+        assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+    }
+    // What does not say what it is bound to shows nothing.
+    let mut each = vec![reference(Value::Null, 7); 6];
+    each.push(reference(json!(5), 7));
+    let world = bindable("write", each, mine(), ONE_USER, flows(), stale()).await;
+    let told = rebind(&world, false, &["--dry-run"], 0).await;
+    let digest = told["results"]["plan"]["digest"].as_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest];
+    let told = rebind(&world, false, &more, 4).await;
+    assert_eq!(told["results"]["write"], "unknown", "{told}");
+    // Whoever begins to use it is a part of the plan.
+    let world = bindable("write", before(), mine(), &[], vec![], taken()).await;
+    let told = rebind(&world, false, &approved, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch");
+}
+
+#[tokio::test]
+async fn w53_a_connection_that_does_not_fit_and_flows_of_others_are_refusals() {
+    let good = || mailbox(NEXT, "shared_office365", "Connected");
+    let before = || vec![reference(json!(BOUND_NOW), 7)];
+    let flows = || vec![row(1, 3)];
+    let mut undated = good();
+    undated["properties"]["lastModifiedTime"] = Value::Null;
+    for (connections, why) in [
+        (vec![], "you have no connection"),
+        (vec![undated], "when that connection was last changed"),
+        (
+            vec![good(), mailbox(NEXT, "shared_office365", "Error")],
+            "whole and in one way",
+        ),
+        (
+            vec![
+                good(),
+                mailbox(NEXT, "shared_sharepointonline", "Connected"),
+            ],
+            "twice",
+        ),
+        (
+            vec![mailbox(NEXT, "shared_sharepointonline", "Connected")],
+            "is one of shared_sharepointonline",
+        ),
+        (
+            vec![mailbox(NEXT, "shared_office365", "Error")],
+            "does not work",
+        ),
+    ] {
+        let world = bindable("write", before(), connections, ONE_USER, flows(), taken()).await;
+        let told = rebind(&world, false, &["--dry-run"], 1).await;
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains(why), "{message}");
+    }
+    for (column, value, why) in [
+        ("statecode", json!(1), "not active"),
+        ("connectionid", json!(5), "what the reference is bound to"),
+        ("@odata.etag", json!("*"), "which version"),
+        ("connectorid", Value::Null, "(not stated)"),
+    ] {
+        let mut odd = reference(json!(BOUND_NOW), 7);
+        odd["value"][0][column] = value;
+        let world = bindable("write", vec![odd], vec![good()], ONE_USER, flows(), taken()).await;
+        let told = rebind(&world, false, &["--dry-run"], 1).await;
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains(why), "{message}");
+    }
+    let mut strange = row(1, 3);
+    strange["_ownerid_value"] = json!(STRANGER);
+    let theirs = || vec![strange.clone()];
+    let world = bindable("write", before(), vec![good()], ONE_USER, theirs(), taken()).await;
+    let told = rebind(&world, false, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("other people"), "{told}");
+    let world = bindable(
+        "admin-write",
+        before(),
+        vec![good()],
+        ONE_USER,
+        theirs(),
+        taken(),
+    )
+    .await;
+    let told = rebind(&world, true, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["command"], "admin connref bind");
+    // A list of connections in part, though the one that is asked for is in it.
+    let world = bindable("write", before(), vec![], ONE_USER, flows(), taken()).await;
+    let at = format!("/connectivity/environments/{ENVIRONMENT}/connections");
+    let next = format!("https://api.powerplatform.com{at}?api-version=2024-10-01&page=2");
+    let part = json!({"value": [good()], "nextLink": next, "@odata.nextLink": next});
+    Mock::given(method("GET"))
+        .and(path(at.as_str()))
+        .and(query_param("page", "2"))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&world.platform)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(at.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(part))
+        .with_priority(2)
+        .mount(&world.platform)
+        .await;
+    let told = rebind(&world, false, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("whole and in one way"), "{told}");
+    // What uses something else is no answer.
+    let world = bindable("write", before(), vec![good()], ONE_USER, flows(), taken()).await;
+    let other = json!({"value": [{"dependentcomponenttype": 29, "dependentcomponentobjectid": FLOW,
+        "requiredcomponenttype": 10_042, "requiredcomponentobjectid": OTHER}]});
+    let at = "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)";
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(other))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = rebind(&world, false, &["--dry-run"], 1).await;
+    assert!(
+        told.to_string().contains("what uses something else"),
+        "{told}"
+    );
+    // Nor is a flow whose version is not stated.
+    for tag in [Value::Null, json!(""), json!("*")] {
+        let mut flow = row(1, 3);
+        flow["@odata.etag"] = tag;
+        let world = bindable(
+            "write",
+            before(),
+            vec![good()],
+            ONE_USER,
+            vec![flow],
+            taken(),
+        )
+        .await;
+        let told = rebind(&world, false, &["--dry-run"], 1).await;
+        assert!(told.to_string().contains("which version"), "{told}");
+    }
+    // The two services need not write a connector in the same letters.
+    let other = mailbox(NEXT, "Shared_Office365", "Connected");
+    let world = bindable("write", before(), vec![other], ONE_USER, flows(), taken()).await;
+    rebind(&world, false, &["--dry-run"], 0).await;
+    // An organisation alone has no connections to look at.
+    let organisation = format!("org:{HOST}");
+    let args = ["connref", "bind", &organisation, "contoso_mail"];
+    let more = ["--connection", NEXT, "--dry-run", "--json"];
+    let told = document(&world.run(&[&args[..], &more].concat()).await, 1);
+    assert_eq!(told["error"]["code"], "NotSent");
 }

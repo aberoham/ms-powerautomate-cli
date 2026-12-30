@@ -282,7 +282,11 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
 - **A flow that is on takes the new value by itself, but later:** a run 8 seconds after the change still had the old value, and one within
   about a minute had the new one. The version of the flow's row does not move.
 - **Rebinding a reference** (2026-12-30): `PATCH` of `connectionid` with a connection that does not exist is 400 `0x80040265`, and nothing
-  changes. `null` is 204 and is ignored. Rebinding to another connection that exists was not tried yet.
+  changes. `null` or an empty text is 204 and is ignored, though the version moves. A connection of another connector is the same 400. One that exists is 204, and 412 `0x80060882` for an old
+  version. The flow service named the new connection at once, for a flow that was on too, and the row of the flow did not move. A run does not say which
+  connection it used, so that was not seen. The type of a reference in `RetrieveDependentComponents` is in `solutioncomponentdefinitions`.
+- **How many connections one person can have depends on the connector:** a second one of `shared_msnweather` is 403 `ApiConnectionLimitExceeded`, and
+  `shared_conversionservice` took two.
 - `permissions` gives an id, a type and a role, and no name.
 
 ## The routes for administrators (2026-12-29)

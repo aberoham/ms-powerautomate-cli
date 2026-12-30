@@ -38,7 +38,7 @@ fn last(path: String) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Connection {
     pub id: String,
     /// Often the address of the account that it signs in with.
@@ -51,6 +51,7 @@ pub struct Connection {
     /// In Entra: who made it.
     pub owner: Option<String>,
     pub created: Option<String>,
+    pub changed: Option<String>,
 }
 
 impl Connection {
@@ -73,6 +74,7 @@ impl Connection {
             why: parts.iter().find_map(told),
             owner: text(record, "/properties/createdBy/id"),
             created: text(record, "/properties/createdTime"),
+            changed: text(record, "/properties/lastModifiedTime"),
         })
     }
 
@@ -119,11 +121,17 @@ async fn read(session: &Session, place: &Place) -> Result<(Vec<Connection>, Sour
     let request = Request::new(transport.cloud(), &CONNECTIONS, resource, &ids, &[])?;
     let mut listing = transport.list(&request, None, None).await?;
     let mut rows = listing.read(Connection::read)?;
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::HashMap::new();
+    let mut differ = false;
     rows.retain(|row| {
         let connector = row.connector.as_ref().map(|name| name.to_ascii_lowercase());
-        seen.insert((connector, row.id.to_ascii_lowercase()))
+        let first = seen.insert((connector, row.id.to_ascii_lowercase()), row.clone());
+        differ |= first.as_ref().is_some_and(|first| first != row);
+        first.is_none()
     });
+    if differ && listing.stopped.is_none() {
+        listing.stopped = Some("the service told of one connection in two ways".to_owned());
+    }
     let mut source = listing.source(
         "connections of this environment that are yours or shared with you. An ordinary flow \
          outside of Dataverse is among them, with the connector shared_logicflows",

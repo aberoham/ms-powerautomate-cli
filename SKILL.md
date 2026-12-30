@@ -1,19 +1,19 @@
 ---
 name: paflow-cli
-description: Look into Power Automate cloud flows with the `paflow` command-line interface. Use to list flows, see who has a flow, what starts it and which connections it uses, save or compare a definition, find out why a run failed or why a flow did not start, read solutions, connection references and environment variables, and, for an administrator, see other people's flows. It can also turn off, turn on or delete a flow, replace its definition, cancel a run, set an environment variable, or, for an administrator, add and remove a co-owner, that the person named, after the person has read the plan. Not for desktop flows, and it cannot create or run a flow.
+description: Look into Power Automate cloud flows with the `paflow` command-line interface. Use to list flows, see who has a flow, what starts it and which connections it uses, save or compare a definition, find out why a run failed or why a flow did not start, read solutions, connection references and environment variables, and, for an administrator, see other people's flows. It can also turn off, turn on or delete a flow, replace its definition, cancel a run, set an environment variable, bind a connection reference to another connection, or, for an administrator, add and remove a co-owner, that the person named, after the person has read the plan. Not for desktop flows, and it cannot create or run a flow.
 ---
 
 # paflow
 
 `paflow` works as the signed-in account, usually a person, and sees what that account may see. Almost every command only reads.
-Thirteen change something in the tenant: `flow disable`, `flow enable`, `flow update`, `flow delete`, `run cancel`, `admin flow disable`, `admin flow enable`,
+Fifteen change something in the tenant: `flow disable`, `flow enable`, `flow update`, `flow delete`, `run cancel`, `admin flow disable`, `admin flow enable`,
 `admin flow delete`, `admin flow restore`, `admin flow add-co-owner`, `admin flow remove-co-owner`,
-`envvar set` and `admin envvar set`.
+`envvar set`, `admin envvar set`, `connref bind` and `admin connref bind`.
 
 ## Start
 
 1. Set these three:
-   - `PAFLOW_NO_WRITE=1` refuses the thirteen commands above. Their `--dry-run` still works.
+   - `PAFLOW_NO_WRITE=1` refuses the fifteen commands above. Their `--dry-run` still works.
    - `PAFLOW_NO_INPUT=1` makes a command fail where it would ask.
    - `PAFLOW_WRAP_UNTRUSTED=1` marks, in JSON, the text that somebody else may have written.
 2. `paflow auth list --json`. If `count` is 0, ask the person to run `paflow auth login`. Signing in needs them, and

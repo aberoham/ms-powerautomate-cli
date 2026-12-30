@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::admin::{self, Details, User, Which};
 use crate::capability::Need;
 use crate::cli::Outcome;
+use crate::commands::bind::{self, BindArgs};
 use crate::commands::flow::{
     need_admin, open_admin, AdminDeleteArgs, ChangeArgs, EnableArgs, OnlyFlow, ENVIRONMENTS,
 };
@@ -35,6 +36,20 @@ pub enum AdminCommand {
         about = "Environment variables that flows of other people use"
     )]
     Envvar(VariableCommand),
+    #[command(
+        subcommand,
+        about = "Connection references that flows of other people use"
+    )]
+    Connref(ReferenceCommand),
+}
+
+#[derive(Debug, Clone, Subcommand)]
+pub enum ReferenceCommand {
+    #[command(
+        about = "Bind a connection reference to another connection of yours, whoever's flows use \
+                 it, once a plan that names them is approved"
+    )]
+    Bind(BindArgs),
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -151,6 +166,7 @@ impl AdminCommand {
                 args.need(target)
             }
             Self::Envvar(VariableCommand::Set(args)) => args.need(target, true),
+            Self::Connref(ReferenceCommand::Bind(args)) => args.need(target, true),
             Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
             Self::Run(RunCommand::List(args)) => need_admin(&args.flow, target).map(|()| SERVICE),
             Self::Flow(FlowCommand::Owners(flow)) => {
@@ -168,6 +184,9 @@ impl AdminCommand {
 pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Result<Outcome> {
     match command {
         AdminCommand::Flow(FlowCommand::List(args)) => list(env, options, args).await,
+        AdminCommand::Connref(ReferenceCommand::Bind(args)) => {
+            bind::bind(env, options, args, true).await
+        }
         AdminCommand::Envvar(VariableCommand::Set(args)) => {
             variable::set(env, options, args, true).await
         }

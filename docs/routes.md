@@ -66,10 +66,12 @@ Every request that `paflow` can send to a service, apart from signing in. Made f
 | `dataverse.users` | GET `/api/data/v9.2/systemusers` | in the path | person, application | yes | yes | Observed 2026-12-29 |
 | `dataverse.teams` | GET `/api/data/v9.2/teams` | in the path | person, application | yes | yes | Observed 2026-12-29 |
 | `dataverse.flow-shares` | GET `/api/data/v9.2/RetrieveSharedPrincipalsAndAccess(Target=@flow)` | in the path | person, application | no | yes | Observed 2026-12-29 |
+| `dataverse.component-types` | GET `/api/data/v9.2/solutioncomponentdefinitions` | in the path | person | yes | yes | Observed 2026-12-30 |
 | `dataverse.dependents` | GET `/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)` | in the path | person | yes | yes | Observed 2026-12-30 |
 | `dataverse.workflow-change` | **PATCH** `/api/data/v9.2/workflows({id})` | in the path | person | no | yes | Observed 2026-12-29 |
 | `dataverse.variable-value-new` | **POST** `/api/data/v9.2/environmentvariablevalues` | in the path | person | no | yes | Observed 2026-12-30 |
 | `dataverse.variable-value-change` | **PATCH** `/api/data/v9.2/environmentvariablevalues({id})` | in the path | person | no | yes | Observed 2026-12-30 |
+| `dataverse.connection-reference-bind` | **PATCH** `/api/data/v9.2/connectionreferences({id})` | in the path | person | no | yes | Observed 2026-12-30 |
 | `dataverse.workflow-delete` | **DELETE** `/api/data/v9.2/workflows({id})` | in the path | person | no | yes | Observed 2026-12-29 |
 
 ## Contents of runs

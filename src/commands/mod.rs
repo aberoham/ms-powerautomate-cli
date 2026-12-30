@@ -20,6 +20,7 @@ use crate::token::TokenProvider;
 
 pub mod admin;
 pub mod auth;
+pub mod bind;
 pub mod cancel;
 pub mod co_owner;
 pub mod connection;
