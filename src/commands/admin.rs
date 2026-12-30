@@ -24,7 +24,7 @@ use crate::error::{PaflowError, Result};
 use crate::flow::{Place, Surface};
 use crate::ids::FlowRef;
 use crate::output::OutputFormat;
-use crate::overview::{self, Chosen, Recent, RECENT};
+use crate::overview::{self, Chosen, Recent, KEPT_DAYS, RECENT};
 use crate::run::{Rows, Runs};
 
 #[derive(Debug, Clone, Subcommand)]
@@ -68,8 +68,8 @@ pub enum FlowCommand {
     #[command(about = "List every flow of an environment, whoever owns it")]
     List(ListArgs),
     #[command(
-        about = "Show chosen flows with what starts each, its newest runs, and whether its creator's \
-                 account is disabled"
+        about = "Show chosen flows with what starts each, its newest runs, and whether Dataverse \
+                 has its creator as disabled"
     )]
     Overview(OverviewArgs),
     #[command(about = "Show one flow, whoever owns it")]
@@ -162,7 +162,7 @@ impl OverviewArgs {
                 "here a flow is named by service:<id> or workflow:<id>, as 'paflow admin flow list' \
                  shows it",
             )),
-            flow => Ok((typed.trim().to_owned(), flow)),
+            flow => Ok(flow),
         }
         };
         let these: Result<Vec<_>> = self.flow.iter().map(read).collect();
@@ -200,6 +200,7 @@ impl AdminCommand {
         match self {
             Self::Flow(FlowCommand::List(args)) => place(&args.environment).map(|_| SERVICE),
             Self::Flow(FlowCommand::Overview(args)) => {
+                args.chosen()?;
                 place(&args.environment)?;
                 Ok(Need::Admin(&[
                     ENVIRONMENTS,
@@ -390,12 +391,15 @@ fn told(recent: Option<&Recent>) -> [String; 3] {
         return ["unknown"; 3].map(str::to_owned);
     };
     let Some(last) = &recent.last else {
-        return ["none in 30 days", "", ""].map(str::to_owned);
+        return [&*format!("none in {KEPT_DAYS} days"), "", ""].map(str::to_owned);
     };
     [
         last.course.started.clone().unwrap_or_default(),
         last.course.status.as_str().to_owned(),
-        format!("{} of {}", recent.failed, recent.read),
+        match recent.unknown {
+            0 => format!("{} of {}", recent.failed, recent.read),
+            unknown => format!("{} of {}, {unknown} unknown", recent.failed, recent.read),
+        },
     ]
 }
 
@@ -405,7 +409,14 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
     let mut table = Table::new(
         options,
         &[
-            "NAME", "STATE", "TRIGGER", "LAST RUN", "RESULT", "FAILED", "CREATOR", "ACCOUNT",
+            "NAME",
+            "STATE",
+            "TRIGGER",
+            "LAST RUN",
+            "RESULT",
+            "FAILED",
+            "CREATOR",
+            "IN DATAVERSE",
             "FLOW",
         ],
     )?;
@@ -452,7 +463,7 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
         writeln!(
             env.stderr,
             "note: FAILED counts the newest {RECENT} runs at most. The flow service keeps runs for \
-             30 days, so a flow without one can still be needed, such as once a year"
+             {KEPT_DAYS} days, so a flow without one can still be needed, such as once a year"
         )?;
     }
     let results: Vec<Value> = rows.iter().map(overview::Row::document).collect();

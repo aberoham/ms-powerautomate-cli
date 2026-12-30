@@ -747,8 +747,9 @@ impl<'a> Organisation<'a> {
 
     /// The name of each of these people, by their id in Entra in small letters, and
     /// whether the account is disabled. Whom Dataverse does not know, or knows
-    /// twice, is left out.
-    pub async fn people(&self, ids: &[Guid]) -> Result<HashMap<String, Known>> {
+    /// twice, is left out. With it comes why the reading broke off, if it did.
+    pub async fn people(&self, ids: &[Guid]) -> Result<(HashMap<String, Known>, Option<String>)> {
+        let mut stopped = None;
         let mut found: HashMap<String, Option<Known>> = HashMap::new();
         // One page can repeat a row of another (R-15).
         let mut seen = HashSet::new();
@@ -760,10 +761,15 @@ impl<'a> Organisation<'a> {
             let filter = each.join(" or ");
             let columns = "systemuserid,fullname,isdisabled,azureactivedirectoryobjectid";
             let query = [("$select", columns), ("$filter", &*filter)];
-            let listing = self.all(&USERS, &query).await?;
-            if let Some(why) = listing.stopped {
-                return Err(PaflowError::message(why));
-            }
+            let listing = match self.all(&USERS, &query).await {
+                Ok(listing) => listing,
+                // What was read before stays.
+                Err(error) if !seen.is_empty() && error.metadata().0 != "Interrupted" => {
+                    stopped = Some(error.to_string());
+                    break;
+                }
+                Err(error) => return Err(error),
+            };
             for record in &listing.rows {
                 let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
                     continue;
@@ -780,9 +786,13 @@ impl<'a> Organisation<'a> {
                     .and_modify(|twice| *twice = None)
                     .or_insert(Some(known));
             }
+            if listing.stopped.is_some() {
+                stopped = listing.stopped;
+                break;
+            }
         }
         let once = |(id, known): (String, Option<Known>)| Some((id, known?));
-        Ok(found.into_iter().filter_map(once).collect())
+        Ok((found.into_iter().filter_map(once).collect(), stopped))
     }
 
     /// The person whom Entra gives this id, as this organisation knows them.

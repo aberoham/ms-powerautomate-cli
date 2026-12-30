@@ -1613,9 +1613,9 @@ someone else.
   For a flow without a row in Dataverse, where the environment has a database, Dataverse is asked who the people are: their names, and whether each account is
   disabled. That adds to the list and is not needed for it to be whole, and it says for how many it does not know that.
 - **`admin flow overview`** is for the question what can go. For each chosen flow it has the state, what starts it, the last run, how many of the newest ten
-  failed (`failed` or `timed-out`), and whether the creator's account is disabled. It costs two requests a flow, so the flows are chosen: by id, or the first
+  failed (`failed` or `timed-out`) or have a status that is not known, and whether Dataverse has the creator as disabled. It costs two requests a flow, so the flows are chosen: by id, or the first
   N of the list. A name is refused, because each would cost a read of the whole list. It tells facts and gives no score: another tool adds points for age, a
-  name like "test" and few actions (`research/prior-art.md`), and those are guesses. A flow without a run in 30 days is not called unused. Runs that could
+  name like "test" and few actions (`research/prior-art.md`), and those are guesses. A flow without a run in 30 days is not called unused. If the runs do not come newest first, the last one is not known. Runs that could
   not be read are `null`, and the result is then not whole. The creator is not always the owner: `admin flow owners` shows those.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.

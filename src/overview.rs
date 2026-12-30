@@ -1,7 +1,7 @@
 //! One view of chosen flows, for an administrator who asks what can go
 //! (`docs/SPEC.md` section 3.5). It tells facts and gives no score.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jiff::Timestamp;
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ use crate::admin::{self, cut, Details, Which, PATIENCE};
 use crate::commands::Session;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
-use crate::flow::{Flow, Place, Surface};
+use crate::flow::{self, Flow, Place, Surface};
 use crate::ids::{FlowRef, Guid};
 use crate::inventory::unread;
 use crate::output::{Completeness, Source, SourceStatus};
@@ -20,9 +20,11 @@ use crate::solution::{Known, Organisation};
 /// How many of the newest runs of each flow are read. One page holds them.
 pub const RECENT: usize = 10;
 
+/// How long the flow service keeps a run (Docs).
+pub const KEPT_DAYS: u32 = 30;
+
 pub enum Chosen {
-    /// As they were typed, with what each stands for.
-    These(Vec<(String, FlowRef)>),
+    These(Vec<FlowRef>),
     First(usize),
 }
 
@@ -33,6 +35,8 @@ pub struct Recent {
     pub read: usize,
     /// Those that failed or took too long.
     pub failed: usize,
+    /// Those whose status is missing, or a word that is not known.
+    pub unknown: usize,
     /// Whether there are older ones that were not read.
     pub more: bool,
 }
@@ -43,7 +47,10 @@ impl Recent {
             "last": self.last.as_ref().map(Run::document),
             "read": self.read,
             "failed": self.failed,
+            "unknown": self.unknown,
             "more": self.more,
+            // No run in this time is not "never".
+            "kept_days": KEPT_DAYS,
         })
     }
 }
@@ -92,13 +99,26 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
     };
     let runs = Runs::of(session, place, flow)?.as_administrator();
     let found = runs.list(&wanted, now).await?;
-    // The newest come first (Observed 2026-12-30), so a broken list has no last run to rely on.
     if !found.outcome.reasons.is_empty() {
         return Err(PaflowError::message("the list of its runs broke off"));
     }
+    // The newest came first with up to five runs (Observed 2026-12-30). That they always do is an
+    // Assumption, and without it the first is not the last.
+    let starts: Vec<Timestamp> = found
+        .rows
+        .iter()
+        .filter_map(|run| run.course.start())
+        .collect();
+    if starts.windows(2).any(|pair| pair[0] < pair[1]) {
+        return Err(PaflowError::message(
+            "the service did not send the newest runs first, so the last one is not known",
+        ));
+    }
+    let unknown = |run: &&Run| run.course.status == Status::Unknown;
     Ok(Recent {
         read: found.rows.len(),
         failed: found.rows.iter().filter(|run| went_wrong(run)).count(),
+        unknown: found.rows.iter().filter(unknown).count(),
         more: found.outcome.limited,
         last: found.rows.into_iter().next(),
     })
@@ -156,28 +176,37 @@ pub async fn read(
                 .collect();
             let mut source =
                 source.ok_or_else(|| PaflowError::message("the list has no source"))?;
-            source.covers = Some("every flow of the environment, whoever owns it".to_owned());
+            source.covers = Some(covers("the first flows of the administrators' list"));
             (rows, Vec::new(), source, outcome.limited)
         }
         Chosen::These(these) => {
-            let (typed, asked): (Vec<String>, Vec<FlowRef>) = these.into_iter().unzip();
-            let rows = typed.into_iter().map(|typed| empty(typed, None)).collect();
+            let mut asked = Vec::new();
+            let mut rows = Vec::new();
+            for one in these {
+                if let FlowRef::Portal { environment, .. } = &one {
+                    flow::same_environment(place, environment)?;
+                }
+                let typed = shown(&one);
+                let is = |row: &Row| row.reference.eq_ignore_ascii_case(&typed);
+                if !rows.iter().any(is) {
+                    rows.push(empty(typed, None));
+                    asked.push(one);
+                }
+            }
             let source = Source {
                 status: SourceStatus::Read,
                 reason: None,
                 pages: None,
                 items: None,
-                covers: Some("the flows that were named".to_owned()),
+                covers: Some(covers("the flows that were named")),
             };
             (rows, asked, source, false)
         }
     };
     let mut failed: Option<PaflowError> = None;
-    let mut missing = 0;
     let mut in_a_row = 0;
     for (at, row) in rows.iter_mut().enumerate() {
         if in_a_row == PATIENCE {
-            missing += 1;
             continue;
         }
         match fill(session, place, row, asked.get(at), now).await {
@@ -185,7 +214,6 @@ pub async fn read(
             Err(error) if error.metadata().0 == "Interrupted" => return Err(error),
             Err(error) => {
                 in_a_row += 1;
-                missing += 1;
                 failed.get_or_insert(error);
             }
         }
@@ -194,12 +222,15 @@ pub async fn read(
         if rows.iter().all(|row| row.flow.is_none()) {
             return Err(error);
         }
-        let why = format!("{missing} flows were not read, or not with their runs: {error}");
-        cut(&mut service, &why);
+        rows = once(rows);
+        let missing = rows.iter().filter(|row| row.recent.is_none()).count();
+        // A flow named in two ways can have failed once and been read once.
+        if missing > 0 {
+            let why = format!("{missing} flows were not read, or not with their runs: {error}");
+            cut(&mut service, &why);
+        }
     }
-    // One flow can be named in two ways.
-    let mut seen = HashSet::new();
-    rows.retain(|row| seen.insert(row.reference.to_ascii_lowercase()));
+    let mut rows = once(rows);
     service.items = Some(rows.len() as u64);
 
     let dataverse = creators(session, place, &mut rows).await?;
@@ -207,6 +238,37 @@ pub async fn read(
     let sources = BTreeMap::from([(flows.to_owned(), service), (people.to_owned(), dataverse)]);
     let outcome = Completeness::of(sources, &[flows, people], limited);
     Ok((rows, outcome))
+}
+
+/// Each flow once, by the row that has the most of it.
+fn once(rows: Vec<Row>) -> Vec<Row> {
+    let mut kept: Vec<Row> = Vec::new();
+    for row in rows {
+        let same = |one: &&mut Row| one.reference.eq_ignore_ascii_case(&row.reference);
+        match kept.iter_mut().find(same) {
+            Some(one) if one.recent.is_none() && row.flow.is_some() => *one = row,
+            Some(_) => {}
+            None => kept.push(row),
+        }
+    }
+    kept
+}
+
+fn covers(which: &str) -> String {
+    format!("{which}, and of each the newest {RECENT} runs of the last {KEPT_DAYS} days at most")
+}
+
+/// How a flow was named, without anything else that an address can hold.
+fn shown(reference: &FlowRef) -> String {
+    match reference {
+        FlowRef::Service(id) => format!("service:{}", id.as_str()),
+        FlowRef::Workflow(id) => format!("workflow:{}", id.as_str()),
+        FlowRef::Unique(id) => format!("unique:{}", id.as_str()),
+        FlowRef::Resource(id) => format!("resource:{}", id.as_str()),
+        FlowRef::Bare(id) => id.as_str().to_owned(),
+        FlowRef::Portal { flow, .. } => flow.as_str().to_owned(),
+        FlowRef::Name(name) => name.clone(),
+    }
 }
 
 /// Who made each flow, as Dataverse knows them.
@@ -228,7 +290,7 @@ async fn creators(session: &Session, place: &Place, rows: &mut [Row]) -> Result<
         .filter_map(|row| Some(row.creator_id()?.as_str().to_ascii_lowercase()))
         .collect();
     let ids: Vec<Guid> = ids.iter().filter_map(|id| Guid::parse(id)).collect();
-    let known = match people(session, place, &ids).await {
+    let (known, stopped) = match people(session, place, &ids).await {
         Ok(known) => known,
         Err(error) if error.metadata().0 == "Interrupted" => return Err(error),
         Err(error) => return Ok(unread(Surface::Dataverse, session, &error)),
@@ -246,16 +308,55 @@ async fn creators(session: &Session, place: &Place, rows: &mut [Row]) -> Result<
         row.flow.is_some() && known.is_none()
     };
     let left = rows.iter().filter(unsaid).count();
-    let why = (left > 0).then(|| {
-        format!("it does not say of {left} flows whether the creator's account is enabled")
-    });
-    Ok(source(SourceStatus::Read, why))
+    let why = (left > 0)
+        .then(|| format!("it does not say of {left} flows whether their creator is enabled there"));
+    match stopped {
+        Some(stopped) => {
+            let why = why.map(|why| format!("{why}: ")).unwrap_or_default();
+            let why = format!("{why}{stopped}");
+            Ok(source(SourceStatus::StoppedEarly, Some(why)))
+        }
+        None => Ok(source(SourceStatus::Read, why)),
+    }
 }
 
-async fn people(session: &Session, place: &Place, ids: &[Guid]) -> Result<HashMap<String, Known>> {
+async fn people(
+    session: &Session,
+    place: &Place,
+    ids: &[Guid],
+) -> Result<(HashMap<String, Known>, Option<String>)> {
     Surface::Dataverse.is_had(&session.credential)?;
     if ids.is_empty() {
-        return Ok(HashMap::new());
+        return Ok((HashMap::new(), None));
     }
     Organisation::of(session, place).await?.people(ids).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn of_two_rows_for_one_flow_the_one_that_was_read_stays() {
+        let flow = json!({"name": "00000000-0000-4000-8000-00000000004a", "properties": {
+            "displayName": "Contoso Flow", "state": "Started"}});
+        let row = |was_read: bool| Row {
+            reference: "service:A".to_owned(),
+            flow: was_read.then(|| Flow::read(Surface::Service, &flow).unwrap()),
+            details: None,
+            recent: was_read.then_some(Recent {
+                last: None,
+                read: 0,
+                failed: 0,
+                unknown: 0,
+                more: false,
+            }),
+            creator: None,
+        };
+        for rows in [vec![row(false), row(true)], vec![row(true), row(false)]] {
+            let kept = once(rows);
+            assert_eq!(kept.len(), 1);
+            assert!(kept[0].recent.is_some());
+        }
+    }
 }

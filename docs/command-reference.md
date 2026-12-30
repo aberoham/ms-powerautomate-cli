@@ -217,7 +217,7 @@ List every flow of an environment, whoever owns it
 
 ## `paflow admin flow overview`
 
-Show chosen flows with what starts each, its newest runs, and whether its creator's account is disabled
+Show chosen flows with what starts each, its newest runs, and whether Dataverse has its creator as disabled
 
 | Option | |
 |---|---|

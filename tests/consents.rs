@@ -21,15 +21,14 @@ const FLOW: &str = "00000000-0000-4000-8000-00000000004a";
 const ALL: [&str; 3] = ["flow-service", "power-platform-api", "dataverse"];
 /// What these show of one service is worth having without the other: the
 /// command, where the flow was named from, and the service that is missing.
-const IN_PART: [(&str, &str, &str); 8] = [
+const IN_PART: [(&str, &str, &str); 7] = [
     ("flow connections", "service", "power-platform-api"),
     ("flow connections", "workflow", "power-platform-api"),
     ("flow owners", "service", "dataverse"),
     ("flow owners", "workflow", "flow-service"),
     ("admin flow owners", "service", "dataverse"),
     ("admin flow owners", "workflow", "dataverse"),
-    ("admin flow overview", "service", "dataverse"),
-    ("admin flow overview", "workflow", "dataverse"),
+    ("admin flow overview", "", "dataverse"),
 ];
 
 /// A world that knows one environment, with a database or without, and one
@@ -108,10 +107,14 @@ fn arguments(line: &str, flow: &str, world: &World) -> Vec<String> {
             _ => word.to_owned(),
         }
     };
-    line.split(' ')
-        .map(word)
-        .chain(["--json".to_owned()])
-        .collect()
+    line.replace(
+        "--flow 00000000-0000-4000-8000-000000000001",
+        &format!("--flow {FLOW}"),
+    )
+    .split(' ')
+    .map(word)
+    .chain(["--json".to_owned()])
+    .collect()
 }
 
 struct Ran {

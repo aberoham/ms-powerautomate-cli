@@ -541,10 +541,16 @@ pub async fn owners(
     if has_database(place) && dataverse.status == SourceStatus::NotApplicable {
         let told = match name_them(session, place, &mut rows).await {
             Ok(None) => String::new(),
-            Ok(Some(0)) => ". Whether each of these accounts is enabled is from there".to_owned(),
-            Ok(Some(left)) => format!(
-                ". It does not say whether the accounts of {left} of these people are enabled"
-            ),
+            Ok(Some((0, _))) => {
+                ". Whether each of these accounts is enabled is from there".to_owned()
+            }
+            Ok(Some((left, stopped))) => {
+                let why = stopped.map(|why| format!(": {why}")).unwrap_or_default();
+                format!(
+                    ". It does not say whether the accounts of {left} of these people are \
+                     enabled{why}"
+                )
+            }
             Err(error) if stop(&error) => return Err(error),
             Err(error) => {
                 let why = unread(Surface::Dataverse, session, &error).reason;
@@ -569,9 +575,13 @@ pub async fn owners(
 }
 
 /// Gives each person their name and whether the account is disabled, as Dataverse
-/// says. Returns of how many people it did not say that, or `None` when there are
-/// no people.
-async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Result<Option<usize>> {
+/// says. Returns of how many people it did not say that, and why it broke off if
+/// it did, or `None` when there are no people.
+async fn name_them(
+    session: &Session,
+    place: &Place,
+    rows: &mut [Owner],
+) -> Result<Option<(usize, Option<String>)>> {
     let is_person = |row: &Owner| row.kind.as_deref() == Some("User");
     // One person can have the flow in two roles.
     let ids: BTreeSet<String> = rows
@@ -584,7 +594,7 @@ async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Resu
         return Ok(None);
     }
     Surface::Dataverse.is_had(&session.credential)?;
-    let known = Organisation::of(session, place)
+    let (known, stopped) = Organisation::of(session, place)
         .await?
         .people(&asked)
         .await?;
@@ -597,7 +607,7 @@ async fn name_them(session: &Session, place: &Place, rows: &mut [Owner]) -> Resu
             row.disabled = one.disabled;
         }
     }
-    Ok(Some(left))
+    Ok(Some((left, stopped)))
 }
 
 async fn on_service(
