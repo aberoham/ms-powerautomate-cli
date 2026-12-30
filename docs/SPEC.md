@@ -411,8 +411,8 @@ is built (section 11).
 a flow whose state on **any** source it was read from is the one asked for. A flow whose state is
 missing or a new word stays in the list, as `unknown`.
 
-**The flow service list is two requests** (Observed 2026-12-30, Q7b). A plain list omits
-solution flows unless `include=includeSolutionCloudFlows` is sent (m365#2585), and personal and
+**The flow service list is two requests** (Observed 2026-12-30, Q7b). A plain list was reported to omit
+solution flows unless `include=includeSolutionCloudFlows` is sent (Community, m365#2585; not so on the test tenant), and personal and
 shared flows have been read as two filtered queries, `$filter=search('personal')` and
 `$filter=search('team')`, whose results were once merged wrongly (m365#6171). `flow list --source
 service` sends both, each with the inclusion flag, and removes duplicates
