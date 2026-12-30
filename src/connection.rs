@@ -78,6 +78,11 @@ impl Connection {
 
     /// `connected` when every part says so, and `not-connected` when one says
     /// something else.
+    /// The service lists flows as connections of this connector.
+    pub fn is_a_flow(&self) -> bool {
+        self.connector.as_deref() == Some("shared_logicflows")
+    }
+
     pub fn health(&self) -> &'static str {
         let works = |part: &Option<String>| part.as_deref().map(|word| word == "Connected");
         let parts: Vec<Option<bool>> = self.statuses.iter().map(works).collect();

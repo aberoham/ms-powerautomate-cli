@@ -123,8 +123,12 @@ async fn r36_columns_cannot_hide_that_a_list_is_cut_short() {
             .await;
         assert_eq!(run.outcome.exit_code, 0);
         let told = run.captured.stderr.text();
-        let told: Value = serde_json::from_str(&told).unwrap_or_else(|_| panic!("{told}"));
-        assert_eq!(told["outcome"]["limited"], true);
+        if flags.contains(&"--plain") {
+            let told: Value = serde_json::from_str(&told).unwrap_or_else(|_| panic!("{told}"));
+            assert_eq!(told["outcome"]["limited"], true);
+        } else {
+            assert!(told.contains("--limit ended the list"), "{told}");
+        }
         let shown = run.captured.stdout.text();
         assert!(shown.contains(&default_id()) && !shown.contains("unitedstates"));
     }
@@ -144,7 +148,10 @@ async fn r36_columns_cannot_hide_that_a_list_is_cut_short() {
         let run = world.run(&[&["env", "list"], flags].concat()).await;
         assert_eq!(run.outcome.exit_code, 4, "{flags:?}");
         let all = run.captured.stdout.text() + &run.captured.stderr.text();
-        assert!(all.contains("stopped-early"), "{flags:?}: {all}");
+        assert!(
+            all.contains("stopped-early") || all.contains("not read to its end"),
+            "{flags:?}: {all}"
+        );
         assert!(all.contains(ENVIRONMENT));
     }
 }

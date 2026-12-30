@@ -109,6 +109,27 @@ async fn a_connection_works_only_if_every_part_says_so_and_what_it_was_given_is_
     assert_eq!(column(&listed, "id"), ["one", "two", "three", "four"]);
     let health = ["connected", "not-connected", "unknown", "unknown"];
     assert_eq!(column(&listed, "health"), health);
+    // What works comes after what does not, for a person.
+    let shown = world.run(&["connection", "list", ENVIRONMENT]).await;
+    let shown = shown.captured.stdout.text();
+    let at = |text: &str| {
+        shown
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {shown}"))
+    };
+    assert!(at("not-connected") < at("unknown") && at("unknown") < at(" connected"));
+    // A program gets the service's order.
+    let plain = world
+        .run(&[
+            "connection",
+            "list",
+            ENVIRONMENT,
+            "--select",
+            "connection",
+            "--plain",
+        ])
+        .await;
+    assert_eq!(plain.captured.stdout.text(), "one\ntwo\nthree\nfour\n");
     let why = listed["results"][1]["why"].as_str().unwrap();
     assert!(why.contains("https://contoso.example/a"), "{why}");
 }
@@ -242,6 +263,39 @@ async fn the_owners_are_those_of_both_services_and_one_person_is_one_row() {
         let rights = json!(["ReadAccess", "WriteAccess"]);
         assert_eq!(listed["results"][2]["access"], rights);
     }
+}
+
+/// A flow without a row can stand in an environment that has a database.
+#[tokio::test]
+async fn why_a_service_does_not_apply_is_told_as_it_is() {
+    let world = world(ALL, &[]).await;
+    let shown = world
+        .run(&["flow", "connections", ENVIRONMENT, SERVICE])
+        .await;
+    let told = shown.captured.stderr.text() + &shown.captured.stdout.text();
+    assert!(!told.contains("has no database"), "{told}");
+    let outcome = ms_powerautomate_cli::output::Completeness::of(
+        std::collections::BTreeMap::from([(
+            "dataverse".to_owned(),
+            ms_powerautomate_cli::output::Source {
+                status: ms_powerautomate_cli::output::SourceStatus::NotApplicable,
+                reason: Some("the flow service states no row".to_owned()),
+                pages: None,
+                items: None,
+                covers: None,
+            },
+        )]),
+        &["dataverse"],
+        false,
+    )
+    .unresolved(2);
+    let words = outcome.in_words();
+    assert!(
+        words.contains(&"dataverse does not apply: the flow service states no row".to_owned()),
+        "{words:?}"
+    );
+    let unresolved = "records that could not be resolved: 2".to_owned();
+    assert!(words.contains(&unresolved), "{words:?}");
 }
 
 #[tokio::test]

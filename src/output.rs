@@ -67,7 +67,7 @@ pub struct Completeness {
     pub limited: bool,
     /// The source does not hold everything that happened.
     pub lossy: bool,
-    /// Records whose links contradict each other.
+    /// Records whose links contradict each other, or of which only the id is known.
     pub unresolved: u64,
     pub reasons: Vec<Reason>,
     /// How long the source keeps what is asked for, where tenants choose that.
@@ -162,6 +162,72 @@ impl Completeness {
         } else {
             4
         }
+    }
+
+    /// For a person: why this may not be everything. Empty when nothing has to be
+    /// said. `--plain` and `--json` give the whole outcome.
+    pub fn in_words(&self) -> Vec<String> {
+        if self.is_plainly_complete() {
+            return Vec::new();
+        }
+        let mut words = Vec::new();
+        if self.limited {
+            words.push("--limit ended the list, and there may be more".to_owned());
+        }
+        for (name, source) in &self.sources {
+            let status = match source.status {
+                SourceStatus::Read | SourceStatus::NotRequested => None,
+                SourceStatus::Failed => Some("could not be read"),
+                SourceStatus::StoppedEarly => Some("was not read to its end"),
+                SourceStatus::NotApplicable => Some("does not apply"),
+                SourceStatus::NotConsented => Some("was never given to this sign-in"),
+                SourceStatus::SignInNeeded => Some("needs a new sign-in"),
+            };
+            let reason = source.reason.as_deref();
+            words.extend(match (status, reason) {
+                (Some(status), Some(reason)) => Some(format!("{name} {status}: {reason}")),
+                (Some(status), None) => Some(format!("{name} {status}")),
+                (None, reason) => reason.map(|reason| format!("{name}: {reason}")),
+            });
+        }
+        if self.lossy {
+            words.push("the source does not hold everything that happened".to_owned());
+        }
+        if self.unresolved > 0 {
+            let count = self.unresolved;
+            words.push(format!("records that could not be resolved: {count}"));
+        }
+        let told_of = |status| self.sources.values().any(|source| source.status == status);
+        for reason in &self.reasons {
+            let told = match reason {
+                Reason::BeyondRetention => "it was asked for more than the source keeps",
+                Reason::IngestionGap => "the source notes that it lacks records",
+                // The others stand with their source above, but for a source of
+                // which something else was not read, or that nobody asked.
+                Reason::StoppedEarly if !told_of(SourceStatus::StoppedEarly) => {
+                    "a part of what was asked for, besides the list itself, was not read to its end"
+                }
+                Reason::SourceFailed if !told_of(SourceStatus::Failed) => {
+                    "a source could not be read"
+                }
+                Reason::SourceUnavailable
+                    if !told_of(SourceStatus::NotConsented)
+                        && !told_of(SourceStatus::SignInNeeded) =>
+                {
+                    "a source could not be asked"
+                }
+                _ => continue,
+            };
+            words.push(told.to_owned());
+        }
+        words.extend(self.gaps.iter().flatten().cloned());
+        if let Some(kept) = &self.retention {
+            words.push(format!("how long the source keeps them: {kept}"));
+        }
+        if words.is_empty() {
+            words.push("a part is missing".to_owned());
+        }
+        words
     }
 
     /// Whether nothing at all has to be said about the scope.

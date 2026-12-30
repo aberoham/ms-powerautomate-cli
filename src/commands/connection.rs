@@ -1,5 +1,7 @@
 //! `paflow connection …`, `paflow flow connections` and `paflow flow owners`.
 
+use std::io::Write;
+
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 
@@ -13,6 +15,7 @@ use crate::credential::ResourceName;
 use crate::env::Env;
 use crate::error::Result;
 use crate::flow::Surface;
+use crate::output::OutputFormat;
 use crate::run::Rows;
 
 #[derive(Debug, Clone, Subcommand)]
@@ -61,7 +64,17 @@ pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -
     target.choose(place.environment.as_deref())?;
     let place = open(env, options, &session, &place, Surface::Ppapi).await?;
     let Rows { rows, outcome } = connection::list(&session, &place).await?;
-    for row in &rows {
+    // A program gets the service's order.
+    let human = options.output.format == OutputFormat::Human;
+    let mut sorted: Vec<&Connection> = rows.iter().collect();
+    if human {
+        sorted.sort_by_key(|row| {
+            let health = ["not-connected", "unknown"].iter();
+            let health = health.take_while(|word| **word != row.health()).count();
+            (row.is_a_flow(), health)
+        });
+    }
+    for row in sorted {
         table.push(vec![
             row.title.clone().unwrap_or_default(),
             row.connector.clone().unwrap_or_default(),
@@ -72,6 +85,13 @@ pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -
         ]);
     }
     let results: Vec<Value> = rows.iter().map(Connection::document).collect();
+    if human && rows.iter().any(Connection::is_a_flow) {
+        writeln!(
+            env.stderr,
+            "note: those of the connector shared_logicflows come last. The service lists flows as \
+             connections too, and one that is not connected there does not show that the flow fails"
+        )?;
+    }
     let title = format!("Connections in {}", place.title());
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }

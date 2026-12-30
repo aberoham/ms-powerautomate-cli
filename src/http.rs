@@ -15,7 +15,7 @@
 //!
 //! Adapted from `ms-spo-cli` (`src/http.rs`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -217,6 +217,15 @@ pub struct Listing {
     pub stopped: Option<String>,
     /// `limit` left something out.
     pub limited: bool,
+    /// What `limit` left out of a page that was read. A secret in it can stand in
+    /// a row that is shown.
+    pub beyond: Vec<Value>,
+}
+
+/// What a limit counts where several rows can be of one thing.
+pub struct Things<'a> {
+    pub name: fn(&Value) -> Option<String>,
+    pub seen: &'a mut HashSet<String>,
 }
 
 impl Listing {
@@ -372,6 +381,19 @@ impl Transport {
         page_size: Option<u32>,
         limit: Option<usize>,
     ) -> Result<Listing> {
+        self.list_of(request, page_size, limit, None).await
+    }
+
+    /// `list`, where `limit` counts things and not rows. `things` says which one a
+    /// row is of, and has those of an earlier list, which count too. A row
+    /// without a name is kept and not counted.
+    pub async fn list_of(
+        &self,
+        request: &Request,
+        page_size: Option<u32>,
+        limit: Option<usize>,
+        mut things: Option<Things<'_>>,
+    ) -> Result<Listing> {
         let route = request.route();
         if route.paging == Paging::Single {
             return Err(PaflowError::message(format!(
@@ -391,6 +413,7 @@ impl Transport {
         };
         let mut pager = Pager::new(route.paging, request.url());
         let mut listing = Listing::default();
+        let mut counted = things.as_ref().map_or(0, |things| things.seen.len());
         let mut url = request.url().clone();
         loop {
             let page = match self.page(request, &url, size).await {
@@ -406,13 +429,26 @@ impl Transport {
             let more = pager.has_more(&body);
             let next = pager.after(&body, &rows);
             listing.pages = pager.pages();
-            listing.rows.extend(rows);
-            if let Some(limit) = limit {
-                if listing.rows.len() > limit || (listing.rows.len() == limit && more) {
-                    listing.rows.truncate(limit);
+            for row in rows {
+                let new = match &mut things {
+                    Some(things) => {
+                        (things.name)(&row).is_some_and(|name| things.seen.insert(name))
+                    }
+                    None => true,
+                };
+                if limit.is_some_and(|limit| counted == limit) && new {
                     listing.limited = true;
-                    return Ok(listing);
                 }
+                if listing.limited {
+                    listing.beyond.push(row);
+                    continue;
+                }
+                counted += usize::from(new);
+                listing.rows.push(row);
+            }
+            listing.limited |= more && limit.is_some_and(|limit| counted == limit);
+            if listing.limited {
+                return Ok(listing);
             }
             match next {
                 Next::End => return Ok(listing),
