@@ -850,8 +850,8 @@ async fn runs_that_started_together_come_in_any_order() {
     let world = with_runs(200, runs(&[("09.1", "Contoso"), ("09", "Other")])).await;
     let shown = run(&world, &args, 0).await;
     assert_eq!(column(&shown, "recent_runs")[0]["mixed"], true);
-    // Eleven at once: the one that was not read can be the last, and have failed.
-    for (oldest, mixed) in [("09", true), ("08.4", true), ("07", false)] {
+    // One that was not read can have started together with the last one.
+    for (oldest, mixed) in [("08.4", true), ("07", false)] {
         let mut eleven = vec![("09.5", good); 9];
         eleven.extend([(oldest, good), (oldest, failed)]);
         let world = with_runs(200, runs(&eleven)).await;
@@ -860,6 +860,18 @@ async fn runs_that_started_together_come_in_any_order() {
         assert_eq!(recent["more"], true);
         assert_eq!(recent["mixed"], mixed, "{recent}");
     }
+    // Ten at once show no order, so one that was not read can be far newer.
+    let mut eleven = vec![("01", good); 10];
+    eleven.push(("30", failed));
+    let world = with_runs(200, runs(&eleven)).await;
+    let shown = run(&world, &args, 4).await;
+    assert_eq!(column(&shown, "recent_runs")[0], Value::Null);
+    let reason = shown["outcome"].to_string();
+    assert!(reason.contains("started together"), "{reason}");
+    // Without an eleventh there is nothing else to be the last.
+    let world = with_runs(200, runs(&eleven[..10])).await;
+    let shown = run(&world, &args, 0).await;
+    assert_eq!(column(&shown, "recent_runs")[0]["mixed"], false);
     // Small steps that add up are no small step.
     let steps = runs(&[("01", good), ("01.6", good), ("02.2", good)]);
     let world = with_runs(200, steps).await;

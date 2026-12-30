@@ -477,8 +477,7 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
             writeln!(
                 env.stderr,
                 "note: mixed means that other runs started less than a second from the last one, and \
-                 that not all of them are known to have ended like it. Where there are more runs \
-                 than were read, one of those can even be the last"
+                 that not all of them are known to have ended like it."
             )?;
         }
         let by_a_person = |row: &overview::Row| {

@@ -3,14 +3,15 @@
 **Power Automate cloud flows from the terminal — inspect flows, definitions, run histories, triggers, connections, and solutions across all three APIs, with planned, approved writes and built-in guardrails for AI coding agents.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/aberoham/ms-powerautomate-cli/ci.yml?branch=main&label=CI)](https://github.com/aberoham/ms-powerautomate-cli/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/aberoham/ms-powerautomate-cli?include_prereleases&label=release)](https://github.com/aberoham/ms-powerautomate-cli/releases)
+[![Latest release](https://img.shields.io/github/v/release/aberoham/ms-powerautomate-cli?label=release)](https://github.com/aberoham/ms-powerautomate-cli/releases)
 [![MIT licence](https://img.shields.io/github/license/aberoham/ms-powerautomate-cli)](LICENSE)
 
-> **Pre-release (`0.1.0-rc.x`).** `paflow` has been exercised on a small test tenant with an administrator's
-> account (reads and 13 of the 15 write commands; `admin envvar set`, `admin connref bind`, and co-owner
-> `flow update` remain unverified live) and verified for reads and limited admin writes on a tenant not made
-> for tests ([docs/api-notes.md](docs/api-notes.md)). The [changelog](CHANGELOG.md) records which release
-> introduced each feature; `0.1.0-rc.2` and earlier were read-only. Every service claim in
+> **Early version (`0.x`): a new minor version can change something you rely on.** `paflow` has been
+> exercised on a small test tenant with an administrator's account (reads and 13 of the 15 write commands;
+> `admin envvar set` and `admin connref bind` remain unverified live), and on a tenant not made for tests
+> for reads, limited admin writes, and one `flow update` as a co-owner
+> ([docs/api-notes.md](docs/api-notes.md)). The [changelog](CHANGELOG.md) records which release
+> introduced each feature. Every service claim in
 > [the specification](docs/SPEC.md) carries an evidence label (`Observed`, `Docs`, `Community`, `Derived`,
 > or `Assumption`).
 
