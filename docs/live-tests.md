@@ -73,6 +73,9 @@ definition back. The proxy lets through only the content of the file that the st
 plan was made from. When a step in the middle fails, `run.py` puts the saved definition back through the same plan, unless somebody else
 changed the flow since. If that fails too, it says where the saved definition is, and does not start again before you have moved it away.
 
+`flow_update_without_row` does the same with `PAFLOW_LIVE_BARE_FLOW_ID`, which must be off and have one `Compose` action too. Nothing there has a version, so the
+proxy lets through the definition and the connections of that file, and nothing else.
+
 `envvar_set` gives the variable of `PAFLOW_LIVE_VARIABLE_NAME` another text and then the first one again. It must hold the first of `VALUE_TEXTS` in
 `tests/live/tables.py`. The proxy lets through only those two texts, for that one row.
 

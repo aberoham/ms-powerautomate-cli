@@ -26,6 +26,7 @@ Every request that `paflow` can send to a service, apart from signing in. Made f
 | `flow-service.admin-flow`, for administrators | GET `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 | `flow-service.admin-flow-permissions`, for administrators | GET `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/permissions` | 2016-11-01 | person | yes | no | Observed 2026-12-29 |
 | `flow-service.admin-runs`, for administrators | GET `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/runs` | 2016-11-01 | person | yes | no | Observed 2026-12-29 |
+| `flow-service.flow-change` | **PATCH** `/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}` | 2016-11-01 | person | no | no | Observed 2026-12-30 |
 | `flow-service.flow-stop` | **POST** `/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/stop` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 | `flow-service.flow-delete` | **DELETE** `/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 | `flow-service.admin-flow-stop`, for administrators | **POST** `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/stop` | 2016-11-01 | person | no | no | Observed 2026-12-29 |

@@ -446,9 +446,11 @@ class Cleaner:
 
     def kind_place(self, text, at):
         """The one place in a definition that `flow_update` changes, as `paflow` writes it with the made-up name."""
-        found = re.fullmatch(r"\$\.properties\.definition\.actions(?:\.(\w+)|\['([^'\\]+)'\])\.inputs", text)
-        made = self.kind_name(found[1] or found[2], at) if found else self.stop(at, "a place that is not known")
-        return made and f"$.properties.definition.actions['{made}'].inputs"
+        if text == "$.lastModifiedTime":
+            return text
+        found = re.fullmatch(r"(\$(?:\.properties)?\.definition\.actions)(?:\.(\w+)|\['([^'\\]+)'\])\.inputs", text)
+        made = self.kind_name(found[2] or found[3], at) if found else self.stop(at, "a place that is not known")
+        return made and f"{found[1]}['{made}'].inputs"
 
     def kind_reference(self, text, at):
         """`service:<id>`, as `paflow` prints it."""

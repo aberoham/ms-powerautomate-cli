@@ -184,7 +184,13 @@ impl Files {
         if !path.exists() && self.saved().exists() {
             let mut envelope: Value =
                 serde_json::from_slice(&std::fs::read(self.saved()).unwrap()).unwrap();
-            let actions = &mut envelope["content"]["properties"]["definition"]["actions"];
+            let content = &mut envelope["content"];
+            // The flow service has it one level higher.
+            let content = match content.get("properties").is_some() {
+                true => &mut content["properties"],
+                false => content,
+            };
+            let actions = &mut content["definition"]["actions"];
             let mut texts = 0;
             for action in actions.as_object_mut().unwrap().values_mut() {
                 if action["type"] == "Compose" && action["inputs"].is_string() {
@@ -324,7 +330,14 @@ async fn play(
             assert_eq!(file["sha256"], hash(&text));
             let envelope: Value = serde_json::from_slice(&text).unwrap();
             assert_eq!(file["read_at"], envelope["read_at"]);
-            let body = serde_json::json!({ "clientdata": envelope["content"].to_string() });
+            let content = &envelope["content"];
+            let body = match envelope["source"]["surface"] == "dataverse" {
+                true => serde_json::json!({ "clientdata": content.to_string() }),
+                false => serde_json::json!({ "properties": {
+                    "definition": content["definition"],
+                    "connectionReferences": content["connectionReferences"],
+                } }),
+            };
             let body = body.to_string();
             let withheld = serde_json::json!({
                 "withheld": true, "bytes": body.len(), "sha256": hash(body.as_bytes())

@@ -2905,13 +2905,13 @@ async fn w50_only_a_file_of_this_flow_that_keeps_its_connections_is_put_there() 
         update(&world, &file, &["--yes"], 0).await["results"]["write"],
         "not_needed"
     );
-    // Nothing guards a flow without a row.
+    // The form of one service is not that of the other.
     let world = World::at_level(&ALL, "write").await;
     environment(&world, false).await;
     reads(&world.flow, &flow_path(), vec![Some(record("Started"))]).await;
     let file = saved_row(&world, &stored(7, "More").1, |_| {});
     let told = update(&world, &file, &["--dry-run"], 1).await;
-    assert!(told.to_string().contains("no row in Dataverse"), "{told}");
+    assert!(told.to_string().contains("no row there"), "{told}");
 }
 
 /// A managed flow is changed where its solution is made.
@@ -3008,23 +3008,377 @@ async fn w50_a_flow_that_turns_out_to_be_on_needs_another_approval() {
     assert_ne!(digests[0], digests[1]);
 }
 
-/// Dataverse is no choice here, and `doctor` knows.
+/// The service that has the flow is the one that is needed, and `doctor` knows.
 #[tokio::test]
-async fn w50_doctor_says_that_an_update_needs_dataverse() {
-    for (services, status) in [
+async fn w50_doctor_says_which_service_an_update_needs() {
+    for (services, without_a_row) in [
         (&ALL[..], "have"),
-        (&["flow-service", "power-platform-api"][..], "missing"),
+        // It is not known yet whether the flow has a row.
+        (&["flow-service", "power-platform-api"][..], "unknown"),
+        (&["dataverse", "power-platform-api"][..], "missing"),
     ] {
+        let with_a_row = match services.contains(&"dataverse") {
+            true => "have",
+            false => "missing",
+        };
         let world = World::at_level(services, "write").await;
-        for flow in [
-            "Alpha".to_owned(),
-            format!("service:{FLOW}"),
-            format!("workflow:{FLOW}"),
+        for (flow, status) in [
+            (format!("service:{FLOW}"), without_a_row),
+            (format!("workflow:{FLOW}"), with_a_row),
         ] {
             let whole = format!("flow update Dev {flow} --definition flow.json");
             let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
             assert_eq!(told["results"][0]["status"], status, "{told}");
         }
+    }
+}
+
+/// A flow that no database holds, with a connection that a step uses. `text` is
+/// what a step says, and `minute` when it was changed.
+fn bare(text: &str, minute: u32) -> Value {
+    let mut flow = record("Started");
+    flow["properties"]["lastModifiedTime"] = json!(format!("2026-01-02T00:{minute:02}:00Z"));
+    flow["properties"]["definition"] = json!({"triggers": {}, "actions": {
+        "Say": {"type": "Compose", "runAfter": {}, "inputs": text},
+        "Send": {"type": "OpenApiConnection", "runAfter": {}, "inputs": {"host": {
+            "connectionName": "shared_office365"}}}}});
+    flow["properties"]["connectionReferences"] = json!({"shared_office365": {
+        "connectionName": "made-up-connection", "source": "Embedded",
+        "id": "/providers/Microsoft.PowerApps/apis/shared_office365",
+        "displayName": "Office 365 Outlook"}});
+    flow
+}
+
+/// A file that `flow definition` could have saved of it.
+fn saved_bare(world: &World, flow: &Value, change: impl Fn(&mut Value)) -> String {
+    saved_row(world, &flow["properties"], |file| {
+        file["source"] = json!({"surface": "flow-service", "route": "flow-service.flow"});
+        file["ids"] = json!({"service": FLOW});
+        file.as_object_mut().unwrap().remove("organisation");
+        change(file);
+    })
+}
+
+/// It is there as `reads`, one after the other, and the last one for ever.
+async fn bare_updates(all: Vec<Value>, response: ResponseTemplate) -> World {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    let all = all.into_iter().map(Some).collect();
+    reads(&world.flow, &flow_path(), all).await;
+    takes(&world.flow, "PATCH", &flow_path(), response).await;
+    world
+}
+
+/// Two reads for each of the three plans, and then `after`.
+fn bare_then(after: Value) -> Vec<Value> {
+    let mut all = vec![bare("one", 0); 6];
+    all.push(after);
+    all
+}
+
+async fn approved_update(world: &World, file: &str, code: i32) -> Value {
+    let plan = update(world, file, &["--dry-run"], 0).await["results"]["plan"].clone();
+    let digest = plan["digest"].as_str().unwrap();
+    let whole = ["--yes", "--accept-unconditional", "--expect-digest", digest];
+    update(world, file, &whole, code).await
+}
+
+/// Nothing guards it, so that has to be accepted. The connections go along as
+/// they are in the flow, because the service takes away those that are left out.
+#[tokio::test]
+async fn w54_a_flow_without_a_row_gets_its_definition_and_keeps_its_connections() {
+    let ok = ResponseTemplate::new(200).set_body_json(json!({}));
+    let world = bare_updates(vec![bare("one", 0)], ok.clone()).await;
+    let file = saved_bare(&world, &bare("two", 0), |_| {});
+    let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+    let effects = plan["effects"].to_string();
+    assert!(effects.contains("differs in 1 place:"), "{effects}");
+    assert!(
+        effects.contains("changes $.definition.actions.Say.inputs"),
+        "{effects}"
+    );
+    assert!(plan["warnings"].to_string().contains("no precondition"));
+    assert_eq!(plan["body"]["withheld"], true);
+    let connections = plan["target"]["connections"].as_str().unwrap();
+    assert!(connections.contains("kept in the flow"), "{connections}");
+    // Without the acknowledgement nothing is sent.
+    let whole = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+    update(&world, &file, &whole, 3).await;
+    assert!(changes(&world.flow).await.is_empty());
+
+    let world = bare_updates(bare_then(bare("two", 5)), ok).await;
+    let mut wanted = bare("two", 0);
+    // How a connection looks may differ, and what is sent is what the flow has.
+    wanted["properties"]["connectionReferences"]["shared_office365"]["displayName"] = json!("Old");
+    let file = saved_bare(&world, &wanted, |_| {});
+    let told = approved_update(&world, &file, 0).await;
+    assert_eq!(told["results"]["write"], "applied", "{told}");
+    let made = changes(&world.flow).await;
+    assert_eq!(made.len(), 1);
+    assert!(!made[0].headers.contains_key("if-match"));
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    let there = bare("one", 0)["properties"].clone();
+    let expected = json!({"properties": {
+        "definition": bare("two", 0)["properties"]["definition"],
+        "connectionReferences": there["connectionReferences"]}});
+    assert_eq!(body, expected);
+    let kept = copies(&world);
+    assert_eq!(kept.len(), 1);
+    let kept: Value = serde_json::from_slice(&std::fs::read(&kept[0]).unwrap()).unwrap();
+    assert_eq!(kept["definition"]["content"], there);
+}
+
+/// The service can refuse a definition and still move the time of the last
+/// change, and it can lose a connection (both Observed 2026-12-30).
+#[tokio::test]
+async fn w54_what_became_of_a_flow_without_a_row_is_read_and_not_guessed() {
+    let body = json!({"error": {"code": "InvalidOpenApiFlow", "message": "no"}});
+    let refusal = ResponseTemplate::new(400).set_body_json(body);
+    let ok = ResponseTemplate::new(200).set_body_json(json!({}));
+    let without = |text| {
+        let mut flow = bare(text, 5);
+        flow["properties"]["connectionReferences"] = json!({});
+        flow
+    };
+    let off = |text| {
+        let mut flow = bare(text, 5);
+        flow["properties"]["state"] = json!("Stopped");
+        flow
+    };
+    let described = |text| {
+        let mut flow = bare(text, 5);
+        flow["properties"]["description"] = json!("made up");
+        flow
+    };
+    for (response, after, write, code) in [
+        (&refusal, described("one"), "changed_by_other", 4),
+        (&refusal, without("two"), "changed_by_other", 4),
+        (&ok, described("two"), "partially_applied", 4),
+        (&refusal, bare("one", 5), "rejected_unchanged", 1),
+        (&refusal, without("one"), "changed_by_other", 4),
+        (&refusal, bare("two", 5), "changed_by_other", 4),
+        (&ok, without("two"), "partially_applied", 4),
+        (&ok, off("two"), "partially_applied", 4),
+        (&ok, bare("three", 5), "changed_by_other", 4),
+    ] {
+        let world = bare_updates(bare_then(after), response.clone()).await;
+        let file = saved_bare(&world, &bare("two", 0), |_| {});
+        let told = approved_update(&world, &file, code).await;
+        assert_eq!(told["results"]["write"], write, "{told}");
+        assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+}
+
+/// Somebody saved the flow while the plan was read: nothing is sent.
+#[tokio::test]
+async fn w54_a_change_before_the_last_read_stops_it() {
+    let mut all = vec![bare("one", 0); 4];
+    all.push(bare("theirs", 5));
+    let world = bare_updates(all, ResponseTemplate::new(200)).await;
+    let file = saved_bare(&world, &bare("two", 0), |_| {});
+    let told = approved_update(&world, &file, 1).await;
+    assert_eq!(told["results"]["write"], "not_sent", "{told}");
+    assert!(changes(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn w54_a_file_with_other_connections_is_refused() {
+    type Change = fn(&mut Value);
+    let cases: [(&str, Change); 7] = [
+        ("removes or changes", |file| {
+            file["content"]["connectionReferences"] = json!({})
+        }),
+        ("removes or changes", |file| {
+            file["content"]["connectionReferences"]["shared_office365"]["source"] = json!("Invoker")
+        }),
+        ("no step in the file uses", |file| {
+            file["content"]["connectionReferences"]["second"] = json!({"connectionName": "x"})
+        }),
+        ("no step in the file uses", |file| {
+            let actions = &mut file["content"]["definition"]["actions"];
+            actions.as_object_mut().unwrap().remove("Send");
+        }),
+        // A text that is the same uses nothing.
+        ("no step in the file uses", |file| {
+            let actions = &mut file["content"]["definition"]["actions"];
+            actions.as_object_mut().unwrap().remove("Send");
+            actions["Say"]["inputs"] =
+                json!({"host": {"connectionName": "shared_office365"}, "x": "shared_office365"});
+        }),
+        ("which connection that is", |file| {
+            let host = json!({"connection": {"name": "@parameters('$connections')['second']['connectionId']"}});
+            file["content"]["definition"]["actions"]["More"] =
+                json!({"type": "ApiConnection", "inputs": {"host": host}});
+        }),
+        ("another flow", |file| file["ids"]["service"] = json!(OTHER)),
+    ];
+    for (why, change) in cases {
+        let world = bare_updates(vec![bare("one", 0)], ResponseTemplate::new(200)).await;
+        let file = saved_bare(&world, &bare("two", 0), change);
+        let told = update(&world, &file, &["--dry-run"], 1).await;
+        let message = told["error"]["message"].as_str().unwrap();
+        assert!(message.contains(why), "{why}: {message}");
+    }
+    // What the service writes by itself is no difference, and what stands
+    // outside the definition is not changed.
+    let world = bare_updates(vec![bare("one", 5)], ResponseTemplate::new(200)).await;
+    let file = saved_bare(&world, &bare("one", 0), |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["write"], "not_needed");
+    let file = saved_bare(&world, &bare("two", 0), |file| {
+        file["content"]["description"] = json!("made up")
+    });
+    let told = update(&world, &file, &["--dry-run"], 0).await.to_string();
+    assert!(told.contains("outside the definition"), "{told}");
+}
+
+/// A connection that the flow lost is put back from a file that has it, and is
+/// named. What neither side says is not sent as an empty list, which would take
+/// the connections away (Observed 2026-12-30).
+#[tokio::test]
+async fn w54_a_lost_connection_is_put_back_and_a_missing_list_is_not_an_empty_one() {
+    let ok = ResponseTemplate::new(200).set_body_json(json!({}));
+    let mut lost = bare("one", 0);
+    lost["properties"]["connectionReferences"] = json!({});
+    let mut all = vec![lost.clone(); 6];
+    all.push(bare("one", 5));
+    let world = bare_updates(all, ok.clone()).await;
+    let file = saved_bare(&world, &bare("one", 0), |_| {});
+    let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+    let effects = plan["effects"].to_string();
+    assert!(
+        effects.contains("adds the connection reference shared_office365"),
+        "{effects}"
+    );
+    let digest = plan["digest"].as_str().unwrap();
+    let whole = ["--yes", "--accept-unconditional", "--expect-digest", digest];
+    let told = update(&world, &file, &whole, 0).await;
+    assert_eq!(told["results"]["write"], "applied", "{told}");
+
+    // It is still missing, and somebody else changed the flow: that is not a part of this.
+    let mut theirs = lost.clone();
+    theirs["properties"]["description"] = json!("theirs");
+    let mut all = vec![lost.clone(); 6];
+    all.push(theirs);
+    let world = bare_updates(all, ResponseTemplate::new(500)).await;
+    let file = saved_bare(&world, &bare("one", 0), |_| {});
+    let told = approved_update(&world, &file, 4).await;
+    assert_eq!(told["results"]["write"], "changed_by_other", "{told}");
+
+    // A step in a loop or in the way of a condition uses one too.
+    let mut inside = bare("two", 0);
+    let actions = &mut inside["properties"]["definition"]["actions"];
+    let send = actions["Send"].take();
+    actions["Send"] = json!({"type": "If", "actions": {}, "else": {"actions": {
+        "Each": {"type": "Foreach", "actions": {"Way": {"type": "Switch", "cases": {
+            "A": {"actions": {"Send": send}}}}}}}}});
+    let world = bare_updates(vec![bare("one", 0)], ok.clone()).await;
+    let file = saved_bare(&world, &inside, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await.to_string();
+    assert!(!told.contains("not clear"), "{told}");
+    // One that the flow has and that no step uses already is told.
+    let mut idle = [bare("one", 0), bare("two", 0)];
+    for flow in &mut idle {
+        flow["properties"]["connectionReferences"]["idle"] = json!({"connectionName": "x"});
+    }
+    let world = bare_updates(vec![idle[0].clone()], ok.clone()).await;
+    let file = saved_bare(&world, &idle[1], |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await.to_string();
+    assert!(
+        told.contains("not clear which step uses the connection reference idle"),
+        "{told}"
+    );
+
+    let unsaid = |text: &str, uses: bool| {
+        let mut flow = bare(text, 0);
+        let fields = flow["properties"].as_object_mut().unwrap();
+        fields.remove("connectionReferences");
+        if !uses {
+            let actions = fields["definition"]["actions"].as_object_mut().unwrap();
+            actions.remove("Send");
+        }
+        flow
+    };
+    let world = bare_updates(vec![unsaid("one", true)], ok.clone()).await;
+    let file = saved_bare(&world, &unsaid("two", true), |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await.to_string();
+    assert!(told.contains("which connection that is"), "{told}");
+    let mut all = vec![unsaid("one", false); 6];
+    all.push(unsaid("two", false));
+    let world = bare_updates(all, ok).await;
+    let file = saved_bare(&world, &unsaid("two", false), |_| {});
+    approved_update(&world, &file, 0).await;
+    let made = changes(&world.flow).await;
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    assert!(
+        body["properties"].get("connectionReferences").is_none(),
+        "{body}"
+    );
+}
+
+/// A flow that is older than the database of its environment has no row. The file
+/// that `flow definition` saves of it names no organisation.
+#[tokio::test]
+async fn w54_a_flow_without_a_row_beside_a_database_takes_its_own_file() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    Mock::given(method("GET"))
+        .and(path(flow_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(bare("one", 0)))
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    rows_of_the_id(&world, json!([])).await;
+    takes(
+        &world.dataverse,
+        "GET",
+        &row_path(),
+        ResponseTemplate::new(404),
+    )
+    .await;
+    let file = saved_bare(&world, &bare("two", 0), |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["write"], "planned", "{told}");
+}
+
+/// Only here, and only where the service names the person: whoever else owns
+/// the flow is said in the plan.
+#[tokio::test]
+async fn w54_a_co_owner_changes_a_flow_without_a_row() {
+    let one = |id: &str, kind: &str, role: &str| {
+        json!({"name": id, "properties": {"roleName": role,
+            "principal": {"id": id, "type": kind}}})
+    };
+    let theirs = |text| {
+        let mut flow = bare(text, 0);
+        flow["properties"]["creator"]["objectId"] = json!(STRANGER);
+        flow
+    };
+    for (shares, may) in [
+        (vec![one(PERSON, "User", "CanEdit")], true),
+        (
+            vec![one(PERSON, "User", "CanEdit"), json!({"name": "x"})],
+            false,
+        ),
+        (vec![one(PERSON, "User", "CanView")], false),
+        (vec![one(PERSON, "Group", "CanEdit")], false),
+        (vec![one(PERSON, "User", "Owner")], false),
+        (vec![], false),
+    ] {
+        let world = bare_updates(vec![theirs("one")], ResponseTemplate::new(200)).await;
+        let mut all = vec![one(STRANGER, "User", "Owner")];
+        all.extend(shares);
+        let at = format!("{}/permissions", flow_path());
+        answer(&world.flow, &at, &[], 200, json!({"value": all})).await;
+        let file = saved_bare(&world, &theirs("two"), |_| {});
+        let told = update(&world, &file, &["--dry-run"], if may { 0 } else { 1 }).await;
+        let told = told.to_string();
+        let words = if may {
+            "you are a co-owner"
+        } else {
+            "somebody else owns"
+        };
+        assert!(told.contains(words), "{told}");
     }
 }
 

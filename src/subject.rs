@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::admin;
 use crate::commands::Session;
+use crate::connection;
 use crate::definition::{self, Definition};
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
@@ -298,9 +299,15 @@ impl Subject {
 
     /// All that was read of it, to keep before it goes.
     pub fn definition(&self, tenant: Guid) -> Definition {
+        // As `flow definition` has it, which asks no organisation about a flow of the
+        // flow service.
+        let organisation = match self.at.surface {
+            Surface::Service => None,
+            _ => self.at.organisation.clone(),
+        };
         let place = [
             ("environment", self.at.environment.clone()),
-            ("organisation", self.at.organisation.clone()),
+            ("organisation", organisation),
         ];
         let place = place.into_iter().filter_map(|(name, id)| Some((name, id?)));
         Definition::of(
@@ -321,6 +328,38 @@ impl Subject {
         Err(PaflowError::NotSent(
             "somebody else owns the flow, and only your own are changed".to_owned(),
         ))
+    }
+
+    /// The caller's own flow, or one without a row that they are a co-owner of.
+    /// Whoever that is not is refused as in `own`. Gives what was read last, and
+    /// whether somebody else owns it.
+    pub async fn own_or_shared(self, transport: &Transport) -> Result<(Self, bool)> {
+        let refused = match self.own() {
+            Ok(()) => return Ok((self, false)),
+            Err(refused) => refused,
+        };
+        if self.at.surface != Surface::Service {
+            return Err(refused);
+        }
+        let environment = self.at.environment.as_deref().unwrap_or_default();
+        let person = &self.at.caller;
+        if !connection::is_co_owner(transport, environment, &self.at.id, person).await? {
+            return Err(PaflowError::NotSent(
+                "somebody else owns the flow, and the service does not name you as a co-owner. A \
+                 share with a group does not count here"
+                    .to_owned(),
+            ));
+        }
+        // The read of the flow stays the last one.
+        let mut now = Self::read(transport, self.at.clone()).await?;
+        if now.fingerprint != self.fingerprint {
+            return Err(PaflowError::NotSent(
+                "the flow changed while it was read".to_owned(),
+            ));
+        }
+        now.in_service = self.in_service;
+        now.on_somewhere = self.on_somewhere;
+        Ok((now, true))
     }
 
     /// Only an ordinary cloud flow is changed. A row can state no kind, and then

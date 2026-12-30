@@ -180,37 +180,63 @@ def admin_enable(paflow):
     turned_on_and_off(paflow, "admin", "flow")
 
 
+def beside_the_time(content):
+    """A comparison without the time of the last change, which stands in the content on the flow service."""
+    return [one for one in content if one["path"] != "$.lastModifiedTime"]
+
+
 def one_text(content):
     """Whether a comparison names the text of one action, and nothing else."""
+    content = beside_the_time(content)
     return len(content) == 1 and content[0]["change"] == "changed" and re.fullmatch(
-        r"\$\.properties\.definition\.actions(\.\w+|\['[^']+'\])\.inputs", content[0]["path"]) is not None
+        r"\$(?:\.properties)?\.definition\.actions(\.\w+|\['[^']+'\])\.inputs", content[0]["path"]) is not None
 
 
-def replaced(paflow, file, other):
+WITH_ROW, WITHOUT_ROW = ("{env}", "workflow:{flow}"), ("{default_env}", "service:{bare_flow}")
+
+
+def replaced(paflow, file, other, flow=WITH_ROW, more=()):
     """The flow has the definition of `other`, and then that of `file`."""
-    flow = ("{env}", "workflow:{flow}")
+    same = {"same": True, "content": []} if flow == WITH_ROW else {"name": None, "state": None, "content": lambda content: not beside_the_time(content)}
     paflow("flow", "update", *flow, "--definition", file, "--dry-run")
-    # The digest holds the version of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
-    paflow("flow", "diff", *flow, other, shows={"same": True, "content": []})
+    # The digest holds the state of this plan. So if nobody had changed the flow by now, nobody has when it is replaced.
+    paflow("flow", "diff", *flow, other, shows=same)
     paflow("flow", "update", *flow, "--definition", file, "--yes", expect=3)
-    paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}")
-    paflow("flow", "diff", *flow, file, shows={"same": True, "content": []})
+    paflow("flow", "update", *flow, "--definition", file, "--yes", "--expect-digest", "{digest}", *more)
+    paflow("flow", "diff", *flow, file, shows=same)
     paflow("flow", "diff", *flow, other, shows={"same": False, "content": one_text})
     paflow("flow", "update", *flow, "--definition", file, "--yes", shows={"write": "not_needed"})
 
 
 def its_own_again(paflow):
     """The stop can have come after the flow had its own definition again."""
-    if not paflow("flow", "diff", "{env}", "workflow:{flow}", "{saved}")["results"]["same"]:
+    if not paflow("flow", "diff", *WITH_ROW, "{saved}")["results"]["same"]:
         replaced(paflow, "{saved}", "{changed}")
 
 
 @scenario(writes=True, undo=its_own_again)
 def flow_update(paflow):
     """The flow with a row must be off, and have one `Compose` action with a text in it. It has its own definition again afterwards."""
-    paflow("flow", "definition", "{env}", "workflow:{flow}", "--source", "dataverse", "--out", "{saved}")
+    paflow("flow", "definition", *WITH_ROW, "--source", "dataverse", "--out", "{saved}")
     replaced(paflow, "{changed}", "{saved}")
     replaced(paflow, "{saved}", "{changed}")
+
+
+ACCEPTED = ("--accept-unconditional",)
+
+
+def its_own_again_without_a_row(paflow):
+    found = paflow("flow", "diff", *WITHOUT_ROW, "{saved}")["results"]
+    if beside_the_time(found["content"]) or found["name"] or found["state"]:
+        replaced(paflow, "{saved}", "{changed}", WITHOUT_ROW, ACCEPTED)
+
+
+@scenario(writes=True, undo=its_own_again_without_a_row)
+def flow_update_without_row(paflow):
+    """The same for the flow without a row."""
+    paflow("flow", "definition", *WITHOUT_ROW, "--out", "{saved}")
+    replaced(paflow, "{changed}", "{saved}", WITHOUT_ROW, ACCEPTED)
+    replaced(paflow, "{saved}", "{changed}", WITHOUT_ROW, ACCEPTED)
 
 
 def co_owner(paflow, what):

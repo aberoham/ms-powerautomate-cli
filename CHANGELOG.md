@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `paflow flow update` also replaces the definition of a flow without a row in Dataverse, of your own or one that you are a co-owner of. The service does not
+  guard that against somebody else's change, so `--yes` also needs `--accept-unconditional`. A copy that can be put back is saved first.
 - `paflow run actions` leaves the time of a skipped action empty, where it said `0ms`, and says when actions have the same
   start, so that their order does not tell which ran first.
 - The note of `flow owners` names the service that says whether an account is enabled.
