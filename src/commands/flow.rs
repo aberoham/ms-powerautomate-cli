@@ -797,6 +797,9 @@ pub async fn disable(
         let moved = before.at.surface == Surface::Service || now.e_tag != before.e_tag;
         match now.flow.state {
             State::Off if moved => Found::AsIntended,
+            State::Unknown => {
+                Found::Unreadable("the service did not say whether the flow is on".to_owned())
+            }
             _ if now.fingerprint == before.fingerprint => Found::AsBefore,
             _ => Found::SomethingElse { ours: false },
         }

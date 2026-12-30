@@ -2392,6 +2392,31 @@ async fn w48_a_flow_without_a_row_is_turned_on_by_the_route_of_whoever_asks() {
     }
 }
 
+/// A word that this version does not know says neither on nor off.
+#[tokio::test]
+async fn w48_a_state_that_nobody_knows_after_the_change_leaves_it_open() {
+    for (what, from) in [("enable", "Stopped"), ("disable", "Started")] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, false).await;
+        let mut all = vec![Some(record(from)); 2 * 3];
+        all.push(Some(record("Resting")));
+        reads(&world.flow, &flow_path(), all).await;
+        let word = if what == "enable" { "start" } else { "stop" };
+        let at = format!("{}/{word}", flow_path());
+        takes(&world.flow, "POST", &at, ResponseTemplate::new(200)).await;
+        let args = ["flow", what, ENVIRONMENT, FLOW, "--json"];
+        let plan = document(&world.run(&[&args[..], &["--dry-run"]].concat()).await, 0);
+        let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+        let mut whole = [&args[..], &["--yes", "--expect-digest", digest]].concat();
+        if what == "enable" {
+            whole.push("--accept-unconditional");
+        }
+        let told = document(&world.run(&whole).await, 4);
+        assert_eq!(told["results"]["write"], "unknown", "{what}");
+        assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+}
+
 const GOING: &str = "08584000000000000000000000001CU02";
 
 fn run_path() -> String {

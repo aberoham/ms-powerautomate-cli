@@ -53,7 +53,9 @@ class Run:
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
         (self.raw / SAVED_CONTENT).unlink(missing_ok=True)
-        whole, (command, reference) = args[:4 + (args[0] == "admin")], changed(args)
+        # A run is named after its flow.
+        whole = args[:4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
+        command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
             surface = SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
