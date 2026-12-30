@@ -32,7 +32,7 @@ The number is usually in the message.
 | `ConsentRequired` | Nobody has agreed to the permission | Send [the request](admin-request.md) |
 | `ResourceNotOnRegistration`, `ResourceNotInTenant` | The registration does not ask for the service, or the tenant does not have it | See the table above |
 | `ClaimsChallenge` | Conditional Access wants a new sign-in | `paflow auth login` |
-| `Unauthorized` | The service refused the token. A read was tried again with a new one, a change was not | Sign in again. For Dataverse, ask whether you are a user of the environment |
+| `Unauthorized` | The service refused the token. A read is usually tried again with a new one, a change never | Sign in again. For Dataverse, ask whether you are a user of the environment |
 | `CallerNotAccepted` | That request needs a signed-in person, or an application | Use the other kind of sign-in |
 | `NotFoundOrHidden` | It does not exist, it is hidden from you, or it is on the other service | Check the id and the environment. `paflow flow list <environment> --source all` asks both services |
 | `EnvironmentNotFound` | No such environment, or it is hidden from you | `paflow env list` |
@@ -51,7 +51,7 @@ The number is usually in the message.
 | `TargetExists` | The file exists | Choose another name, or add `--force` |
 | `CredentialLockBusy`, `CredentialLockFailed` | Another `paflow` holds the lock on the sign-in, or the lock could not be made | Try again. Check that you may write to the folder that the message names |
 | `Interrupted` | Ctrl-C | If a change had been sent, look whether it was made |
-| `Unknown` | The service failed, or answered in a way that `paflow` does not know. `service_code` has its code, if it gave one | Try again later. If it stays, please report the code and the status |
+| `Unknown` | The service failed, or answered in a way that `paflow` does not know. `service_code` has its code, if it gave one that is a plain word | Try again later. If it stays, please report the code and the status |
 | `CommandFailed` | Anything else, such as a wrong argument | Read the message |
 
 Of a change ([safety.md](safety.md)):
@@ -67,9 +67,9 @@ Of a change ([safety.md](safety.md)):
 
 ## Exit codes
 
-**4** means that the command finished and its answer is not whole. `outcome.reasons` says what is missing. After a
-change, look at `write`, `answer` and `read` in the result: what was sent, what the service said, and what reading it back showed. Without a
-result, for example when it could not be printed, look at the flow. Do not repeat the command before that.
+**4** means that the command finished and something is missing or not certain. For a command that reads, `outcome.reasons` says what is
+missing. After a change, look at `write`, `answer` and `read` in the result: how it ended, what the service said, and what reading it back
+showed. Without a result, for example when it could not be printed, look at the flow. Do not repeat the command before that.
 
 **3** means that nobody approved a change, so nothing was changed.
 
