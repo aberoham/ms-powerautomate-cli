@@ -322,6 +322,9 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
 - **How many connections one person can have depends on the connector:** a second one of `shared_msnweather` is 403 `ApiConnectionLimitExceeded`, and
   `shared_conversionservice` took two.
 - `permissions` gives an id, a type and a role, and no name.
+- **An entry of `permissions` can name nobody.** Its `permissionType` is `AuthorizationDelegate` instead of `Principal`, it has a `roleName` such as `CanView`, an
+  `authorizationDelegate`, and no `principal` (Observed 2026-12-30, on a tenant that was not made for tests). What makes such an entry, and what the delegate holds, is not
+  known: Microsoft does not describe it, and the service refused six guesses at making one with `InvalidRequestContent`. The list is whole with it.
 
 ## The routes for administrators (2026-12-29)
 

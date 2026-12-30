@@ -3341,6 +3341,12 @@ async fn w54_a_flow_without_a_row_beside_a_database_takes_its_own_file() {
     assert_eq!(told["results"]["write"], "planned", "{told}");
 }
 
+/// A permission that names no principal (seen 2026-12-30).
+fn delegate() -> Value {
+    json!({"name": "d", "properties": {"permissionType": "AuthorizationDelegate",
+        "roleName": "CanView", "authorizationDelegate": {"id": "contoso-secret-part"}}})
+}
+
 /// Only here, and only where the service names the person: whoever else owns
 /// the flow is said in the plan.
 #[tokio::test]
@@ -3349,6 +3355,7 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
         json!({"name": id, "properties": {"roleName": role,
             "principal": {"id": id, "type": kind}}})
     };
+    let delegate = delegate();
     let theirs = |text| {
         let mut flow = bare(text, 0);
         flow["properties"]["creator"]["objectId"] = json!(STRANGER);
@@ -3357,9 +3364,12 @@ async fn w54_a_co_owner_changes_a_flow_without_a_row() {
     for (shares, may) in [
         (vec![one(PERSON, "User", "CanEdit")], true),
         (
-            vec![one(PERSON, "User", "CanEdit"), json!({"name": "x"})],
-            false,
+            vec![json!({"name": "x"}), one(PERSON, "User", "CanEdit")],
+            true,
         ),
+        (vec![delegate.clone(), one(PERSON, "User", "CanEdit")], true),
+        (vec![delegate], false),
+        (vec![json!({"name": "x"})], false),
         (vec![one(PERSON, "User", "CanView")], false),
         (vec![one(PERSON, "Group", "CanEdit")], false),
         (vec![one(PERSON, "User", "Owner")], false),
@@ -3476,7 +3486,7 @@ async fn with_shares(
                 "roleName": role, "principal": {"id": id, "type": "User"},
             }})
         };
-        let mut all = vec![one(&(OTHER, "Owner"))];
+        let mut all = vec![one(&(OTHER, "Owner")), delegate()];
         all.extend(now.lock().unwrap()[0].service.iter().map(one));
         ResponseTemplate::new(200).set_body_json(json!({"value": all}))
     };

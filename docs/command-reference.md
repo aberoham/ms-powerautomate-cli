@@ -116,7 +116,7 @@ Replace the definition of one flow of your own with a saved one, after showing a
 | `--dry-run` | Show the plan and its digest, and change nothing |
 | `--yes` | Approve the plan without being asked |
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
-| `--definition <FILE>` | The definition to put there: a file that 'flow definition' saved of this flow, as you changed it. Of a flow with a row in Dataverse, save it with '--source dataverse' |
+| `--definition <FILE>` | The definition to put there: a file that 'flow definition' saved of this flow, as you changed it. Of a flow with a row in Dataverse, save it with '--source dataverse'. A definition alone, as the designer or an export gives it, is refused |
 | `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
 | `--backup-dir <DIR>` | Save the copy in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
 

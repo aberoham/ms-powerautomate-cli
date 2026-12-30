@@ -1448,7 +1448,8 @@ plan and in the result.
     When the definition or the references came to be as asked and another part is not, it is `partially_applied`, or `changed_by_other` when the service refused
     or when nothing that was asked for is new. A refused request can move the time of the last
     change and nothing else (Observed 2026-12-30), and that is `rejected_unchanged`.
-  - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. A share with a
+  - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. To be
+    named is enough, whatever else is in the list. Not to be named counts only when the list is whole and each entry is understood. A share with a
     group does not count, because the answer does not tell who is in it. That a co-owner's request is taken is an Assumption: the tenant made for tests has nobody
     else to own a flow.
   - **No form for an administrator:** the administrative route answers 404 to a `PATCH` (Observed 2026-12-30).

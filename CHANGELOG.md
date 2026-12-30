@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.0-rc.10
+
+- `paflow flow update` no longer refuses a co-owner because the flow has another permission that names nobody.
+- `paflow flow owners` and `paflow admin flow owners` show such a permission as `AuthorizationDelegate` with its role, and no longer call the list
+  incomplete for it. A co-owner can be added to or removed from such a flow too.
+
 ## 0.1.0-rc.9
 
 - `paflow flow update` also replaces the definition of a flow without a row in Dataverse, of your own or one that you are a co-owner of. The service does not

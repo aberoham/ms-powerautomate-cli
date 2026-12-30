@@ -54,7 +54,8 @@ pub struct UpdateArgs {
         value_name = "FILE",
         help = "The definition to put there: a file that 'flow definition' saved of this flow, as \
                 you changed it. Of a flow with a row in Dataverse, save it with '--source \
-                dataverse'"
+                dataverse'. A definition alone, as the designer or an export gives it, is \
+                refused"
     )]
     definition: PathBuf,
     #[arg(
