@@ -18,7 +18,7 @@ command and the change.
    fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
 6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
-   not enough.
+   not enough. Without `--json`, standard output then gets one line: the result, the command and the flow.
 
 ## What the result means
 
@@ -88,7 +88,12 @@ approval. They need `paflow auth login --access admin-write` and an app registra
 Your role decides what the services let you change.
 
 **For a flow without a row in Dataverse, the copy saved before a deletion can lack the definition,** because the service gives an
-administrator a summary of the steps at most. The plan says what the copy will hold. Ask the owner for `paflow flow definition` first if you may want to know what the flow did.
+administrator a summary of the steps at most. The plan says what the copy will hold.
+**If you may want to know later what the flow did, save its definition before you delete it.** An owner or a co-owner of the flow can, with
+the command that the plan prints. If the owner has left, an administrator can first make somebody a co-owner, for example with
+`Set-AdminFlowOwnerRole` in PowerShell (Docs). **A co-owner can also change the flow and use the connections in it** (Docs), so choose
+who, and take it back if the flow stays. `paflow` does not do that for you. That a new co-owner can save the definition follows
+from their right to edit the flow (Derived).
 
 ## Turning a flow off
 

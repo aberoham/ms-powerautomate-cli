@@ -737,6 +737,12 @@ pub async fn disable(
 const UNGUARDED: &str = "this request carries no precondition; a change made after the last read \
                          is not detected";
 
+/// Names no id: what a service sent is never put into a command (section 7.4).
+const SAVE_FIRST: &str =
+    "To keep them, have an owner or a co-owner of the flow save it before you \
+                          delete it: paflow flow definition <environment> service:<flow> --out \
+                          <file>, with the environment and the flow of this plan";
+
 fn state_unknown() -> PaflowError {
     PaflowError::NotSent(
         "the service did not say in words that this version knows whether the flow is on"
@@ -831,16 +837,14 @@ pub async fn delete(
             ];
             match subject.told {
                 Told::Definition => {}
-                Told::Summary => warnings.push(
+                Told::Summary => warnings.push(format!(
                     "the administrative route did not give the flow's definition, so the saved \
-                     copy says what kinds of steps it had and not what they did"
-                        .to_owned(),
-                ),
-                Told::Nothing => warnings.push(
+                     copy says what kinds of steps it had and not what they did. {SAVE_FIRST}"
+                )),
+                Told::Nothing => warnings.push(format!(
                     "the administrative route did not give the flow's definition, and no summary \
-                     of it, so the saved copy says nothing of its steps"
-                        .to_owned(),
-                ),
+                     of it, so the saved copy says nothing of its steps. {SAVE_FIRST}"
+                )),
             }
             let on_service = at.surface == Surface::Service;
             let request = if on_service {

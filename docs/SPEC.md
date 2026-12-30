@@ -1340,9 +1340,44 @@ reads.
   administrator without a role in that organisation is refused by it. A flow without a row is changed by the
   administrative `stop` and `DELETE`, unconditionally as above. Those answered as the maker's do (Observed 2026-12-29).
   - The administrative route gives no definition of such a flow, so the copy saved before a deletion is only a summary, and
-    the plan says so. Refusing would leave an administrator with no way to remove it.
+    the plan says so, and how to keep the definition: an owner or a co-owner saves it first with `flow definition`. Refusing would leave
+    an administrator with no way to remove it.
   - The plan names the creator where the record states no owner.
   - Whether a flow has no row is established as in the table above.
+- **The result says once what was done.** Without `--json`, the plan of a change goes to standard error. Once a request was sent, and unless it is interrupted,
+  standard output gets one line with the result, the command and the flow, so that it can be kept without the plan.
+
+**Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
+has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
+plan and in the result.
+
+- **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else: the bytes of `--raw` do not say which tenant they
+  came from. So a flow whose definition only `--raw` can save (a duplicate key, a number that does not survive) cannot use the
+  option. The file is read with the limit of `flow diff`. Only a regular file is opened, and without waiting, so that a pipe
+  cannot hold up a deletion.
+- **Only for `admin flow delete`, and only where its copy would have no definition,** so for a flow without a row. For any other flow
+  the option is refused, because the copy has the definition as it is now.
+- **It must be of the same flow.** The file comes from the flow service. Its tenant, its environment and `ids.service` are there and are those of
+  the plan. An id is compared only with the id of its own kind (R-18). A file that states a row is refused. **What `content` says of
+  the environment, the flow and a row must not differ from that,** so that a file put together from two flows is refused. `content.definition`
+  is there. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
+- **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
+  says, so the plan says "a file that says it is of this flow", and when it says it was read. That time is printed only after it was
+  parsed, in the tool's own form; one that is no time refuses the file. **The time of the flow's last change does not tell whether the file is
+  old:** turning a flow off moves it (Observed 2026-12-29), and that has to come before a deletion.
+- **The file is read before the flow, in both plans,** so that the read of the flow stays the last thing before the request. The digest covers the
+  SHA-256 of the file. Its path is shown beside the target and is not in the digest. If the second read
+  finds other bytes or fails, the result is `not_sent`, exit 1. What happens to the file after that read is not noticed.
+- **It loosens nothing.** `--no-write` and the access level refuse before the file is opened. The flow must be off, the approval is
+  the same, and the copy is saved as before. The warning that the copy has no definition stays, and names the file instead of
+  saying how to make one.
+- **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for the secrets in it.
+  Those secrets, and a signed address of its trigger, go to the redactor when it is read. Nothing else of its content is printed.
+- **`saved_definition`, with `path`, `sha256` and `read_at`, is in the plan,** and so in every result that has one, from a dry run to
+  a change that failed. `saved_copy` stays beside it as it is. `doctor --for` does not open the file.
+
+To settle first: whether the kinds of steps in the administrator's summary can be compared with those in the file. That would catch
+an old file, which nothing above does.
 
 **Later, each when its question is answered.**
 
@@ -1600,6 +1635,7 @@ not be dropped without editing this table.
 | `w42` | The plan of an administrator's deletion says what the copy tells of the steps, and an unguarded one is accepted apart |
 | `w43` | An administrator's change needs Dataverse only where the environment has a database |
 | `w44` | A flow without a row is changed on the flow service only when Dataverse, asked for its id, answers in full and has none |
+| `w45` | The plan and the result each say once what was done, on one line whatever the flow is called |
 
 ### 9.3 Defects that look present in those projects today
 

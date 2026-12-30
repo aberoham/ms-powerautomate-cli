@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or
+  a co-owner runs first.
+- Without `--json`, the result of a change is one line on standard output, with the command and the flow. It used to repeat the
+  plan's description of the change.
+
 ## 0.1.0-rc.3
 
 The first version that changes anything: four commands turn a flow off or delete one, each by a plan that is approved. It has run

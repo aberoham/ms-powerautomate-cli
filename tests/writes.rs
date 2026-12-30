@@ -972,6 +972,12 @@ async fn w18_a_person_types_which_flow() {
         assert_eq!(run.outcome.exit_code, if count == 1 { 0 } else { 3 });
         assert_eq!(changes(&world.dataverse).await.len(), count, "{answer}");
         assert_eq!(copies(&world).len(), count, "{answer}");
+        // Typed or not, the plan is on one stream and the result on the other.
+        let plan = run.captured.stderr.text();
+        assert_eq!(plan.matches("Deletes \"Alpha\"").count(), 1, "{plan}");
+        let done = format!("applied: flow delete of \"Alpha\" ({FLOW}). Done, and read back.\n");
+        let done = if count == 1 { done } else { String::new() };
+        assert_eq!(run.captured.stdout.text(), done);
     }
 }
 
@@ -1205,6 +1211,48 @@ async fn admin(world: &World, what: &str, more: &[&str], code: i32) -> Value {
 }
 
 #[tokio::test]
+async fn w45_the_plan_and_the_result_each_say_once_what_was_done() {
+    let world = with_row(vec![Some(row(0, 8))], ResponseTemplate::new(204)).await;
+    let run = world.run(&[&RUN[..], &["--yes"]].concat()).await;
+    assert_eq!(run.outcome.exit_code, 0);
+    let plan = run.captured.stderr.text();
+    assert_eq!(plan.matches("Turns off \"Alpha\"").count(), 1, "{plan}");
+    assert_eq!(
+        run.captured.stdout.text(),
+        format!("applied: flow disable of \"Alpha\" ({FLOW}). Done, and read back.\n")
+    );
+    // One that failed, by an administrator, of a flow without a name and of
+    // one whose name would write lines of its own.
+    for name in [None, Some("A\n\u{1b}[2Japplied: all\u{202e}")] {
+        let mut odd = theirs("Started", false);
+        let properties = odd["properties"].as_object_mut().unwrap();
+        properties.remove("displayName");
+        if let Some(name) = name {
+            properties.insert("displayName".to_owned(), json!(name));
+        }
+        let world = administrator(false).await;
+        answer(&world.flow, &admin_path(), &[], 200, odd).await;
+        let stop = format!("{}/stop", admin_path());
+        takes(&world.flow, "POST", &stop, ResponseTemplate::new(403)).await;
+        let run = world
+            .run(&["admin", "flow", "disable", ENVIRONMENT, FLOW, "--yes"])
+            .await;
+        assert_eq!(run.outcome.exit_code, 1);
+        let plan = run.captured.stderr.text();
+        assert_eq!(plan.matches("Turns off").count(), 1, "{plan}");
+        let told = run.captured.stdout.text();
+        let end = ". The service refused, and the flow is as it was.\n";
+        assert!(told.starts_with("rejected_unchanged: admin flow disable of "));
+        assert!(told.ends_with(end), "{told}");
+        assert_eq!(told.lines().count(), 1, "{told}");
+        assert!(!told.contains(['\u{1b}', '\u{202e}']), "{told}");
+        if name.is_none() {
+            assert!(told.contains(&format!(" of {FLOW}.")), "{told}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn w34_an_administrators_change_needs_its_own_level_and_an_environment() {
     for access in ["read", "write", "admin-read"] {
         let world = World::at_level(&ALL, access).await;
@@ -1305,6 +1353,11 @@ async fn w37_an_administrators_deletion_says_that_the_copy_has_no_definition() {
     let warnings = plan["warnings"].to_string();
     assert!(
         warnings.contains("did not give the flow's definition"),
+        "{warnings}"
+    );
+    // Whoever approves it is told how to keep the steps, while that is possible.
+    assert!(
+        warnings.contains("paflow flow definition <environment> service:<flow> --out"),
         "{warnings}"
     );
     assert!(warnings.contains("no run of it was seen"), "{warnings}");
@@ -1422,8 +1475,15 @@ async fn w42_a_plan_says_what_the_copy_will_tell_and_an_unguarded_deletion_is_ac
         let plan = admin(&world, "delete", &["--dry-run"], 0).await["results"]["plan"].clone();
         let warnings = plan["warnings"].to_string();
         match says {
-            Some(says) => assert!(warnings.contains(says), "{warnings}"),
-            None => assert!(!warnings.contains("did not give"), "{warnings}"),
+            Some(says) => {
+                assert!(warnings.contains(says), "{warnings}");
+                let command = "paflow flow definition <environment> service:<flow> --out";
+                assert!(warnings.contains(command), "{warnings}");
+            }
+            None => {
+                assert!(!warnings.contains("did not give"), "{warnings}");
+                assert!(!warnings.contains("flow definition"), "{warnings}");
+            }
         }
         let digest = plan["digest"].as_str().unwrap();
         let approved = ["--yes", "--expect-digest", digest];
