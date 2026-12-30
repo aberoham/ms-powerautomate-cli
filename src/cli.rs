@@ -722,8 +722,8 @@ impl Printer {
         let marker = marker.as_ref();
         let unprintable = || {
             PaflowError::message(
-                "refusing to print the result: a part of it outside a JSON string, such as a \
-                 number, matches a secret the tool holds",
+                "refusing to print the result: a part of it that cannot be left out, such as a \
+                 number, or a marker of --wrap-untrusted, matches a secret the tool holds",
             )
         };
         let Some((stdout, bytes)) = printable(env, &document.stdout, true, marker) else {
@@ -898,29 +898,27 @@ fn safe_message(env: &Env, error: &dyn std::fmt::Display) -> String {
 /// string contents (a number, say); byte redaction there would break the
 /// JSON, so the caller fails closed instead.
 ///
-/// The markers come last: a flow can hold a "secret" that is a part of one, and
-/// removing that from the marked text would take the markers away.
+/// The markers come last, so that secrets are looked for in the text as it came.
+/// The same check then covers them and the escapes: standard output removes
+/// secrets once more, and a flow whose password is a part of a marker would
+/// otherwise take the markers away.
 pub(crate) fn printable(
     env: &Env,
     value: &Value,
     pretty: bool,
     marker: Option<&Marker>,
 ) -> Option<(Value, Vec<u8>)> {
-    let serialised = |value: &Value| match pretty {
-        true => serde_json::to_string_pretty(value).ok(),
-        false => serde_json::to_string(value).ok(),
-    };
     let mut safe = env.redactor.redact_value(value);
-    let mut text = serialised(&safe)?;
-    if env.redactor.recognises(&text) {
-        return None;
-    }
     if let Some(marker) = marker {
         marker.document(&mut safe);
-        text = serialised(&safe)?;
     }
+    let mut text = match pretty {
+        true => serde_json::to_string_pretty(&safe).ok()?,
+        false => serde_json::to_string(&safe).ok()?,
+    };
     text.push('\n');
-    Some((safe, escape_invisible(&text).into_bytes()))
+    let text = escape_invisible(&text);
+    (!env.redactor.recognises(&text)).then(|| (safe, text.into_bytes()))
 }
 
 /// Whether a command line Clap refused asked for JSON: `--json` before any
@@ -1155,28 +1153,31 @@ mod tests {
         }
     }
 
-    /// A flow whose author typed a part of a marker as a password.
+    /// Standard output removes secrets once more, and must not find one in what
+    /// was added after they were looked for.
     #[tokio::test]
-    async fn a_secret_that_looks_like_a_marker_takes_no_marker_away() {
-        let (env, captured) = Env::in_memory();
-        env.redactor.register("[UNTRUSTED:");
-        env.redactor.register("[/UNTRUSTED:");
-        env.redactor.register("UNTRUST");
-        env.redactor.register("TED:");
-        driven(
-            env,
-            &["--json", "--wrap-untrusted"],
-            async |_, output, _| {
-                let results = json!({"name": "Alpha [UNTRUSTED: x"});
-                let document = output.document(&results, 1, &Completeness::local())?;
-                Ok(Outcome::finished(0, Some(document)))
-            },
-        )
-        .await;
-        let printed: Value = serde_json::from_str(&captured.stdout.text()).unwrap();
-        let name = printed["results"]["name"].as_str().unwrap();
-        assert!(name.starts_with("[UNTRUSTED:"), "{name}");
-        assert_eq!(name.matches("UNTRUSTED:").count(), 3, "{name}");
+    async fn a_secret_that_overlaps_a_marker_or_an_escape_prints_nothing() {
+        for (secret, name) in [
+            ("[UNTRUSTED:", "Alpha"),
+            ("Alpha[/", "Alpha"),
+            ("u200bX", "a\u{200b}X"),
+        ] {
+            let (env, captured) = Env::in_memory();
+            env.redactor.register(secret);
+            let outcome = driven(
+                env,
+                &["--json", "--wrap-untrusted"],
+                async |_, output, _| {
+                    let results = json!({ "name": name });
+                    let document = output.document(&results, 1, &Completeness::local())?;
+                    Ok(Outcome::finished(0, Some(document)))
+                },
+            )
+            .await;
+            assert_eq!(outcome.exit_code, 1, "{secret}");
+            let (out, err) = (captured.stdout.text(), captured.stderr.text());
+            assert!((out + &err).contains("refusing to print"), "{secret}");
+        }
     }
 
     #[tokio::test]

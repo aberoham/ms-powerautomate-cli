@@ -1408,7 +1408,8 @@ someone else.
   run, so that text inside a flow's description cannot close them. `SKILL.md` tells agents to set
   `PAFLOW_WRAP_UNTRUSTED=1`. **Everything is marked except what is known to be harmless:** a GUID, a time, one plain word in a field
   that holds a state or an id, what `covers` says in the `outcome`, and the code of a failed command. So a field that is new is marked until somebody has looked
-  at it, and some of the tool's own sentences are marked too, because they name a flow. Not marked: the names of fields
+  at it, and some of the tool's own sentences are marked too, because they name a flow.
+  When a registered secret matches a part of a marker, nothing is printed: removing the secret would take the marker away. Not marked: the names of fields
   inside a definition, standard error apart from the scope of `--results-only`, tables, and files.
 
 ### 7.5 Secrets and files

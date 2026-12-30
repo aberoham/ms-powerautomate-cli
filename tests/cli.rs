@@ -22,6 +22,7 @@ const VARIABLES: &[&str] = &[
     "PAFLOW_TIMEOUT",
     "PAFLOW_NO_INPUT",
     "PAFLOW_NO_WRITE",
+    "PAFLOW_WRAP_UNTRUSTED",
     "PAFLOW_TRACE",
     "PAFLOW_CA_BUNDLE",
     "PAFLOW_TOKEN_STORE",
@@ -32,6 +33,38 @@ fn the_scrubbed_variables_cover_every_flag_variable() {
     for name in ms_powerautomate_cli::env::FLAG_VARIABLES {
         assert!(VARIABLES.contains(name), "{name}");
     }
+}
+
+/// A variable that is read but not in that list never reaches a real run.
+#[test]
+fn every_variable_that_the_code_reads_is_taken_from_the_environment() {
+    let source = include_str!("../src/cli.rs");
+    let mut names: Vec<&str> = source
+        .split(['"', '`', ' ', '=', ']'])
+        .filter(|word| word.starts_with("PAFLOW_") && !word.starts_with("PAFLOW_BUILD_"))
+        .filter(|word| word.bytes().all(|b| b.is_ascii_uppercase() || b == b'_'))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    assert!(names.len() >= 12, "{names:?}");
+    for name in names {
+        let known = ms_powerautomate_cli::env::FLAG_VARIABLES.contains(&name);
+        assert!(known, "{name}");
+    }
+}
+
+#[test]
+fn the_variable_for_markers_works_in_the_program_itself() {
+    let run = |value: &str| {
+        let output = paflow()
+            .env("PAFLOW_WRAP_UNTRUSTED", value)
+            .args(["flow", "nothing", "--json"])
+            .assert()
+            .code(1);
+        String::from_utf8(output.get_output().stdout.clone()).unwrap()
+    };
+    assert!(run("1").contains("[UNTRUSTED:"));
+    assert!(!run("0").contains("[UNTRUSTED:"));
 }
 
 fn paflow() -> Command {
