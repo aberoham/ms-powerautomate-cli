@@ -843,6 +843,20 @@ async fn runs_that_started_together_come_in_any_order() {
         assert_eq!(text.stdout.text().contains(", mixed"), mixed);
         assert_eq!(text.stderr.text().contains("note: mixed"), mixed);
     }
+    // The status of one of them is not known.
+    let world = with_runs(200, runs(&[("09.1", good), ("09", "Contoso")])).await;
+    let shown = run(&world, &args, 0).await;
+    assert_eq!(column(&shown, "recent_runs")[0]["mixed"], true);
+    // Eleven at once: the one that was not read can be the last, and have failed.
+    for (oldest, mixed) in [("09", true), ("07", false)] {
+        let mut eleven = vec![("09.5", good); 9];
+        eleven.extend([(oldest, good), (oldest, failed)]);
+        let world = with_runs(200, runs(&eleven)).await;
+        let shown = run(&world, &args, 0).await;
+        let recent = &column(&shown, "recent_runs")[0];
+        assert_eq!(recent["more"], true);
+        assert_eq!(recent["mixed"], mixed, "{recent}");
+    }
     // Small steps that add up are no small step.
     let steps = runs(&[("01", good), ("01.6", good), ("02.2", good)]);
     let world = with_runs(200, steps).await;

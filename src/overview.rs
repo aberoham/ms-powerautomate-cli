@@ -23,8 +23,9 @@ pub const RECENT: usize = 10;
 /// How long the flow service keeps a run (Docs).
 pub const KEPT_DAYS: u32 = 30;
 
-/// Runs that start nearly together come in no strict order (Observed 2026-12-30:
-/// within a millisecond). Less than this apart is together.
+/// Runs that start nearly together come in no strict order. Within a millisecond
+/// that was seen (2026-12-30). That a second is enough, and not too much, is an
+/// Assumption. Less than this apart is together.
 const TOGETHER: jiff::SignedDuration = jiff::SignedDuration::from_secs(1);
 
 pub enum Chosen {
@@ -36,7 +37,8 @@ pub enum Chosen {
 #[derive(Debug, Clone)]
 pub struct Recent {
     pub last: Option<Run>,
-    /// Whether a run that started together with the last one ended differently.
+    /// Whether others started together with the last one, and not all of them are
+    /// known to have ended as it did.
     pub mixed: bool,
     pub read: usize,
     /// Those that failed or took too long.
@@ -143,12 +145,17 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
     }
     let last = last_of(&found.rows)?;
     let mixed = last.is_some_and(|last| {
-        let start = last.course.start();
-        found.rows.iter().any(|run| {
-            let both = start.zip(run.course.start());
+        let with_it = |run: &&Run| {
+            let both = last.course.start().zip(run.course.start());
             both.is_some_and(|(last, one)| last.duration_since(one) < TOGETHER)
-                && run.course.status != last.course.status
-        })
+        };
+        let together: Vec<&Run> = found.rows.iter().filter(with_it).collect();
+        // Where all that was read started together, there can be more of them, and
+        // a later one.
+        let cut = found.outcome.limited && together.len() == found.rows.len();
+        cut || together
+            .iter()
+            .any(|run| run.course.status != last.course.status)
     });
     let last = last.cloned();
     let unknown = |run: &&Run| run.course.status == Status::Unknown;
