@@ -665,6 +665,7 @@ class Recording(Folder):
         for path, rows, kept in [
                 (f"{flow}/permissions?x=1", [row("a", "Owner"), row("b", "CanEdit"), row("c", "CanEdit")], 3),
                 ("/api/data/v9.2/systemusers?$filter=x", [{"systemuserid": "a", "fullname": "A"}, {"systemuserid": "b", "fullname": "B"}], 2),
+                ("/api/data/v9.2/teams?$filter=x", [{"teamid": "a", "name": "A"}, {"teamid": "b", "name": "B"}], 2),
                 (flow.replace("/flows/f", "/v2/flows"), [{"name": "a"}, {"name": "b"}], 1)]:
             # And not in the next read of the same step either.
             for _ in range(2):

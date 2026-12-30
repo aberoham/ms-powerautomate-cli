@@ -3362,18 +3362,24 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
     assert!(message.contains("did not say in full"), "{message}");
 
     // Whose connections somebody could use has to be known, or that there are none.
-    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
-    let mut silent = row(1, 7);
-    silent["_ownerid_value"] = json!(STRANGER);
-    Mock::given(method("GET"))
-        .and(path(row_path()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(silent))
-        .with_priority(1)
-        .mount(&world.dataverse)
-        .await;
-    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
-    let message = told["error"]["message"].to_string();
-    assert!(message.contains("which connections"), "{message}");
+    for silent in [
+        json!({"definition": {}}),
+        json!({"definition": {}, "connectionReferences": {"shared_a": null}}),
+    ] {
+        let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+        let mut flow = row(1, 7);
+        flow["_ownerid_value"] = json!(STRANGER);
+        flow["clientdata"] = json!(json!({ "properties": silent }).to_string());
+        Mock::given(method("GET"))
+            .and(path(row_path()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+            .with_priority(1)
+            .mount(&world.dataverse)
+            .await;
+        let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains("which connections"), "{message}");
+    }
 
     // Whoever has it is a part of what was approved.
     let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;

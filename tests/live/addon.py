@@ -169,7 +169,7 @@ class Recorder:
         if self.runs and re.search(f"/flows/{re.escape(self.runs)}/", path, re.I):
             return
         # Who has a flow is the point of these, and `paflow` asks for one flow, or for people by their ids.
-        if re.search(r"/flows/[^/]+/permissions$|/systemusers$", path, re.I):
+        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams)$", path, re.I):
             return
         asked = sorted(pair for pair in query.split("&") if "token" not in pair.partition("=")[0].lower())
         seen = self.kinds.setdefault((step, path, *asked), set())

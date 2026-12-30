@@ -198,7 +198,8 @@ plan shows the name that Dataverse has for it. **Read that name before you appro
 - Taking it back leaves what a team, a security role or an app gives them, what they changed, and whom they gave the flow to.
 
 `applied` means that both services show the co-owner, or neither does any more, and that everybody else has the flow as before.
-No copy is saved: the result has the id of the person, and the other command undoes it.
+No copy is saved: the result has the id of the person, and the other command undoes it, except that an account
+that is disabled is not added again.
 
 ## Bringing back a deleted flow
 

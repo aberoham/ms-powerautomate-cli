@@ -199,9 +199,18 @@ async fn play(
 ) -> Result<(i32, Value, String), String> {
     let words = step["args"].as_array().unwrap();
     let changes = words.iter().any(|word| {
-        ["disable", "enable", "delete", "restore", "cancel", "update"]
-            .map(Some)
-            .contains(&word.as_str())
+        [
+            "disable",
+            "enable",
+            "delete",
+            "restore",
+            "cancel",
+            "update",
+            "add-co-owner",
+            "remove-co-owner",
+        ]
+        .map(Some)
+        .contains(&word.as_str())
     });
     let admin = step["args"][0] == "admin";
     let level = match (admin, changes) {

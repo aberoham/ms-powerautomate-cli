@@ -1455,7 +1455,7 @@ back. Built 2026-12-30, and not yet run live.
   owner is refused, and so is anybody who has the flow in another way: a share with fewer rights is called `CanEdit` too.
 - **For adding, Dataverse has to say which connections the flow uses,** or that it uses none.
 - **No copy is saved before a co-owner is removed.** Nothing of the flow's content goes. The plan, which is in the result, has the person's id, and
-  `add-co-owner` gives the same share again.
+  `add-co-owner` gives the same share again, unless the account is disabled by then.
 - `applied` needs both services to show it, and everybody else as they were. A share that only one of them shows is waited for, and is
   `changed_by_other` at the deadline.
 - **There is no form for makers,** and none for a flow without a row: with a person neither was tried. That the permission `User` of the
