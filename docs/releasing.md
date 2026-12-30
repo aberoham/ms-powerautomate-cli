@@ -2,8 +2,11 @@
 
 Pushing a tag `v<version>` that matches `Cargo.toml` starts `.github/workflows/release.yml`. It runs the
 tests and the public-data lint, builds five archives, signs and notarizes the two for macOS, attests where
-all of them came from, and publishes them. A version with a hyphen, such as `0.1.0-rc.1`, becomes a
+all of them came from, and publishes them. A version with a hyphen becomes a
 pre-release.
+
+**Versions** are plain semantic versions: a new feature raises the second number, a fix the third, and below 1.0.0 a new second number can also change
+something that people rely on. There is no `-rc` in front of each. One is for a version that somebody should really try first.
 
 ## Check a download
 
@@ -22,7 +25,7 @@ codesign --verify --strict --check-notarization paflow      # macOS
    see that it passed before you tell anyone.
 5. In [aberoham/homebrew-tap](https://github.com/aberoham/homebrew-tap), run the workflow **Update Paflow
    Formula**. It finds a stable release by itself on weekdays; a pre-release needs its tag.
-6. Set the version on `main` to the next one with `-dev` behind it, such as `0.1.0-rc.5-dev`, so that a build from
+6. Set the version on `main` to the next one with `-dev` behind it, such as `0.3.0-dev`, so that a build from
    `main` does not call itself the release.
 
 **If a step fails,** read why, then run the failed jobs again; the unsigned archives are kept for that. If only the last step

@@ -1854,8 +1854,9 @@ and evidence. `tests/documents.rs` compares them with the code. There is no manu
 `--help` say, and neither the archives nor the Homebrew formula carry one.
 
 **CI and release** are copied from `spo`: Linux, macOS and Windows; `clippy -D warnings`;
-`cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions stay
-pre-releases until the read commands have been used on a tenant that was not made for tests.
+`cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions were
+pre-releases until the read commands had been used on a tenant that was not made for tests. They have been, so 0.2.0 is the first plain version
+([releasing.md](releasing.md)).
 
 **New dependencies** beyond `spo`'s: none expected.
 
@@ -1979,8 +1980,8 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 ### After phase 5
 
-The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Until the reads
-have been used on a tenant that was not made for tests, every version is a pre-release (section 10).
+The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Which
+versions are pre-releases is in section 10.
 
 ### Phase 6: finishing what there is
 
