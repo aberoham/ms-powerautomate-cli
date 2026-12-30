@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::cli::Outcome;
 use crate::commands::flow::{need_to_change, state_unknown, EnableArgs, UNGUARDED};
 use crate::commands::{Options, Session};
+use crate::connection;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::flow::{State, Surface};
@@ -42,6 +43,12 @@ pub async fn enable(
         subject.ordinary()?;
         subject.own()?;
         match subject.flow.state {
+            State::Off if subject.on_somewhere => {
+                return Err(PaflowError::NotSent(
+                    "the reads do not agree whether the flow is off, so it is not plainly off"
+                        .to_owned(),
+                ))
+            }
             State::Off => {}
             State::On => {
                 let title = subject.title();
@@ -73,6 +80,15 @@ pub async fn enable(
                     .to_owned(),
             );
         }
+        // Whoever approves has to know what the runs can reach.
+        let mut target = subject.target();
+        match connection::named_in(at.surface, subject.raw()) {
+            Some(names) if names.is_empty() => target.push(("connections", "none".to_owned())),
+            Some(names) => target.push(("connections", names.join(", "))),
+            None => {
+                warnings.push("the service did not say which connections the flow uses".to_owned())
+            }
+        }
         let request = if on_service {
             warnings.push(UNGUARDED.to_owned());
             let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
@@ -85,7 +101,7 @@ pub async fn enable(
         let input = PlanInput {
             command,
             request,
-            target: subject.target(),
+            target,
             fingerprint: subject.fingerprint.clone(),
             effects: vec![format!(
                 "Turns on {}. Its triggers start runs again, and these use the flow's connections.",

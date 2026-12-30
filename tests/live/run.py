@@ -59,6 +59,8 @@ class Run:
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
+            # One plan, one change: the same command again gets no second one.
+            self.checked.discard(whole)
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)

@@ -209,6 +209,28 @@ fn unless_stopped(error: PaflowError, surface: Surface, session: &Session) -> Re
     }
 }
 
+/// The connections that a stored flow names, for a plan. `None` when its record
+/// does not say.
+pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
+    let record: Value = serde_json::from_slice(raw).ok()?;
+    let content: Value = match surface {
+        Surface::Service => record["properties"].clone(),
+        _ => serde_json::from_str::<Value>(record["clientdata"].as_str()?).ok()?["properties"]
+            .clone(),
+    };
+    let mut names = Vec::new();
+    for (key, one) in content["connectionReferences"].as_object()? {
+        let found = Use::read(key, one, surface);
+        let connector = found.connector?;
+        names.push(match found.reference.or(found.connection) {
+            Some(by) => format!("{connector} ({by})"),
+            None => format!("{connector} (nothing is bound to it)"),
+        });
+    }
+    names.sort();
+    Some(names)
+}
+
 /// The connections that a flow names, and whether each can be used.
 pub async fn of_flow(
     session: &Session,

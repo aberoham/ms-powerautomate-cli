@@ -61,7 +61,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -129,14 +129,119 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+         "Made-up name 6": {
+          "inputs": {
+           "interval": {
+            "count": 15,
+            "unit": "Minute"
+           }
+          },
+          "runAfter": {},
+          "type": "Wait"
+         }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "parameters": {
+         "Made-up name 3": {
+          "defaultValue": {},
+          "type": "Object"
+         },
+         "Made-up name 4": {
+          "defaultValue": {},
+          "type": "SecureObject"
+         }
+        },
+        "triggers": {
+         "Made-up name 5": {
+          "inputs": {
+           "schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+           }
+          },
+          "kind": "Button",
+          "type": "Request"
+         }
+        }
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Wait"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -167,13 +272,13 @@
         "clientTrackingId": "08580000000000000000000000001CU01"
        },
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Running",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -194,7 +299,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -235,7 +340,7 @@
        "name": "Made-up name 2",
        "owner": "00000000-0000-4000-8000-000000000011",
        "run": "08580000000000000000000000001CU01",
-       "started": "2026-01-01T00:00:07.0000000Z",
+       "started": "2026-01-01T00:00:06.0000000Z",
        "state": "running"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
@@ -309,7 +414,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -377,14 +482,119 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+         "Made-up name 6": {
+          "inputs": {
+           "interval": {
+            "count": 15,
+            "unit": "Minute"
+           }
+          },
+          "runAfter": {},
+          "type": "Wait"
+         }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "parameters": {
+         "Made-up name 3": {
+          "defaultValue": {},
+          "type": "Object"
+         },
+         "Made-up name 4": {
+          "defaultValue": {},
+          "type": "SecureObject"
+         }
+        },
+        "triggers": {
+         "Made-up name 5": {
+          "inputs": {
+           "schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+           }
+          },
+          "kind": "Button",
+          "type": "Request"
+         }
+        }
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Wait"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -415,13 +625,13 @@
         "clientTrackingId": "08580000000000000000000000001CU01"
        },
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Running",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -442,7 +652,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -488,7 +698,7 @@
        "name": "Made-up name 2",
        "owner": "00000000-0000-4000-8000-000000000011",
        "run": "08580000000000000000000000001CU01",
-       "started": "2026-01-01T00:00:07.0000000Z",
+       "started": "2026-01-01T00:00:06.0000000Z",
        "state": "running"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
@@ -564,7 +774,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -632,14 +842,119 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+         "Made-up name 6": {
+          "inputs": {
+           "interval": {
+            "count": 15,
+            "unit": "Minute"
+           }
+          },
+          "runAfter": {},
+          "type": "Wait"
+         }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "parameters": {
+         "Made-up name 3": {
+          "defaultValue": {},
+          "type": "Object"
+         },
+         "Made-up name 4": {
+          "defaultValue": {},
+          "type": "SecureObject"
+         }
+        },
+        "triggers": {
+         "Made-up name 5": {
+          "inputs": {
+           "schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+           }
+          },
+          "kind": "Button",
+          "type": "Request"
+         }
+        }
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Wait"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -670,13 +985,13 @@
         "clientTrackingId": "08580000000000000000000000001CU01"
        },
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Running",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -697,7 +1012,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -755,7 +1070,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -823,14 +1138,119 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+         "Made-up name 6": {
+          "inputs": {
+           "interval": {
+            "count": 15,
+            "unit": "Minute"
+           }
+          },
+          "runAfter": {},
+          "type": "Wait"
+         }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "parameters": {
+         "Made-up name 3": {
+          "defaultValue": {},
+          "type": "Object"
+         },
+         "Made-up name 4": {
+          "defaultValue": {},
+          "type": "SecureObject"
+         }
+        },
+        "triggers": {
+         "Made-up name 5": {
+          "inputs": {
+           "schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+           }
+          },
+          "kind": "Button",
+          "type": "Request"
+         }
+        }
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Wait"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -861,13 +1281,13 @@
         "clientTrackingId": "08580000000000000000000000001CU01"
        },
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Running",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -888,7 +1308,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -926,13 +1346,13 @@
        },
        "endTime": "2026-01-01T00:00:08.0000000Z",
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Cancelled",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -953,7 +1373,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -999,7 +1419,7 @@
        "name": "Made-up name 2",
        "owner": "00000000-0000-4000-8000-000000000011",
        "run": "08580000000000000000000000001CU01",
-       "started": "2026-01-01T00:00:07.0000000Z",
+       "started": "2026-01-01T00:00:06.0000000Z",
        "state": "running"
       },
       "tenant": "00000000-0000-4000-8000-000000000002",
@@ -1074,7 +1494,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1142,14 +1562,15 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -1181,13 +1602,13 @@
        },
        "endTime": "2026-01-01T00:00:08.0000000Z",
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Cancelled",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -1208,7 +1629,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },
@@ -1232,7 +1653,7 @@
     },
     "results": {
      "code": null,
-     "duration_ms": 1000,
+     "duration_ms": 2000,
      "ended_at": "2026-01-01T00:00:08.0000000Z",
      "error": null,
      "flow": {
@@ -1241,7 +1662,7 @@
      },
      "id": "08580000000000000000000000001CU01",
      "raw_status": "Cancelled",
-     "started_at": "2026-01-01T00:00:07.0000000Z",
+     "started_at": "2026-01-01T00:00:06.0000000Z",
      "status": "cancelled",
      "tracking_id": "08580000000000000000000000001CU01",
      "trigger": "manual"
@@ -1308,7 +1729,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:05.0000000Z",
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1376,14 +1797,119 @@
        },
        "flowFailureAlertSubscribed": true,
        "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:04.0000000Z",
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],
-       "state": "Started",
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:04.0000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+         "Made-up name 6": {
+          "inputs": {
+           "interval": {
+            "count": 15,
+            "unit": "Minute"
+           }
+          },
+          "runAfter": {},
+          "type": "Wait"
+         }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "parameters": {
+         "Made-up name 3": {
+          "defaultValue": {},
+          "type": "Object"
+         },
+         "Made-up name 4": {
+          "defaultValue": {},
+          "type": "SecureObject"
+         }
+        },
+        "triggers": {
+         "Made-up name 5": {
+          "inputs": {
+           "schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+           }
+          },
+          "kind": "Button",
+          "type": "Request"
+         }
+        }
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Wait"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowSuspensionReason": "None",
+       "flowSuspensionReasonDetails": "",
+       "flowTriggerUri": "https://service-1.contoso.example/start",
+       "installationStatus": "Uninstalled",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:07.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
        "triggerSchema": {
         "properties": {},
         "required": [],
@@ -1415,13 +1941,13 @@
        },
        "endTime": "2026-01-01T00:00:08.0000000Z",
        "isAborted": false,
-       "startTime": "2026-01-01T00:00:07.0000000Z",
+       "startTime": "2026-01-01T00:00:06.0000000Z",
        "status": "Cancelled",
        "trigger": {
         "correlation": {
          "clientTrackingId": "08580000000000000000000000001CU01"
         },
-        "endTime": "2026-01-01T00:00:06.000000Z",
+        "endTime": "2026-01-01T00:00:05.0000000Z",
         "inputsLink": {
          "contentHash": {
           "algorithm": "md5",
@@ -1442,7 +1968,7 @@
          "contentVersion": "made-up-token-2",
          "uri": "https://default000000000000400080000000000000.02.environment.api.powerplatformusercontent.com/contents/2"
         },
-        "startTime": "2026-01-01T00:00:06.000000Z",
+        "startTime": "2026-01-01T00:00:05.0000000Z",
         "status": "Succeeded"
        }
       },

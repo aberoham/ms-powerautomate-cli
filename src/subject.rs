@@ -369,7 +369,7 @@ impl Subject {
 }
 
 /// The flow service names an owner beside the creator in some records only.
-pub fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
+fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
     match surface {
         Surface::Service => flow
             .owner_in_entra

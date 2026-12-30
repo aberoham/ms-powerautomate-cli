@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::{
-    need_on_copy, need_on_service, open_on_copy, open_on_service, read_on_service,
+    need_on_copy, need_on_service, open_on_copy, open_on_service, read_to_change_a_run,
 };
 use crate::commands::{cancel, finish, finish_as, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
@@ -154,7 +154,7 @@ pub struct CancelArgs {
 impl CancelArgs {
     pub fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef, RunId, Need)> {
         let (flow, run) = split(&self.target, "a run")?;
-        let (place, flow, need) = read_on_service(flow, target)?;
+        let (place, flow, need) = read_to_change_a_run(flow, target)?;
         Ok((place, flow, RunId::parse(run)?, need))
     }
 }

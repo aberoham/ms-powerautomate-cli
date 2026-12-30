@@ -406,20 +406,27 @@ pub fn need_on_service(words: &[String], target: Target) -> Result<Need> {
     }
 }
 
-/// The same for a change: no default stands in for the environment.
-pub fn read_on_service(
+/// The same for a change to one of its runs: no default stands in for the
+/// environment, and the flow is looked up as for every change.
+pub fn read_to_change_a_run(
     words: &[String],
     target: Target,
 ) -> Result<(EnvironmentRef, FlowRef, Need)> {
     let (place, flow) = read_flow(words, target, Target::typed)?;
-    let read = match need_of_one(&place, &flow, Some(Surface::Service))? {
-        Some(need) => need,
-        None => need(&place, Some(Surface::Service))?,
-    };
-    let need = match read {
-        Need::All(groups) => Need::Change(groups),
-        other => other,
-    };
+    if let EnvironmentRef::Organisation(_) = place {
+        return Err(PaflowError::message(
+            "org:<host> has Dataverse alone, and only the flow service holds runs",
+        ));
+    }
+    // Where the environment has a database, Dataverse is asked as well.
+    let need = Need::Change(match flow::native(&flow) {
+        Some(Surface::Dataverse) => &[
+            ENVIRONMENTS,
+            &[ResourceName::FlowService],
+            &[ResourceName::Dataverse],
+        ],
+        _ => &[ENVIRONMENTS, &[ResourceName::FlowService]],
+    });
     Ok((place, flow, need))
 }
 

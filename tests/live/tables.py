@@ -434,7 +434,7 @@ WRITE = {
         "effects": ["told"], "warnings": ["told"],
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
                    "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
-                   "run": "run", "started": "time"},
+                   "run": "run", "started": "time", "connections": {"none"}},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}

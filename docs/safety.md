@@ -12,13 +12,13 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, turning a flow on and cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
 4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
    fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
-6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
+6. **It reads the flow, or the run, again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
    not enough. Without `--json`, standard output then gets one line: the result, the command and the flow.
 
 ## What the result means
@@ -32,9 +32,9 @@ stands between typing such a command and the change.
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
-| `rejected_unchanged` | the service refused, and the flow is as it was | 1 |
-| `not_applied` | the service accepted, and the flow is still as it was | 4 |
-| `changed_by_other` | the flow is not as it was, and this request may not be the reason | 4 |
+| `rejected_unchanged` | the service refused, and the flow or the run is as it was | 1 |
+| `not_applied` | the service accepted, and it is still as it was | 4 |
+| `changed_by_other` | it is not as it was, and this request may not be the reason | 4 |
 | `partially_applied` | only a part was done | 4 |
 | `unknown` | it cannot be told. **Look before you repeat it** | 4 |
 

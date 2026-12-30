@@ -500,16 +500,15 @@ impl Verdict {
             Self::NotSent => "Nothing was changed.",
             Self::Applied => "Done, and read back.",
             Self::ChangedByOther => {
-                "The flow is not as it was, and that cannot be put down to this request. Look at it."
+                "It is not as it was, and that cannot be put down to this request. Look at it."
             }
-            Self::RejectedUnchanged => "The service refused, and the flow is as it was.",
+            Self::RejectedUnchanged => "The service refused, and it is as it was.",
             Self::NotApplied => {
-                "The service accepted the request, and the flow is still as it was. It may change \
-                 later."
+                "The service accepted the request, and it is still as it was. It may change later."
             }
-            Self::PartiallyApplied => "Only a part of it was done. Look at the flow.",
+            Self::PartiallyApplied => "Only a part of it was done. Look at it.",
             Self::Unknown => {
-                "It is not known whether the change was made. Look at the flow before you repeat \
+                "It is not known whether the change was made. Look at it before you repeat \
                  the command."
             }
         }

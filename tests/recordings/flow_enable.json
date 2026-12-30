@@ -95,7 +95,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -147,7 +147,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -190,6 +190,7 @@
       "route": "dataverse.workflow-change",
       "target": {
        "changed on": "dataverse, where its row was read",
+       "connections": "none",
        "environment": "00000000-0000-4000-8000-000000000031",
        "flow": "00000000-0000-4000-8000-000000000032",
        "managed": "false",
@@ -304,7 +305,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -356,7 +357,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -404,6 +405,7 @@
       "route": "dataverse.workflow-change",
       "target": {
        "changed on": "dataverse, where its row was read",
+       "connections": "none",
        "environment": "00000000-0000-4000-8000-000000000031",
        "flow": "00000000-0000-4000-8000-000000000032",
        "managed": "false",
@@ -520,7 +522,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -572,7 +574,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -668,7 +670,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -720,7 +722,7 @@
       "createdon": "2026-01-01T00:00:05Z",
       "ismanaged": false,
       "modernflowtype": 0,
-      "modifiedon": "2026-01-01T00:00:06Z",
+      "modifiedon": "2026-01-01T00:00:07Z",
       "name": "Made-up name 3",
       "resourceid": "00000000-0000-4000-8000-00000000004c",
       "statecode": 0,
@@ -820,6 +822,7 @@
       "route": "dataverse.workflow-change",
       "target": {
        "changed on": "dataverse, where its row was read",
+       "connections": "none",
        "environment": "00000000-0000-4000-8000-000000000031",
        "flow": "00000000-0000-4000-8000-000000000032",
        "managed": "false",
@@ -1522,7 +1525,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1621,7 +1624,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1733,6 +1736,7 @@
       "route": "flow-service.flow-start",
       "target": {
        "changed on": "flow-service, because the environment has no database",
+       "connections": "none",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
@@ -1812,7 +1816,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -1911,7 +1915,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2028,6 +2032,7 @@
       "route": "flow-service.flow-start",
       "target": {
        "changed on": "flow-service, because the environment has no database",
+       "connections": "none",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
@@ -2110,7 +2115,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2209,7 +2214,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2342,7 +2347,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2441,7 +2446,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2550,7 +2555,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2667,6 +2672,7 @@
       "route": "flow-service.flow-start",
       "target": {
        "changed on": "flow-service, because the environment has no database",
+       "connections": "none",
        "environment": "Default-00000000-0000-4000-8000-000000000002",
        "flow": "00000000-0000-4000-8000-000000000033",
        "managed": "false",
@@ -2748,7 +2754,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -2847,7 +2853,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3036,7 +3042,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3135,7 +3141,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3268,7 +3274,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3367,7 +3373,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3476,7 +3482,7 @@
       "properties": {
        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
        "connectionReferences": {},
-       "createdTime": "2026-01-01T00:00:07.0000000Z",
+       "createdTime": "2026-01-01T00:00:06.0000000Z",
        "creator": {
         "objectId": "00000000-0000-4000-8000-000000000011",
         "tenantId": "00000000-0000-4000-8000-000000000002",
@@ -3543,7 +3549,7 @@
        "flowTriggerUri": "https://service-1.contoso.example/start",
        "installationStatus": "Uninstalled",
        "isManaged": false,
-       "lastModifiedTime": "2026-01-01T00:00:12.00000Z",
+       "lastModifiedTime": "2026-01-01T00:00:12.0000000Z",
        "machineDescriptionData": {},
        "provisioningMethod": "FromDefinition",
        "referencedResources": [],

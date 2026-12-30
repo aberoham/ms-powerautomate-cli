@@ -1408,11 +1408,12 @@ plan and in the result.
 - **On is not working.** A definition with a function that does not exist was turned on. The plan says so.
 - **It can run at once:** a monthly recurrence did, on both services (Observed 2026-12-29). So the approval is the second tier of 7.2.
   What happens to events that came meanwhile is not known, and the plan does not speak of it.
-- Only a flow that is plainly off is turned on. One that is suspended is refused.
+- Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
+- The plan names the connections that the flow uses, or says that the service did not.
 
 **`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
 
-- Only the flow service is asked. There is no route for an administrator (404, Observed 2026-12-29).
+- The flow is looked up as for every change, in Dataverse too where the environment has it. The run is on the flow service alone. There is no route for an administrator (404, Observed 2026-12-29).
 - The approval is the end of the run's id, because the ids of one flow's runs begin alike. The fingerprint covers the flow, the run, its start and
   its status, and not how far it has got, which changes all the time. The plan says so.
 - **The service guards it:** a run that has ended gets 400, and one that is cancelled already 200 (Observed 2026-12-29). So no unconditional request

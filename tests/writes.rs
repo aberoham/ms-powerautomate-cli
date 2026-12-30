@@ -1241,7 +1241,7 @@ async fn w45_the_plan_and_the_result_each_say_once_what_was_done() {
         let plan = run.captured.stderr.text();
         assert_eq!(plan.matches("Turns off").count(), 1, "{plan}");
         let told = run.captured.stdout.text();
-        let end = ". The service refused, and the flow is as it was.\n";
+        let end = ". The service refused, and it is as it was.\n";
         assert!(told.starts_with("rejected_unchanged: admin flow disable of "));
         assert!(told.ends_with(end), "{told}");
         assert_eq!(told.lines().count(), 1, "{told}");
@@ -2326,6 +2326,30 @@ async fn w48_only_a_flow_that_is_plainly_off_is_turned_on() {
         let message = told["error"]["message"].as_str().unwrap();
         assert!(message.contains(why), "{why}: {message}");
     }
+    // Dataverse says off, and the flow service on.
+    let world = row_that_is_off(1, vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &flow_path(), vec![Some(linked(FLOW))]).await;
+    let told = turn_on(&world, &[], &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("do not agree"), "{told}");
+    // What its runs can reach is in the plan, or that nobody said.
+    let mut bound = row(0, 7);
+    let used = json!({"properties": {"definition": {}, "connectionReferences": {"shared_office365": {
+        "api": {"name": "shared_office365"},
+        "connection": {"connectionReferenceLogicalName": "contoso_mail"}}}}});
+    bound["clientdata"] = json!(used.to_string());
+    for (row, named) in [(bound, true), (row(0, 7), false)] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        reads(&world.dataverse, &row_path(), vec![Some(row)]).await;
+        let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
+        match named {
+            true => assert_eq!(
+                plan["target"]["connections"],
+                "shared_office365 (contoso_mail)"
+            ),
+            false => assert!(plan["warnings"].to_string().contains("which connections")),
+        }
+    }
     let told = turn_on(&world, &[], &["--yes", "--no-write"], 1).await;
     assert_eq!(told["error"]["code"], "NotSent");
     assert!(changes(&world.dataverse).await.is_empty());
@@ -2438,6 +2462,29 @@ async fn w49_a_run_is_cancelled_once_and_read_back() {
     }
 }
 
+/// The flow is looked up by the rules of every change.
+#[tokio::test]
+async fn w49_whose_run_it_is_and_which_flow_has_to_be_plain() {
+    // An owner that cannot be read is not the creator.
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    let mut unread = record("Started");
+    unread["properties"]["owningUser"] = json!({"id": OTHER});
+    reads(&world.flow, &flow_path(), vec![Some(unread)]).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    cancel(&world, &["--dry-run"], 1).await;
+    // The id is of one flow here and of another there.
+    let world = with_row(vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &flow_path(), vec![Some(linked(OTHER))]).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    cancel(&world, &["--dry-run"], 1).await;
+    // A row of the caller's own, whose run the flow service has.
+    let world = with_row(vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    let told = cancel(&world, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["target"]["owner"], USER);
+}
+
 /// The service answers 400 for a run that has ended (Observed 2026-12-29).
 #[tokio::test]
 async fn w49_what_became_of_the_run_is_what_the_read_afterwards_shows() {
@@ -2459,12 +2506,34 @@ async fn w49_what_became_of_the_run_is_what_the_read_afterwards_shows() {
         (ResponseTemplate::new(200), "Running", "not_applied", 4),
         (ResponseTemplate::new(500), "Cancelled", "applied", 0),
         (ResponseTemplate::new(200), "Dissolved", "unknown", 4),
+        (ResponseTemplate::new(200), "Waiting", "not_applied", 4),
     ] {
         let world = with_run(&[&going[..], &[after]].concat(), response).await;
         let told = approved_cancel(&world, code).await;
         assert_eq!(told["results"]["write"], verdict, "{after}");
         assert_eq!(changes(&world.flow).await.len(), 1);
     }
+    // Another run in the place of the one that was approved.
+    let world = with_run(&going, ResponseTemplate::new(200)).await;
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| {
+        let late = count.fetch_add(1, Ordering::SeqCst) >= going.len();
+        let mut run = self::going(if late { "Cancelled" } else { "Running" });
+        if late {
+            run["properties"]["startTime"] = json!("2026-01-03T00:00:00Z");
+        }
+        ResponseTemplate::new(200).set_body_json(run)
+    };
+    Mock::given(method("GET"))
+        .and(path(run_path()))
+        .respond_with(next)
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    assert_eq!(
+        approved_cancel(&world, 4).await["results"]["write"],
+        "unknown"
+    );
     // It ended while somebody read the plan.
     let world = with_run(&["Running", "Running", "Succeeded"], ended()).await;
     let told = approved_cancel(&world, 1).await;
@@ -2496,7 +2565,13 @@ async fn w49_only_a_run_that_is_going_of_the_callers_own_flow_is_cancelled() {
     // No default stands in for the environment, and --no-write comes first.
     let world = with_run(&["Running"], ResponseTemplate::new(200)).await;
     let alone = ["run", "cancel", FLOW, GOING, "--dry-run", "--json"];
-    document(&world.run(&alone).await, 1);
+    let run = world
+        .run_with(&alone, |env| {
+            env.vars.insert("PAFLOW_ENV".into(), ENVIRONMENT.into());
+        })
+        .await;
+    assert_eq!(document(&run, 1)["error"]["code"], "NotSent");
+    assert!(sent(&world.flow).await.is_empty());
     cancel(&world, &["--yes", "--no-write"], 1).await;
     assert!(changes(&world.flow).await.is_empty());
 }

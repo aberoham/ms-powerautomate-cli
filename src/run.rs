@@ -612,9 +612,14 @@ impl<'a> Runs<'a> {
         })
     }
 
-    /// The environment and the flow, as they stand in every request.
-    pub fn at(&self) -> (&str, &str) {
-        (&self.environment, &self.flow)
+    /// Of a flow whose ids are known.
+    pub fn at(session: &'a Session, environment: &str, flow: &str) -> Self {
+        Self {
+            session,
+            environment: environment.to_owned(),
+            flow: flow.to_owned(),
+            list: &RUNS,
+        }
     }
 
     /// The same flow, whoever owns it. For the list alone.

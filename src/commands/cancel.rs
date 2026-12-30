@@ -8,11 +8,10 @@ use crate::commands::run::CancelArgs;
 use crate::commands::{Options, Session};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
-use crate::flow::{self, Place, Surface};
 use crate::routes::{WriteRequest, CANCEL_RUN};
 use crate::run::{Run, Runs, Status};
 use crate::safety::{self, digest, Answer, Consequence, Found, PlanInput, Planned, WritePlan};
-use crate::subject::owner;
+use crate::subject::Subject;
 use crate::token::Resource;
 
 /// The run as the plan found it, and the flow that it belongs to.
@@ -21,27 +20,23 @@ struct Before<'a> {
     run: Run,
 }
 
-/// What does not change while a run goes on.
-fn same(one: &Run, other: &Run) -> bool {
-    one.course.raw_status == other.course.raw_status && one.course.started == other.course.started
-}
-
 pub async fn cancel(env: &mut Env, options: &Options, args: CancelArgs) -> Result<Outcome> {
     let session = Session::open(env, options)?;
     let approval = &args.approval;
     safety::allowed(options, &session.credential, false, approval.dry_run())?;
     let (target, reference, wanted, _) = args.read(options.target(None))?;
     let plan = async || {
-        let place = Place::find(&session, &target).await?;
-        let flow = flow::find(&session, &place, &reference, Some(Surface::Service)).await?;
+        // By the rules of every change: whose flow it is, and that the reads
+        // agree on which one is meant.
+        let subject = Subject::find(&session, &target, &reference, false).await?;
+        subject.ordinary()?;
+        subject.own()?;
         let missing = |what: &str| PaflowError::NotSent(format!("the service did not say {what}"));
-        let owner = owner(Surface::Service, &flow).ok_or_else(|| missing("who owns the flow"))?;
-        if *owner != session.credential.oid {
-            return Err(PaflowError::NotSent(
-                "somebody else owns the flow, and only runs of your own are cancelled".to_owned(),
-            ));
-        }
-        let runs = Runs::of(&session, &place, &flow)?;
+        let environment = subject.at.environment.as_deref();
+        let environment = environment.ok_or_else(|| missing("which environment the flow is in"))?;
+        // The flow service takes the id of the row as well (Observed 2026-12-29).
+        let id = subject.at.id.as_str();
+        let runs = Runs::at(&session, environment, id);
         let run = runs.get(&wanted).await?;
         match run.course.status {
             Status::Running | Status::Waiting => {}
@@ -64,11 +59,6 @@ pub async fn cancel(env: &mut Env, options: &Options, args: CancelArgs) -> Resul
         }
         let started = run.course.started.clone();
         let started = started.ok_or_else(|| missing("when the run started"))?;
-        let (environment, id) = runs.at();
-        let title = match &flow.name {
-            Some(name) => format!("\"{name}\""),
-            None => format!("the flow {id}"),
-        };
         let ids = [environment, id, run.id.as_str()];
         let cloud = session.transport.cloud();
         let resource = Resource::FlowService;
@@ -76,25 +66,22 @@ pub async fn cancel(env: &mut Env, options: &Options, args: CancelArgs) -> Resul
         let word = run.course.raw_status.clone().unwrap_or_default();
         let fields = [environment, id, run.id.as_str(), &started, &word];
         let fingerprint = digest(&fields.map(str::as_bytes));
-        let target = [
-            ("environment", Some(environment.to_owned())),
-            ("flow", Some(id.to_owned())),
-            ("name", flow.name.clone()),
-            ("owner", Some(owner.as_str().to_owned())),
-            ("run", Some(run.id.as_str().to_owned())),
-            ("started", Some(started)),
-            ("state", Some(run.course.status.as_str().to_owned())),
-        ];
+        // Which flow it is. How the flow itself stands does not matter here.
+        let mut target = subject.target();
+        target.retain(|(name, _)| !["managed", "state", "changed on"].contains(name));
+        target.extend([
+            ("run", run.id.as_str().to_owned()),
+            ("started", started),
+            ("state", run.course.status.as_str().to_owned()),
+        ]);
         let input = PlanInput {
             command: "run cancel",
             request,
-            target: target
-                .into_iter()
-                .filter_map(|(name, value)| Some((name, value?)))
-                .collect(),
+            target,
             fingerprint,
             effects: vec![format!(
-                "Cancels one run of {title}. The flow stays as it is, and its other runs go on."
+                "Cancels one run of {}. The flow stays as it is, and its other runs go on.",
+                subject.title()
             )],
             warnings: vec![
                 "what the run has done stays done, and the rest of it is not done. Nothing here \
@@ -111,12 +98,17 @@ pub async fn cancel(env: &mut Env, options: &Options, args: CancelArgs) -> Resul
     let keep = |_: &mut Env, _: &Before| Ok(None);
     let look = async |before: &Before, _: &Answer| match before.runs.get(&before.run.id).await {
         Err(error) => Found::Unreadable(error.to_string()),
+        // The service never moves the start of a run.
+        Ok(now) if now.course.started != before.run.course.started => {
+            Found::Unreadable("the service answered with another run".to_owned())
+        }
         Ok(now) => match now.course.status {
             Status::Cancelled => Found::AsIntended,
-            Status::Unknown => {
+            // From one to the other a run goes by itself.
+            Status::Running | Status::Waiting => Found::AsBefore,
+            Status::Unknown | Status::Suspended => {
                 Found::Unreadable("the service did not say how the run stands".to_owned())
             }
-            _ if same(&now, &before.run) => Found::AsBefore,
             // It ended by itself first.
             _ => Found::SomethingElse { ours: false },
         },
