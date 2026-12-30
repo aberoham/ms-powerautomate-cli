@@ -148,7 +148,13 @@ Not tried: what a trigger does with events that came while the flow was off, and
 - **Without a row:** `PATCH` of the flow on the flow service answers 200 and applies at once. The record has no version, and **an `If-Match` that
   names none of the flow's is ignored:** 200, and replaced. An invalid definition gets 400 with `TemplateValidationError`, and nothing changes.
 
-Not tried: whether Dataverse gives a large definition back exactly as it was sent.
+- **Dataverse gives the definition back as the same JSON,** with its keys in the order that was sent, and other text (Observed 2026-12-30, with a few
+  steps and a connection reference). `flow update` was run live there, and back.
+- **A flow that was made in Dataverse and never turned on refuses a change of its content or its description** with 412 and `0x80060882`, whichever
+  read its version came from, and nothing had changed it (Observed 2026-12-30, on four). The change of its state with the same kind of version is
+  taken, and after it was turned on once and off again the others are too.
+
+Not tried: a large definition.
 
 ## Deleting a flow
 
@@ -174,7 +180,7 @@ recordings are `tests/recordings/run_list.json` and `run_actions.json`. A token 
 one without it can read runs was not tried (Q1).
 
 - **Q10, for runs.** `nextLink` stays on `api.flow.microsoft.com`. `$top` can be 250 for runs, actions, repetitions and
-  histories, and 251 is refused with 400.
+  histories, and 251 is refused with 400. A page of runs holds 100 at most all the same, and 50 without `$top` (Observed 2026-12-30).
 - **Q17.** `$filter` takes `status eq`, `status ne`, `startTime ge`, `startTime lt` and `clientTrackingId eq`, joined with `and`. It refuses `or`, a
   field it does not know and a status it does not know, with 400.
 - **The code of a refusal is `AzureResourceManagerRequestFailed`** whatever is wrong. The real one, such as
