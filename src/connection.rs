@@ -222,8 +222,9 @@ fn unless_stopped(error: PaflowError, surface: Surface, session: &Session) -> Re
     }
 }
 
-/// The connections that a stored flow names, for a plan. `None` when its record
-/// does not say.
+/// The connections that a stored flow names, for a plan, and whether a run uses
+/// the one that is kept in the flow or that of whoever starts it. `None` when
+/// its record does not say. Both words Observed 2026-12-30 on both services.
 pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
     let record: Value = serde_json::from_slice(raw).ok()?;
     let content: Value = match surface {
@@ -250,9 +251,19 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
             .into_iter()
             .flatten()
             .collect();
+        // Another word than these two is told as nothing.
+        let source = match surface {
+            Surface::Service => &one["source"],
+            _ => &one["runtimeSource"],
+        };
+        let whose = match source.as_str().map(str::to_ascii_lowercase).as_deref() {
+            Some("invoker") => ", used as whoever starts the flow",
+            Some("embedded") => ", kept in the flow",
+            _ => "",
+        };
         names.push(match by.is_empty() {
-            false => format!("{connector} ({})", by.join(", ")),
-            true => format!("{connector} (nothing is bound to it)"),
+            false => format!("{connector} ({}){whose}", by.join(", ")),
+            true => format!("{connector} (nothing is bound to it){whose}"),
         });
     }
     names.sort();

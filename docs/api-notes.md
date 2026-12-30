@@ -110,7 +110,10 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
 - **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds.
 - **Turning off can be allowed where turning on is not.** An administrator turned a flow off by the administrative route. Turning it on again was 403
   `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
-  read tells it beforehand, and whether a restore meets the same, was not tried.
+  read tells it beforehand, and whether a restore meets the same, was not tried. A co-owner with an ordinary account turned such flows on in Power
+  Automate, and one of them read as off for some seconds after that (2026-12-30).
+- **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
+  by the administrative route too.
 
 ## Turning a flow off
 

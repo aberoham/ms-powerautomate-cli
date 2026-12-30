@@ -1421,7 +1421,8 @@ plan and in the result.
 - **It can run at once:** a monthly recurrence did, on both services (Observed 2026-12-29). So the approval is the second tier of 7.2.
   What happens to events that came meanwhile is not known, and the plan does not speak of it.
 - Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
-- The plan names the connections that the flow uses, or says that the service did not.
+- The plan names the connections that the flow uses, or says that the service did not. It says of each whether it is kept in the flow or is that of whoever
+  starts it (Observed 2026-12-30), because the second kind does nothing without a person.
 
 **`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and run live 2026-12-30.
 
