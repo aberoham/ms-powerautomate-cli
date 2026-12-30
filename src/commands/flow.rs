@@ -516,7 +516,11 @@ impl FlowCommand {
                 let (flow, file) = args.read()?;
                 // The file names the service. One that is not there yet leaves
                 // both.
-                let source = saved_file(file).ok().map(|saved| saved.surface);
+                // Only a file: what a pipe gives can be read once, and not here.
+                let source = std::fs::metadata(file)
+                    .is_ok_and(|found| found.is_file())
+                    .then(|| saved_file(file).ok().map(|saved| saved.surface))
+                    .flatten();
                 flow.need(target, source, false)
             }
             Self::Disable(args) | Self::Delete(DeleteArgs { change: args, .. }) => {
@@ -688,7 +692,11 @@ pub async fn disable(
         let at = &subject.at;
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
-        let mut warnings = Vec::new();
+        let mut warnings = vec![
+            "paflow cannot turn it on again. Somebody who may edit the flow does that in Power \
+             Automate"
+                .to_owned(),
+        ];
         let request = match at.surface {
             Surface::Service => {
                 warnings.push(UNGUARDED.to_owned());
@@ -1213,7 +1221,12 @@ async fn diff(env: &mut Env, options: &Options, args: DiffArgs) -> Result<Outcom
     };
     let mut table = Table::new(options, headers)?;
     let (flow, file) = args.read()?;
-    let saved = saved_file(file)?;
+    // `<(command)` is a pipe, and one that nobody writes to would keep an
+    // interrupt waiting if it were read here.
+    let path = file.to_owned();
+    let saved = tokio::task::spawn_blocking(move || saved_file(&path))
+        .await
+        .map_err(|error| PaflowError::message(format!("reading the saved file: {error}")))??;
     let session = Session::open(env, options)?;
     let surface = Some(saved.surface);
     let (place, reference) = flow

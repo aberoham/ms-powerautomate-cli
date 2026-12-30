@@ -98,6 +98,7 @@ from their right to edit the flow (Derived).
 ## Turning a flow off
 
 It starts no more runs. Runs that have started go on (Docs). Nothing in the flow is changed or removed.
+**`paflow` cannot turn it on again,** and the plan says so. Somebody who may edit the flow does that in Power Automate.
 
 ## Deleting a flow
 
