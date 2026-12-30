@@ -61,13 +61,26 @@ fn kinds_of(definition: &Value) -> Option<[Kinds; 2]> {
 }
 
 /// Those that the service lists: each step, also one inside another (Observed
-/// 2026-12-29). `None` for a list that is missing or that cannot be read.
-fn listed(steps: &Value) -> Option<Kinds> {
-    let mut kinds = Kinds::new();
-    for step in steps.as_array()? {
-        count(&mut kinds, step)?;
+/// 2026-12-29). `None` when there is no list. A list that is there and cannot be
+/// read refuses the file, since a difference could hide in it.
+fn listed(steps: &Value) -> Result<Option<Kinds>> {
+    if steps.is_null() {
+        return Ok(None);
     }
-    Some(kinds)
+    let read = |steps: &Value| {
+        let mut kinds = Kinds::new();
+        for step in steps.as_array()? {
+            count(&mut kinds, step)?;
+        }
+        Some(kinds)
+    };
+    match read(steps) {
+        Some(kinds) => Ok(Some(kinds)),
+        None => Err(refused(
+            "cannot be compared with the flow: the service lists a step without saying what it is. \
+             Leave the option out",
+        )),
+    }
 }
 
 pub struct SavedDefinition {
@@ -175,7 +188,7 @@ impl SavedDefinition {
         let now: Value = serde_json::from_slice(subject.raw())?;
         let now = &now["properties"]["definitionSummary"];
         let now = match subject.told {
-            Told::Summary => [listed(&now["triggers"]), listed(&now["actions"])],
+            Told::Summary => [listed(&now["triggers"])?, listed(&now["actions"])?],
             _ => [None, None],
         };
         let differs =

@@ -2087,8 +2087,15 @@ async fn w47_a_file_about_anything_else_refuses_the_plan() {
             "what it is",
         ),
         (
-            "{\"a\": 1, \"a\": 2}".to_owned(),
-            "not one that can be used",
+            changed("/content/definition", Value::Null),
+            "has no definition",
+        ),
+        // Whole, but for a name that stands there twice.
+        (
+            saved_file()
+                .to_string()
+                .replacen('{', "{\"name\": \"Beta\", ", 1),
+            "same key twice",
         ),
     ] {
         let (world, told) = with_saved(summed(), &file, &["--dry-run"], 1).await;
@@ -2098,6 +2105,12 @@ async fn w47_a_file_about_anything_else_refuses_the_plan() {
         assert!(!message.contains("lately"));
         assert!(changes(&world.flow).await.is_empty());
     }
+    // A step that the service lists without a type hides a difference.
+    let mut unclear = summed();
+    unclear["properties"]["definitionSummary"]["actions"] = json!([{"type": "Terminate"}, {}]);
+    let whole = saved_file().to_string();
+    let (_, told) = with_saved(unclear, &whole, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("cannot be compared"), "{told}");
     // An empty link is none, and an old file is seen by its triggers alone.
     let file = changed("/content/workflowEntityId", json!(""));
     with_saved(summed(), &file, &["--dry-run"], 0).await;
