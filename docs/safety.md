@@ -71,9 +71,10 @@ held by them. [auth.md](auth.md) says what is.
 
 ## Where the flow is changed
 
-- **In an environment with a Dataverse database,** in Dataverse. The request names the version that the plan was made
+- **A flow with a row in Dataverse,** in Dataverse. The request names the version that the plan was made
   from, so Dataverse refuses it if the flow has changed.
-- **In an environment without one,** on the flow service. That request cannot name a version. **A change that
+- **A flow without one,** on the flow service. Its environment has no database, or the flow is older than the database.
+  `paflow` then needs the flow service to state no row and a search in Dataverse to find none that you can read. That request cannot name a version. **A change that
   somebody makes in the moment after the last read is not noticed,** and the plan says so.
 
 `paflow` never tries the other service when one refuses.
@@ -84,7 +85,7 @@ held by them. [auth.md](auth.md) says what is.
 approval. They need `paflow auth login --access admin-write` and an app registration made with `--with-writes` and `--with-admin`.
 Your role decides what the services let you change.
 
-**In an environment without a database, the copy saved before a deletion can lack the definition,** because the service gives an
+**For a flow without a row in Dataverse, the copy saved before a deletion can lack the definition,** because the service gives an
 administrator a summary of the steps at most. The plan says what the copy will hold. Ask the owner for `paflow flow definition` first if you may want to know what the flow did.
 
 ## Turning a flow off
@@ -99,7 +100,7 @@ environment can restore a flow for 21 days (Docs). Nobody has tried that with a 
 - **The flow must be off.** Turn it off first, wait, and see whether anything misses it. The services would also delete a
   flow that is on; refusing it is `paflow`'s own rule.
 - **To approve it, type the first eight characters of the flow's id,** which the prompt shows. `--yes` counts only beside
-  `--expect-digest`. In an environment without a database it also needs `--accept-unconditional`, because the service
+  `--expect-digest`. For a flow without a row in Dataverse it also needs `--accept-unconditional`, because the service
   cannot guard that request (see "Where the flow is changed").
 - **A copy is saved first,** in `backups` in the configuration folder, or in the folder that `--backup-dir` names. If that
   fails, nothing is deleted. The copy holds the service's whole answer and, except as said under

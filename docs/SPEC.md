@@ -479,8 +479,8 @@ an admin form for some calls and not for others).
 | `admin flow owners <env> <flow>` | read | F and D | 4 |
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
 | `admin run list <env> <flow>` | read | F | 4 |
-| `admin flow disable <env> <flow>` | write | D, or F without a database | 4 |
-| `admin flow delete <env> <flow>` | write | D, or F without a database | 4 |
+| `admin flow disable <env> <flow>` | write | D, or F for a flow without a row | 4 |
+| `admin flow delete <env> <flow>` | write | D, or F for a flow without a row | 4 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
@@ -1214,8 +1214,8 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   and none is retried.
 - **No unconditional replacement.** The flow service documents no `If-Match`. A route there that
   replaces content is not offered until a precondition is shown to work.
-- **An unconditional delete or stop is offered, and says what it is.** A flow outside a solution
-  exists on the flow service alone, and that is where most clean-up is. For those two operations
+- **An unconditional delete or stop is offered, and says what it is.** A flow without a row in Dataverse
+  exists on the flow service alone, and much of the clean-up is there. For those two operations
   the tool reads the flow again as the last thing before sending and stops if the fingerprint
   differs from the plan's. **A window remains, and its length is not known.** The plan says:
   "this request carries no precondition; a change made after the last read is not detected", and
@@ -1266,7 +1266,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 
 **Phase W, the clean-up writes.**
 
-| Write | Flow in a solution | Flow outside a solution | Approval | Known before it ships |
+| Write | Flow with a row in Dataverse | Flow without one | Approval | Known before it ships |
 |---|---|---|---|---|
 | `flow disable <env> <flow>` | Dataverse `PATCH` of the state, with `If-Match` | flow service `stop` | `y` or `--yes` | Observed 2026-12-29: Q13, `statecode` alone is enough and `paflow` sends both, and `stop` answers the same for a flow already off |
 | `flow delete <env> <flow>` | Dataverse `DELETE` with `If-Match` | flow service `DELETE` | type the first eight characters of the flow's id, which the plan shows beside its name, owner and route; `--yes` only with `--expect-digest` | Observed 2026-12-29: both surfaces delete a flow that is on or off, and a deleted flow is 404 on both at once (`docs/api-notes.md`) |
@@ -1276,12 +1276,13 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 | Route | Offered only when |
 |---|---|
 | Dataverse | the reference resolves to a `workflow` row that was read in the organisation bound to the environment; Q13 has shown that the table enforces ETags; the row came with one |
-| flow service | the flow-service record was read, **and** there is positive evidence that the flow has no Dataverse row: the environment has no database, or Q12 has found a field of the record that says so and a Dataverse read in that environment confirms no row names this flow |
+| flow service | the flow-service record was read, **and** there is positive evidence that the flow has no Dataverse row: the environment has no database, or every read of the record states no row (Q12) and a search of `workflow` there, by the flow's id as each of the three ids, answers in full with none |
 | neither | the evidence is missing, unreadable or contradictory. An unreadable Dataverse row is not "outside a solution" (R-24). The plan is refused and says what could not be established |
 
-The classification is made again in the last read before sending. The flow-service route is
-therefore gated on Q12 wherever a database exists, and its write scope on a sign-in at the level
-`write` that a person has consented to (Q1).
+The classification is made again in the last read before sending. A flow that is older than the database of its environment
+has no row (Observed 2026-12-29). **A list in Dataverse leaves out what the caller may not read** (Docs), so the search alone proves
+little for an administrator without a role there. It confirms what the flow service states, and the plan says "none that you can read".
+A refused search refuses the change. The write scope of this route waits for a sign-in at the level `write` that a person has consented to (Q1).
 
 **What is refused before a plan.**
 
@@ -1336,12 +1337,12 @@ reads.
   shown or each digest given. A batch form is considered once the single form has been used.
 - **Someone else's flow** is changed by `admin flow disable` and `admin flow delete`, under the same contract. The
   administrative route finds the flow. **A flow with a row in Dataverse is then changed there,** with `If-Match`, and an
-  administrator without a role in that organisation is refused by it. A flow in an environment without a database is changed by the
+  administrator without a role in that organisation is refused by it. A flow without a row is changed by the
   administrative `stop` and `DELETE`, unconditionally as above. Those answered as the maker's do (Observed 2026-12-29).
   - The administrative route gives no definition of such a flow, so the copy saved before a deletion is only a summary, and
     the plan says so. Refusing would leave an administrator with no way to remove it.
   - The plan names the creator where the record states no owner.
-  - A flow in an environment with a database that states no row is refused, as in the table above.
+  - Whether a flow has no row is established as in the table above.
 
 **Later, each when its question is answered.**
 
@@ -1559,7 +1560,7 @@ not be dropped without editing this table.
 | Test | Rule |
 |---|---|
 | `w01` | One conditional request, with the version of the plan |
-| `w02` | The surface follows from the environment. The flow service is used only where there is no database, and an unreadable row is not a flow without one |
+| `w02` | The surface follows from the environment. The flow service is used only for a flow without a row (`w44`), and an unreadable row is not a flow without one |
 | `w03`, `w04` | Only a person at a terminal, or `--yes`, approves, and no flag hides that nobody did |
 | `w05` | The digest names one plan, and any difference in what is stored makes another |
 | `w06` | A flow that changed after the approval is left alone |
@@ -1598,6 +1599,7 @@ not be dropped without editing this table.
 | `w41` | A secret that only the administrative answer holds is not printed |
 | `w42` | The plan of an administrator's deletion says what the copy tells of the steps, and an unguarded one is accepted apart |
 | `w43` | An administrator's change needs Dataverse only where the environment has a database |
+| `w44` | A flow without a row is changed on the flow service only when Dataverse, asked for its id, answers in full and has none |
 
 ### 9.3 Defects that look present in those projects today
 

@@ -3,10 +3,10 @@
 //! (`docs/SPEC.md` sections 7.2 and 7.3).
 //!
 //! The service is never guessed, and there is no second choice. A flow with a
-//! row in Dataverse is changed there. The flow service is used only where the
-//! environment has no database.
+//! row in Dataverse is changed there. The flow service is used only for a flow
+//! without one: the environment has no database, or neither service has a row.
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::admin;
 use crate::commands::Session;
@@ -121,41 +121,48 @@ impl Subject {
         }
         let environment = place.environment.as_ref();
         let environment = environment.map(|found| found.id.as_str().to_owned());
-        let at = if source.is_none() {
-            let organisation = place.organisation(transport).await?;
-            At {
+        let organisation = match source {
+            None => Some(place.organisation(transport).await?),
+            Some(_) => None,
+        };
+        let at = match (organisation, &found.workflow) {
+            (Some(organisation), Some(row)) => At {
                 surface: Surface::Dataverse,
-                id: found
-                    .workflow
-                    .as_ref()
-                    .map(WorkflowId::as_str)
-                    .ok_or_else(|| missing("which row in Dataverse is that flow"))?
-                    .to_owned(),
+                id: row.as_str().to_owned(),
                 caller: organisation.user_id.clone(),
                 resource: Resource::Dataverse(organisation.host),
                 environment,
                 organisation: Some(organisation.organisation_id.as_str().to_owned()),
                 administrator,
-            }
-        } else {
+            },
             // One read says that the flow has a row, and the environment has no
             // database for it. A later read that is silent does not settle it.
-            if found.workflow.is_some() {
-                return Err(row_without_database());
-            }
-            At {
-                surface: Surface::Service,
-                caller: session.credential.oid.clone(),
-                id: found
-                    .service
-                    .as_ref()
-                    .map(FlowName::as_str)
-                    .ok_or_else(row_without_database)?
-                    .to_owned(),
-                resource: Resource::FlowService,
-                environment,
-                organisation: None,
-                administrator,
+            (None, Some(_)) => return Err(row_stated()),
+            (organisation, None) => {
+                if names_a_row(&found) {
+                    return Err(row_stated());
+                }
+                let id = found.service.as_ref().ok_or_else(row_stated)?;
+                // A flow that is older than the database can lack a row
+                // (Observed 2026-12-29). Dataverse has to agree.
+                if let Some(organisation) = &organisation {
+                    if environment.is_none() {
+                        return Err(missing("which row in Dataverse is that flow"));
+                    }
+                    let id = Guid::parse(id.as_str())
+                        .ok_or_else(|| missing("an id of the flow that Dataverse could know"))?;
+                    flow::has_no_row(transport, organisation.host.clone(), &id).await?;
+                }
+                At {
+                    surface: Surface::Service,
+                    caller: session.credential.oid.clone(),
+                    id: id.as_str().to_owned(),
+                    resource: Resource::FlowService,
+                    environment,
+                    organisation: organisation
+                        .map(|found| found.organisation_id.as_str().to_owned()),
+                    administrator,
+                }
             }
         };
         let on = found.states.iter().any(|(_, state, _)| *state == State::On);
@@ -184,16 +191,15 @@ impl Subject {
         let (flow, version) = match at.surface {
             Surface::Service => {
                 let found = Flow::read(at.surface, &record)?;
-                if found.workflow.is_some() {
-                    return Err(row_without_database());
+                if names_a_row(&found) || stated(&record, "/properties/workflowUniqueId") {
+                    return Err(row_stated());
                 }
                 let name = found.service.as_ref().map(FlowName::as_str);
                 if !name.is_some_and(|name| name.eq_ignore_ascii_case(&at.id)) {
                     return Err(another());
                 }
                 // An owner that cannot be read is not the creator.
-                let stated = record.pointer("/properties/owningUser");
-                if stated.is_some_and(|owner| !owner.is_null()) && found.owner_in_entra.is_none() {
+                if stated(&record, "/properties/owningUser") && found.owner_in_entra.is_none() {
                     return Err(missing("its owner"));
                 }
                 // This service guards nothing, so the time is all there is.
@@ -324,6 +330,9 @@ impl Subject {
     /// Which flow it is, for the plan.
     pub fn target(&self) -> Vec<(&'static str, String)> {
         let evidence = match self.at.surface {
+            Surface::Service if self.at.organisation.is_some() => {
+                "flow-service, which states no row in Dataverse, and none that you can read there has the flow's id"
+            }
             Surface::Service => "flow-service, because the environment has no database",
             _ => "dataverse, where its row was read",
         };
@@ -370,10 +379,19 @@ fn another() -> PaflowError {
     PaflowError::NotSent("the service answered with another flow than the one asked for".to_owned())
 }
 
-fn row_without_database() -> PaflowError {
+fn stated(record: &Value, at: &str) -> bool {
+    record.pointer(at).is_some_and(|value| !value.is_null())
+}
+
+/// Whether the flow service gives any id that a row in Dataverse has.
+fn names_a_row(flow: &Flow) -> bool {
+    flow.workflow.is_some() || flow.unique.is_some() || flow.resource.is_some()
+}
+
+fn row_stated() -> PaflowError {
     PaflowError::NotSent(
-        "the flow states a row in Dataverse, though the environment's record says that it has no \
-         database"
+        "the services do not agree whether the flow has a row in Dataverse, so it is not known \
+         where the flow is stored"
             .to_owned(),
     )
 }

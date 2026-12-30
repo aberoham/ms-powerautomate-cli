@@ -1328,10 +1328,11 @@ async fn w38_an_administrator_deletes_only_what_is_off_and_not_managed_and_guess
     for (database, found) in [
         (false, theirs("Started", false)),
         (false, managed),
-        // The environment has a database, and nothing says that the flow has no row there.
+        // The environment has a database, and it has a row with the flow's id.
         (true, theirs("Stopped", false)),
     ] {
         let world = administrator(database).await;
+        rows_of_the_id(&world, json!([{"workflowid": FLOW}])).await;
         answer(&world.flow, &admin_path(), &[], 200, found).await;
         let told = admin(&world, "delete", &["--dry-run"], 1).await;
         assert_eq!(told["error"]["code"], "NotSent", "{told}");
@@ -1482,6 +1483,158 @@ async fn w43_a_refusal_of_the_flow_service_stays_missing_for_an_administrators_c
         for command in ["admin flow disable", "admin flow delete"] {
             let row = rows.iter().find(|row| row["check"] == command).unwrap();
             assert_eq!(row["status"], "missing", "{row}");
+        }
+    }
+}
+
+/// What Dataverse has with an id that the flow service gave for a flow.
+async fn rows_of_the_id(world: &World, rows: Value) {
+    let filter =
+        format!("workflowid eq {FLOW} or workflowidunique eq {FLOW} or resourceid eq {FLOW}");
+    let query = [("$filter", filter.as_str())];
+    let at = "/api/data/v9.2/workflows";
+    answer(&world.dataverse, at, &query, 200, json!({"value": rows})).await;
+}
+
+/// A flow that is older than the database of its environment (Observed
+/// 2026-12-29).
+#[tokio::test]
+async fn w44_a_flow_without_a_row_is_changed_only_when_dataverse_has_none_either() {
+    let reference = format!("service:{FLOW}");
+    let command = [
+        "flow",
+        "disable",
+        ENVIRONMENT,
+        &reference,
+        "--dry-run",
+        "--json",
+    ];
+    for (rows, code) in [(json!([]), 0), (json!([{"workflowid": OTHER}]), 1)] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        answer(&world.flow, &flow_path(), &[], 200, record("Started")).await;
+        rows_of_the_id(&world, rows).await;
+        let told = document(&world.run(&command).await, code);
+        if code == 0 {
+            let plan = &told["results"]["plan"];
+            let text = plan.to_string();
+            assert!(text.contains("which states no row in Dataverse"), "{text}");
+            assert!(text.contains("no precondition"), "{text}");
+        } else {
+            assert_eq!(told["error"]["code"], "NotSent", "{told}");
+        }
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// A list that is cut short does not show that there is no row.
+#[tokio::test]
+async fn w44_an_administrator_needs_dataverses_whole_answer_too() {
+    let foreign = json!({"value": [], "@odata.nextLink": "https://contoso.example/more"});
+    let refused = json!({"error": {"code": "0x80042f09", "message": "no privilege"}});
+    for (status, rows, code) in [
+        (200, json!({"value": []}), 0),
+        (200, json!({}), 1),
+        (200, foreign, 1),
+        (403, refused, 1),
+    ] {
+        let world = administrator(true).await;
+        answer(
+            &world.flow,
+            &admin_path(),
+            &[],
+            200,
+            theirs("Started", false),
+        )
+        .await;
+        let at = "/api/data/v9.2/workflows";
+        answer(&world.dataverse, at, &[], status, rows).await;
+        admin(&world, "disable", &["--dry-run"], code).await;
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// Three ways in which the services do not say that there is no row.
+#[tokio::test]
+async fn w44_a_record_that_hints_at_a_row_or_half_an_answer_changes_nothing() {
+    let disable = ["flow", "disable", ENVIRONMENT, "Alpha", "--dry-run"];
+    let command = [&["admin"][..], &disable, &["--json"]].concat();
+    let at = "/api/data/v9.2/workflows";
+    let list = format!(
+        "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{ENVIRONMENT}/v2/flows"
+    );
+    let bare = || theirs("Started", false);
+    let mut unique = bare();
+    unique["properties"]["workflowUniqueId"] = json!(OTHER);
+    let mut odd = bare();
+    odd["properties"]["workflowUniqueId"] = json!("not an id");
+    let suspended = theirs("Suspended", false);
+    for (listed, single, status, code) in [
+        (bare(), bare(), 200, 0),
+        (bare(), bare(), 206, 1),
+        (bare(), unique, 200, 1),
+        (bare(), odd, 200, 1),
+        (theirs("Started", true), bare(), 200, 1),
+        (suspended, bare(), 200, 1),
+    ] {
+        let world = administrator(true).await;
+        answer(&world.flow, &list, &[], 200, json!({"value": [listed]})).await;
+        answer(&world.flow, &admin_path(), &[], 200, single).await;
+        answer(&world.dataverse, at, &[], status, json!({"value": []})).await;
+        document(&world.run(&command).await, code);
+        assert!(changes(&world.flow).await.is_empty());
+    }
+}
+
+/// The search is made again before the request, and a row that is there by then
+/// stops it.
+#[tokio::test]
+async fn w44_a_flow_without_a_row_is_deleted_unless_one_appears_meanwhile() {
+    let reference = format!("service:{FLOW}");
+    let start = ["flow", "delete", ENVIRONMENT, &reference, "--json"];
+    for appears in [false, true] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        // The dry run and both plans of the change read it twice each.
+        let count = AtomicUsize::new(0);
+        let next = move |_: &Request| match count.fetch_add(1, Ordering::SeqCst) {
+            turn if turn < 2 + BEFORE => {
+                ResponseTemplate::new(200).set_body_json(record("Stopped"))
+            }
+            _ => gone("FlowSoftDeleted"),
+        };
+        Mock::given(method("GET"))
+            .and(path(flow_path()))
+            .respond_with(next)
+            .mount(&world.flow)
+            .await;
+        takes(
+            &world.flow,
+            "DELETE",
+            &flow_path(),
+            ResponseTemplate::new(200),
+        )
+        .await;
+        let none = Some(json!({"value": []}));
+        let last = match appears {
+            true => Some(json!({"value": [{"workflowid": OTHER}]})),
+            false => none.clone(),
+        };
+        let at = "/api/data/v9.2/workflows";
+        reads(&world.dataverse, at, vec![none.clone(), none, last]).await;
+        let plan = document(&world.run(&[&start[..], &["--dry-run"]].concat()).await, 0);
+        let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+        let more = ["--yes", "--expect-digest", digest];
+        let more = [&start[..], &more, &["--accept-unconditional"]].concat();
+        let told = document(&world.run(&more).await, i32::from(appears));
+        let made = changes(&world.flow).await;
+        if appears {
+            assert_eq!(told["error"]["code"], "NotSent", "{told}");
+            assert!(made.is_empty());
+        } else {
+            assert_eq!(told["results"]["write"], "applied");
+            assert_eq!(made.len(), 1);
+            assert_eq!(copies(&world).len(), 1);
         }
     }
 }
