@@ -1430,8 +1430,8 @@ plan and in the result.
   The digest covers the body itself.
 - `applied` needs a read with another version and exactly the content that was sent. Dataverse gives the same JSON back (Observed 2026-12-30, for
   definitions with a few steps). If it does not for a larger one, the result is `changed_by_other`, which has to be corrected here first.
-- A flow that was made in Dataverse and never turned on answers 412 to its own version (Observed 2026-12-30). So it reads as changed by somebody else, and
-  `docs/troubleshooting.md` says what to do.
+- A flow that was made in Dataverse and never turned on answers 412 to its own version (Observed 2026-12-30). The result is `rejected_unchanged`
+  with `VersionChanged`, though nobody changed it.
 
 **`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
 
@@ -1461,7 +1461,7 @@ back. Built and run live 2026-12-30.
 - `applied` needs both services to show it, and everybody else as they were. A share that only one of them shows is waited for, and is
   `changed_by_other` at the deadline.
 - **There is no form for makers,** and none for a flow without a row: with a person neither was tried. The requests of `paflow` itself,
-  with the permission `User`, were accepted (Observed 2026-12-30).
+  whose token has the permission `User` beside those for flows, were accepted (Observed 2026-12-30).
 
 **Later, each when its question is answered.**
 

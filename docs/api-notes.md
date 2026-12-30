@@ -260,6 +260,7 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
   with a licence.
 - **`modifyPermissions` takes the flow service's own id of a flow, and not that of its row:** 404 with `WorkflowNotFound` inside, though the reads take
   both (Observed 2026-12-30). The two differ for a flow that was ever on.
+  `paflow` made both of its requests with a token that has the permission `User` beside those for flows, and got 200.
 - `modifyPermissions` with a service principal as `CanEdit` answered 200 and changed nothing.
 - **A person as co-owner,** by the administrators' `modifyPermissions` on a flow with a row, which answers 200: `CanEdit` gives them a share in Dataverse with
   `ReadAccess`, `WriteAccess`, `AppendAccess`, `AppendToAccess`, `CreateAccess`, `DeleteAccess`, `ShareAccess` and `AssignAccess`, and `CanView` one with

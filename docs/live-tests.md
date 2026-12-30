@@ -25,7 +25,7 @@ A file whose name starts with `synthetic` was written by hand. It tests the play
 | `PAFLOW_LIVE_ENV_ID` | the environment | id with dashes, so not the default environment |
 | `PAFLOW_LIVE_ENV_NAME` | its exact display name | 6 characters or more, and no ordinary word |
 | `PAFLOW_LIVE_FLOW_ID` | a flow there that somebody made for tests: its `workflowid` | id with dashes |
-| `PAFLOW_LIVE_FLOW_SERVICE_ID` | what the flow service calls it: `flow get --json` shows it as `ids.service` | id with dashes |
+| `PAFLOW_LIVE_FLOW_SERVICE_ID` | what the flow service calls it: `admin flow get --json` shows it as `ids.service` | id with dashes |
 | `PAFLOW_LIVE_FLOW_NAME` | its exact display name, which no other flow has | starts with `paflow-` |
 | `PAFLOW_LIVE_SOLUTION_NAME` | the title of a solution there that somebody made for tests, with a flow in it whose name starts with `paflow-` | starts with `paflow-` |
 | `PAFLOW_LIVE_BARE_FLOW_ID` | a flow that somebody made for tests in the default environment, which has no database | id with dashes |

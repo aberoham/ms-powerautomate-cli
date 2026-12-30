@@ -3046,6 +3046,7 @@ async fn with_shares(
     answer(&world.flow, &admin_path(), &[], 200, found).await;
     let mut flow = row(1, 7);
     flow["_ownerid_value"] = json!(STRANGER);
+    flow["resourceid"] = json!(IN_SERVICE);
     flow["clientdata"] = json!(CONNECTED);
     reads(&world.dataverse, &row_path(), vec![Some(flow)]).await;
     let state: Shared = Arc::new(std::sync::Mutex::new(vec![before]));
@@ -3388,6 +3389,7 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
         let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
         let mut flow = row(1, 7);
         flow["_ownerid_value"] = json!(STRANGER);
+        flow["resourceid"] = json!(IN_SERVICE);
         flow["clientdata"] = json!(json!({ "properties": silent }).to_string());
         Mock::given(method("GET"))
             .and(path(row_path()))
@@ -3413,6 +3415,7 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
         let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
         let mut flow = row(1, 7);
         flow["_ownerid_value"] = json!(STRANGER);
+        flow["resourceid"] = json!(IN_SERVICE);
         flow["statecode"] = json!(state);
         Mock::given(method("GET"))
             .and(path(row_path()))
@@ -3425,6 +3428,22 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
         let message = told["error"]["message"].to_string();
         assert!(message.contains(why), "{message}");
     }
+
+    // The id that the request names has to be that of this row.
+    let world = with_shares(Given::default(), Given::co_owner(), colleague(), ok()).await;
+    let mut flow = row(1, 7);
+    flow["_ownerid_value"] = json!(STRANGER);
+    flow["resourceid"] = json!(OTHER);
+    flow["clientdata"] = json!(CONNECTED);
+    Mock::given(method("GET"))
+        .and(path(row_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(flow))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = share(&world, "add-co-owner", &["--dry-run"], 1).await;
+    let message = told["error"]["message"].to_string();
+    assert!(message.contains("the same flow"), "{message}");
 
     // Whoever has it is a part of what was approved, and so is the person's row.
     let mut again = colleague();

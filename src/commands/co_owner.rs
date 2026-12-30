@@ -300,6 +300,16 @@ pub async fn change(
         let Some(own) = &subject.in_service else {
             return refused("the flow service did not say by which id it knows the flow");
         };
+        // The row has that id too: its `resourceid`, or, for a flow that was never
+        // on, its own.
+        let resource = subject.flow.resource.as_ref().map(Guid::as_str);
+        let is = |id: &str| id.eq_ignore_ascii_case(own.as_str());
+        if !(is(row.as_str()) || resource.is_some_and(is)) {
+            return refused(
+                "the flow service knows the flow by an id that its row in Dataverse does not have, so it \
+                 is not certain that they are the same flow",
+            );
+        }
         let ids = [environment.as_str(), own.as_str()];
         let request = WriteRequest::new(
             session.transport.cloud(),
