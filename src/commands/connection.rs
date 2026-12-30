@@ -10,7 +10,7 @@ use crate::cli::Outcome;
 use crate::commands::flow::{open_admin, open_any, OnlyFlow};
 use crate::commands::solution::{open, yes, In};
 use crate::commands::{default_environment, finish_table, Options, Session, Table, Target};
-use crate::connection::{self, Connection, Owner, Use};
+use crate::connection::{self, Connection, Owner, Use, Whose};
 use crate::credential::ResourceName;
 use crate::env::Env;
 use crate::error::Result;
@@ -103,6 +103,7 @@ pub async fn of_flow(env: &mut Env, options: &Options, args: OnlyFlow) -> Result
             "KEY",
             "CONNECTOR",
             "REFERENCE",
+            "USED AS",
             "BOUND",
             "HEALTH",
             "CONNECTION",
@@ -117,6 +118,11 @@ pub async fn of_flow(env: &mut Env, options: &Options, args: OnlyFlow) -> Result
             row.key.clone(),
             row.connector.clone().unwrap_or_default(),
             row.reference.clone().unwrap_or_default(),
+            match row.whose() {
+                Some(Whose::Flow) => "the flow's".to_owned(),
+                Some(Whose::Starter) => "whoever starts it".to_owned(),
+                None => String::new(),
+            },
             yes(row.bound),
             row.health.to_owned(),
             row.title

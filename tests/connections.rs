@@ -39,10 +39,11 @@ async fn world(services: &[&str], used: &[(&str, Option<&str>, Option<&str>)]) -
     for (key, reference, connection) in used {
         on_service[*key] = json!({
             "connectionName": connection, "connectionReferenceLogicalName": reference, "id": API,
+            "source": "Invoker",
         });
         in_dataverse[*key] = json!({
             "connection": {"name": connection, "connectionReferenceLogicalName": reference},
-            "api": {"name": "shared_office365"},
+            "api": {"name": "shared_office365"}, "runtimeSource": "invoker",
         });
         if reference.is_some() {
             in_dataverse[*key]["connection"]["name"] = Value::Null;
@@ -182,6 +183,10 @@ async fn both_services_tell_the_same_of_the_connections_of_a_flow() {
         let health = ["connected", "none", "not-visible", "not-connected"];
         assert_eq!(column(&listed, "health"), health, "{flow}");
         assert_eq!(listed["results"][3]["why"], "Unauthorized");
+        assert_eq!(listed["results"][0]["source"], "invoker");
+        let ran = world.run(&["flow", "connections", ENVIRONMENT, flow]).await;
+        let shown = ran.captured.stdout.text();
+        assert!(shown.contains("whoever starts it"), "{shown}");
     }
 }
 

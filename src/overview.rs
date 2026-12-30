@@ -240,7 +240,10 @@ pub async fn read(
         if missing > 0 {
             let why = rows.iter().find_map(|row| row.why.clone());
             let why = why.unwrap_or_else(|| error.to_string());
-            let why = format!("{missing} flows were not read, or not with their runs: {why}");
+            let why = match missing {
+                1 => format!("one flow was not read, or not with its runs: {why}"),
+                _ => format!("{missing} flows were not read, or not with their runs: {why}"),
+            };
             cut(&mut service, &why);
         }
     }
@@ -322,8 +325,10 @@ async fn creators(session: &Session, place: &Place, rows: &mut [Row]) -> Result<
         row.flow.is_some() && known.is_none()
     };
     let left = rows.iter().filter(unsaid).count();
-    let why = (left > 0)
-        .then(|| format!("it does not say of {left} flows whether their creator is enabled there"));
+    let why = (left > 0).then(|| match left {
+        1 => "it does not say of one flow whether its creator is enabled there".to_owned(),
+        _ => format!("it does not say of {left} flows whether their creator is enabled there"),
+    });
     match stopped {
         Some(stopped) => {
             let why = why.map(|why| format!("{why}: ")).unwrap_or_default();

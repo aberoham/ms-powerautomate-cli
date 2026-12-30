@@ -666,7 +666,7 @@ async fn an_overview_tells_the_newest_runs_and_whether_the_creator_is_disabled()
     assert_eq!(creators[1], json!({"name": null, "disabled": null}));
     assert_eq!(shown["outcome"]["complete"], true);
     let reason = shown["outcome"]["sources"]["dataverse"]["reason"].to_string();
-    assert!(reason.contains("of 1 flows"), "{reason}");
+    assert!(reason.contains("of one flow"), "{reason}");
 
     let text = world.run(&args).await.captured;
     let (table, notes) = (text.stdout.text(), text.stderr.text());
@@ -691,7 +691,7 @@ async fn an_overview_keeps_what_it_read_and_tells_what_it_did_not() {
     assert_eq!(column(&shown, "reference"), [&*other, &*missing]);
     assert_eq!(column(&shown, "recent_runs")[1], Value::Null);
     let reason = shown["outcome"]["sources"]["flow-service"]["reason"].to_string();
-    assert!(reason.contains("1 flows were not read"), "{reason}");
+    assert!(reason.contains("one flow was not read"), "{reason}");
     // Without a database nobody can say who the creators are.
     let people = &shown["outcome"]["sources"]["dataverse"]["status"];
     assert_eq!(people, "not-applicable");

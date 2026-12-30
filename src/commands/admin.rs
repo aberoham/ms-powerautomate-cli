@@ -430,7 +430,11 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
         };
         writeln!(
             env.stderr,
-            "note: reading up to {count} flows, two requests each"
+            "note: reading {}, two requests each",
+            match count {
+                1 => "one flow".to_owned(),
+                _ => format!("up to {count} flows"),
+            }
         )?;
     }
     let (rows, outcome) = overview::read(&session, &place, chosen, now).await?;
@@ -465,15 +469,33 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
             "note: FAILED counts the newest {RECENT} runs at most. The flow service keeps runs for \
              {KEPT_DAYS} days, so a flow without one can still be needed, such as once a year"
         )?;
+        let by_a_person = |row: &overview::Row| {
+            let triggers = row.details.as_ref().and_then(|told| told.triggers.as_ref());
+            triggers.is_some_and(|all| all.len() == 1 && all[0] == STARTED_ON_A_ROW)
+        };
+        if rows.iter().any(by_a_person) {
+            writeln!(
+                env.stderr,
+                "note: {STARTED_ON_A_ROW} is as a rule a flow that a person starts, on a row or \
+                 an item that they selected"
+            )?;
+        }
     }
     let results: Vec<Value> = rows.iter().map(overview::Row::document).collect();
     let title = format!(
-        "{} flows in {}, as an administrator sees them",
-        rows.len(),
+        "{} in {}, as an administrator sees them",
+        match rows.len() {
+            1 => "One flow".to_owned(),
+            count => format!("{count} flows"),
+        },
         place.title()
     );
     finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
+
+/// What starts such a flow is seen in definitions that people published, and is not
+/// in Microsoft's documentation (Community).
+const STARTED_ON_A_ROW: &str = "Request/ApiConnection";
 
 async fn get(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome> {
     let session = Session::open(env, options)?;

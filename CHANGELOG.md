@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0-rc.9
+
 - `paflow flow update` also replaces the definition of a flow without a row in Dataverse, of your own or one that you are a co-owner of. The service does not
   guard that against somebody else's change, so `--yes` also needs `--accept-unconditional`. A copy that can be put back is saved first.
+- `paflow flow connections` says whose connection a run uses: the one that is kept in the flow, or that of whoever starts it. In JSON that is
+  `source`: `embedded`, `invoker`, or `null` where the service does not say.
+- `paflow run actions` says how to find the reason when the service gives none for a step that failed.
+- `paflow admin flow overview` says when one of the flows is as a rule started by a person.
 - `paflow run actions` leaves the time of a skipped action empty, where it said `0ms`, and says when actions have the same
   start, so that their order does not tell which ran first.
 - The note of `flow owners` names the service that says whether an account is enabled.
