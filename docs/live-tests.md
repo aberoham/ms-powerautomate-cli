@@ -38,6 +38,9 @@ A file whose name starts with `synthetic` was written by hand. It tests the play
 | `PAFLOW_LIVE_VARIABLE_NAME` | an environment variable of the type text that somebody made for tests, which only flows of the person signed in use: its schema name | starts with `paflow_` |
 | `PAFLOW_LIVE_VARIABLE_ID` | its `environmentvariabledefinitionid` | id with dashes |
 | `PAFLOW_LIVE_VARIABLE_VALUE_ID` | the row with its value in that environment: its `environmentvariablevalueid` | id with dashes |
+| `PAFLOW_LIVE_REFERENCE_NAME` | a connection reference that somebody made for tests, which only flows of the person signed in use: its logical name | starts with `paflow_` |
+| `PAFLOW_LIVE_REFERENCE_ID` | its `connectionreferenceid` | id with dashes |
+| `PAFLOW_LIVE_FIRST_CONNECTION`, `PAFLOW_LIVE_SECOND_CONNECTION` | two connections of that person for its connector, which they made for tests. It is bound to the first | 32 digits of a hexadecimal number, in small letters |
 | `PAFLOW_LIVE_PRIVATE` | words that must never be left: the names of the organisation and of each person, first and last apart | separated by `;`, each 3 characters or more |
 
 `PAFLOW_CONFIG_DIR` and `PAFLOW_TOKEN_STORE` are passed on if you set them. Every other `PAFLOW_` variable
@@ -72,6 +75,9 @@ changed the flow since. If that fails too, it says where the saved definition is
 
 `envvar_set` gives the variable of `PAFLOW_LIVE_VARIABLE_NAME` another text and then the first one again. It must hold the first of `VALUE_TEXTS` in
 `tests/live/tables.py`. The proxy lets through only those two texts, for that one row.
+
+`connref_bind` binds the reference of `PAFLOW_LIVE_REFERENCE_NAME` to the second connection and then to the first again. The proxy lets through only those two,
+for that one reference.
 
 `admin_co_owner` makes the person who is signed in a co-owner of `PAFLOW_LIVE_FLOW_ID`, and takes that back. For it, that flow must belong to somebody
 else, such as an application made for tests. The proxy lets no other person through.

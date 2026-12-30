@@ -379,6 +379,7 @@ the phase in section 11.
 | `solution list <env>`, `solution flows <env> <solution>` | read | D | 3 |
 | `connref list <env>`, `envvar list <env> [--show-values]` | read | D | 3 |
 | `envvar set <env> <variable> --value-file FILE [--show-values]` | write | D | 8 |
+| `connref bind <env> <reference> --connection ID` | write | D, and P for the connection | 8 |
 | `connection list <env>` | read | P | 3 |
 | `flow connections <env> <flow>` (references, and whether each is bound and healthy) | read | F or D, and P | 3 |
 | `flow owners <env> <flow>` | read | F, D | 3 |
@@ -495,6 +496,7 @@ an admin form for some calls and not for others).
 | `admin flow add-co-owner <env> <flow> --user ID` | write | F, for a flow with a row; read back from D too | 8 |
 | `admin flow remove-co-owner <env> <flow> --user ID` | write | the same | 8 |
 | `admin envvar set <env> <variable> --value-file FILE [--show-values]` | write | D | 8 |
+| `admin connref bind <env> <reference> --connection ID` | write | the same | 8 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
@@ -1459,6 +1461,16 @@ plan and in the result.
 - `applied` means that Dataverse holds the value under another version. A flow that is on takes it later, up to about a minute when tried,
   and the plan says so.
 
+**`connref bind <env> <reference> --connection <id>`** and **`admin connref bind`** point a connection reference at another connection. Built 2026-12-30.
+
+- **Every flow that uses it then works as the account of that connection.** Who uses it is found, shown and refused as for a variable.
+- The connection has to be one that the caller has, of the connector that the reference is for, and not known to be broken. So the environment is named,
+  and `org:<host>` is refused: Dataverse does not list connections.
+- `PATCH` with `If-Match`. Dataverse refuses a connection that does not exist or is of another connector (Observed 2026-12-30).
+- The approval is the first eight characters of the reference's id, or `--yes` with `--expect-digest`.
+- No copy is saved: the plan and the result name the connection that it was bound to, and that is all that is replaced.
+- `applied` means that Dataverse names the connection under another version. The flow service showed it at once when tried. That a run used it was not seen.
+
 **`admin flow add-co-owner <env> <flow> --user <id>`** and **`admin flow remove-co-owner`** give one person a flow beside its owner, and take it
 back. Built and run live 2026-12-30.
 
@@ -1486,7 +1498,6 @@ back. Built and run live 2026-12-30.
 | Write | What must be known first |
 |---|---|
 | Co-owners of the caller's own flow, or of a flow without a row | The same with a person. The tenant made for tests has nobody else whose account may be used |
-| Rebinding a reference | Observed 2026-12-30: the list of what depends on one follows a flow at once and is not trimmed, and an unknown connection is refused. Open: rebinding to another connection, whether its version guards it, and when a flow that is on takes it. That needs a second connection |
 
 Not candidates: create, run, resubmit, cancelling every run of a flow, changing the owner, solution
 import, connection create or delete, deleting run rows.
@@ -1745,6 +1756,7 @@ not be dropped without editing this table.
 | `w50` | A definition is replaced by the version that the plan was made from, after a copy; the plan does not show it; a file of another flow, or one that drops a connection, is refused |
 | `w51` | A person is made a co-owner, or no longer, by one request that both services are read before and after; somebody who is not plainly known, an answer in part, and a share of another kind are refused |
 | `w52` | A variable is set by its version, or for the first time; the plan names who uses it, and flows of others are for an administrator; a value of the wrong type, a list in part and a missing copy are refusals; no value is shown unasked |
+| `w53` | A reference is bound by its version to a connection that the caller has, that works and is of the same connector; the plan names who uses it, and flows of others are for an administrator |
 
 ### 9.3 Defects that look present in those projects today
 

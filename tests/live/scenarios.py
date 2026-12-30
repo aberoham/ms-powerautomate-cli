@@ -2,7 +2,8 @@
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
 `{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{person}`, the id in Entra of whoever is signed in, `{out}`, a file that is not there yet, `{saved}`, a file that
-stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. `{variable}` is the variable, and `{first}` and `{second}` are files with the two of `VALUE_TEXTS`. A command or an answer that is
+stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. `{variable}` is the variable, and `{first}` and `{second}` are files with the two of `VALUE_TEXTS`.
+`{reference}` is the connection reference, and `{first_connection}` and `{second_connection}` are what it is bound to in turn. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -240,6 +241,22 @@ def envvar_set(paflow):
     paflow("envvar", "set", "{env}", "{variable}", "--value-file", "{first}", "--yes", shows={"write": "not_needed"})
     set_to(paflow, "{second}")
     set_to(paflow, "{first}")
+
+
+def bound_to(paflow, connection):
+    change = ("connref", "bind", "{env}", "{reference}", "--connection", connection)
+    paflow(*change, "--dry-run")
+    paflow(*change, "--yes", expect=3)
+    paflow(*change, "--yes", "--expect-digest", "{digest}", shows={"write": "applied"})
+    paflow(*change, "--yes", shows={"write": "not_needed"})
+
+
+@scenario(writes=True, undo=lambda paflow: bound_to(paflow, "{first_connection}"))
+def connref_bind(paflow):
+    """The reference is bound to the first connection, and is again afterwards."""
+    paflow("connref", "bind", "{env}", "{reference}", "--connection", "{first_connection}", "--yes", shows={"write": "not_needed"})
+    bound_to(paflow, "{second_connection}")
+    bound_to(paflow, "{first_connection}")
 
 
 @scenario(writes=True)

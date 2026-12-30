@@ -788,6 +788,23 @@ pub static FLOW_SHARES: Route = Route {
     evidence: Evidence::Observed("2026-12-29"),
 };
 
+/// Which number stands for a type of component in this organisation. That of a
+/// connection reference need not be the same in each (Docs).
+pub static COMPONENT_TYPES: Route = Route {
+    name: "dataverse.component-types",
+    service: Service::Dataverse,
+    path: "/api/data/v9.2/solutioncomponentdefinitions",
+    api_version: None,
+    form: Form::Maker,
+    callers: &[Caller::Delegated],
+    paging: Paging::Dataverse,
+    page_size: None,
+    no_content_is_empty: false,
+    largest_answer: MAX_RESPONSE_BYTES,
+    support: Support::Supported,
+    evidence: Evidence::Observed("2026-12-30"),
+};
+
 /// What needs a part of a solution: flows, apps and others, by their ids and
 /// types. It names those too that the account may not read (Observed 2026-12-30).
 pub static DEPENDENTS: Route = Route {
@@ -873,6 +890,7 @@ pub static ALL: &[&Route] = &[
     &USERS,
     &TEAMS,
     &FLOW_SHARES,
+    &COMPONENT_TYPES,
     &DEPENDENTS,
     &FLOW_PERMISSIONS,
     &ADMIN_FLOWS,
@@ -964,6 +982,28 @@ pub static CHANGE_VARIABLE: WriteRoute = WriteRoute {
         name: "dataverse.variable-value-change",
         service: Service::Dataverse,
         path: "/api/data/v9.2/environmentvariablevalues({id})",
+        api_version: None,
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Supported,
+        evidence: Evidence::Observed("2026-12-30"),
+    },
+    accepts: &[204],
+    scope: None,
+};
+
+/// Points a connection reference at another connection. Dataverse refuses one
+/// that does not exist or is of another connector (Observed 2026-12-30).
+pub static BIND_REFERENCE: WriteRoute = WriteRoute {
+    method: Method::Patch,
+    at: Route {
+        name: "dataverse.connection-reference-bind",
+        service: Service::Dataverse,
+        path: "/api/data/v9.2/connectionreferences({id})",
         api_version: None,
         form: Form::Maker,
         callers: &[Caller::Delegated],
@@ -1204,6 +1244,7 @@ pub static ALL_WRITES: &[&WriteRoute] = &[
     &CHANGE_WORKFLOW,
     &SET_VARIABLE,
     &CHANGE_VARIABLE,
+    &BIND_REFERENCE,
     &STOP_FLOW,
     &DELETE_WORKFLOW,
     &DELETE_FLOW,

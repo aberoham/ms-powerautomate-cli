@@ -340,6 +340,18 @@ Give an environment variable another value, whoever's flows use it, once a plan 
 | `--yes` | Approve the plan without being asked |
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
+## `paflow admin connref bind`
+
+Bind a connection reference to another connection of yours, whoever's flows use it, once a plan that names them is approved
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <REFERENCE>` | The environment, which no default stands in for, and the connection reference by its name in 'connref list' |
+| `--connection <ID>` | The connection, by its id in 'connection list'. It has to be one that you have |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+
 ## `paflow connection list`
 
 List the connections that are yours or shared with you, and whether each works
@@ -371,6 +383,18 @@ List the connection references, and whether each is bound to a connection
 | Option | |
 |---|---|
 | `<ENVIRONMENT>` | The environment, by id or exact display name, or org:&lt;host> for a Dataverse organisation; --env and the default stand in for it |
+
+## `paflow connref bind`
+
+Bind a connection reference to another connection of yours, once a plan that names the flows that use it is approved. Only your own flows may use it
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <REFERENCE>` | The environment, which no default stands in for, and the connection reference by its name in 'connref list' |
+| `--connection <ID>` | The connection, by its id in 'connection list'. It has to be one that you have |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
 ## `paflow envvar list`
 

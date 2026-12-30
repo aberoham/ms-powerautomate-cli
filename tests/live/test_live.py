@@ -42,7 +42,8 @@ VARIABLES = {
     "ORG_ID": planted("org"), "APPLICATION_ID": planted("application"), "ORG_HOST": HOST, "ENV_NAME": "Quarterly Zebra", "ACCOUNT": "dana.quill" + "@" + DOMAIN,
     "FLOW_ID": planted("flow"), "FLOW_SERVICE_ID": planted("flow in its service"), "FLOW_NAME": "paflow-planted", "SOLUTION_NAME": "paflow-parts", "BARE_FLOW_ID": planted("bare flow"),
     "RUN_FLOW_ID": planted("run flow"), "BOUND_FLOW_ID": planted("bound flow"), "VARIABLE_NAME": "paflow_planted", "VARIABLE_ID": planted("variable"),
-    "VARIABLE_VALUE_ID": planted("value of it"), "RUN_ID": "08584" + "7" * 24 + "CU09",
+    "VARIABLE_VALUE_ID": planted("value of it"), "REFERENCE_NAME": "paflow_bound", "REFERENCE_ID": planted("reference"),
+    "FIRST_CONNECTION": planted("first").replace("-", "").lower(), "SECOND_CONNECTION": planted("second").replace("-", "").lower(), "RUN_ID": "08584" + "7" * 24 + "CU09",
     "PRIVATE": "Dana; Quill; Fabrikam Zürich",
 }
 SETTINGS = tenant.read({f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()})
@@ -751,6 +752,26 @@ class Recording(Folder):
                 self.killed.clear()
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, (verb, at, body, version))
+
+    def test_only_the_reference_made_for_tests_gets_only_the_two_connections(self):
+        path, tag = "/api/data/v9.2/connectionreferences", 'W/"7"'
+        ours = f"{path}({SETTINGS.reference_id})"
+        first, second = ({"connectionid": one} for one in (SETTINGS.first_connection, SETTINGS.second_connection))
+        with mock.patch.dict(os.environ, {f"PAFLOW_LIVE_{name}": value for name, value in VARIABLES.items()}):
+            for at, body, version, passes in [
+                    (ours, first, tag, True), (ours, second, tag, True), (ours, {"connectionid": "0" * 32}, tag, False), (ours, {"connectionid": None}, tag, False),
+                    (ours, first, "", False), (ours, first, 'W/"8"', False), (f"{path}({STRANGER})", first, tag, False)]:
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("bind", "dataverse", tag))
+                request = self.flow(HOST, "PATCH")
+                request.request.path, request.request.content = at, json.dumps(body).encode()
+                request.request.headers = {"if-match": version} if version else {}
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, (at, body, version))
+        one = run.Run("paflow", self.folder, {}, SETTINGS, True)
+        one.one_of_the_two_connections({"bound to": SETTINGS.second_connection})
+        with self.assertRaises(run.Stopped):
+            one.one_of_the_two_connections({"bound to": "0" * 32})
 
     def test_a_value_of_somebody_else_is_not_replaced(self):
         for rows, passes in [([{"value": tables.VALUE_TEXTS[1]}], True), ([{"value": "a third"}], False), ([{"value": None}], False), ([], False)]:

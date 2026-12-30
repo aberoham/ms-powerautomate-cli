@@ -221,7 +221,10 @@ impl WritePlan {
             let mut found = self.target.iter().filter(|(name, _)| *name == wanted);
             found.next().map(|(_, value)| value.as_str())
         };
-        let id = of("run").or(of("flow")).or(of("variable"));
+        let id = of("run")
+            .or(of("flow"))
+            .or(of("variable"))
+            .or(of("reference"));
         let id = id.unwrap_or_default();
         match of("name") {
             Some(name) => format!("{} of \"{name}\" ({id})", self.command),

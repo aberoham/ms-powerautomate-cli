@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
+use crate::commands::bind::{self, BindArgs};
 use crate::commands::flow::need_dataverse;
 use crate::commands::variable::{self, SetArgs};
 use crate::commands::{default_environment, finish_table, Options, Session, Table, Target};
@@ -29,6 +30,11 @@ pub enum SolutionCommand {
 pub enum ConnrefCommand {
     #[command(about = "List the connection references, and whether each is bound to a connection")]
     List(In),
+    #[command(
+        about = "Bind a connection reference to another connection of yours, once a plan that names \
+                 the flows that use it is approved. Only your own flows may use it"
+    )]
+    Bind(BindArgs),
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -102,8 +108,10 @@ impl SolutionCommand {
 
 impl ConnrefCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
-        let Self::List(place) = self;
-        need_dataverse(place.environment.as_deref(), target)
+        match self {
+            Self::List(place) => need_dataverse(place.environment.as_deref(), target),
+            Self::Bind(args) => args.need(target, false),
+        }
     }
 }
 
@@ -220,7 +228,10 @@ async fn flows(env: &mut Env, options: &Options, args: FlowsArgs) -> Result<Outc
 }
 
 pub async fn connref(env: &mut Env, options: &Options, command: ConnrefCommand) -> Result<Outcome> {
-    let ConnrefCommand::List(place) = command;
+    let place = match command {
+        ConnrefCommand::List(place) => place,
+        ConnrefCommand::Bind(args) => return bind::bind(env, options, args, false).await,
+    };
     let mut table = Table::new(options, &["NAME", "TITLE", "CONNECTOR", "BOUND", "MANAGED"])?;
     let session = Session::open(env, options)?;
     let place = open(env, options, &session, &place, Surface::Dataverse).await?;

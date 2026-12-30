@@ -168,8 +168,9 @@ class Recorder:
         # Whatever is below this flow was made for tests, and nothing of it is in another list.
         if self.runs and re.search(f"/flows/{re.escape(self.runs)}/", path, re.I):
             return
-        # Who has a flow is the point of these, and `paflow` asks for one flow, or for people by their ids.
-        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams)$", path, re.I):
+        # Who has a flow is the point of these, and `paflow` asks for one flow, for people by their ids, or for one type of
+        # component by its name.
+        if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams|solutioncomponentdefinitions)$", path, re.I):
             return
         # What uses one variable, and the value of one. `run.py` lets nothing change that others use.
         if "/RetrieveDependentComponents(" in urllib.parse.unquote(path) or "$filter=_environmentvariabledefinitionid_value eq " in urllib.parse.unquote_plus(query):
@@ -221,6 +222,8 @@ class Recorder:
             host, ids = places[change.service]
             if change.command == "set":
                 ids = [named("VARIABLE_VALUE_ID")]
+            if change.command == "bind":
+                ids = [named("REFERENCE_ID")]
             if change.has_row:
                 # The flow service shares a flow by its own id alone.
                 ids = [named("ENV_ID"), named("FLOW_SERVICE_ID")]
@@ -248,9 +251,10 @@ class Recorder:
                 exactly(request.content)
                 permitted = (self.out / CONTENT).read_text()
                 return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
-            # In one spelling, and for this person alone.
-            person = os.environ.get("PAFLOW_LIVE_USER_ID", "").strip().lower()
-            known = json.dumps(change.sends).replace(clean.tables.THE_PERSON, person or "nobody")
+            # In one spelling, and for this person or these connections alone.
+            known = json.dumps(change.sends)
+            for stands_for, name in zip((clean.tables.THE_PERSON, *clean.tables.THE_CONNECTIONS), ("USER_ID", "FIRST_CONNECTION", "SECOND_CONNECTION")):
+                known = known.replace(stands_for, os.environ.get(f"PAFLOW_LIVE_{name}", "").strip().lower() or "nobody")
             return exactly(request.content) == exactly(known)
         except (OSError, TypeError, ValueError):
             return False

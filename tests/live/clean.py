@@ -56,13 +56,14 @@ ENVIRONMENT_NAME = "Contoso Dev"
 FLOW_NAME = "Contoso Flow"
 SOLUTION_NAME = "Contoso Solution"
 VARIABLE_NAME = "contoso_greeting"
+REFERENCE_NAME = "contoso_reference"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
     re.escape(tables.CHANGED_TEXT),
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     r"(?:default)?" + re.escape(MADE_UP.replace("-", "")) + r"\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com",
-    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(VARIABLE_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
+    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(VARIABLE_NAME), re.escape(REFERENCE_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"08580{22}\d{3}CU01",
     # What stands between the ids in the path of something below a flow.
     r"/(?:runs|actions|triggers|histories|repetitions|scopeRepetitions)(?=/)",
@@ -118,7 +119,8 @@ class Cleaner:
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
                     settings.env_id: "31", settings.flow_service_id: "36", settings.flow_id: "32", settings.bare_flow_id: "33",
                     settings.run_flow_id: "34", settings.bound_flow_id: "35", settings.application_id: "13",
-                    settings.variable_id: "37", settings.variable_value_id: "38"}
+                    settings.variable_id: "37", settings.variable_value_id: "38", settings.reference_id: "39",
+                    str(uuid.UUID(settings.first_connection)): "3a", str(uuid.UUID(settings.second_connection)): "3b"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.
@@ -128,7 +130,7 @@ class Cleaner:
         self.sentences = []
         self.kind_run(settings.run_id, "")
         for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME), (settings.solution_name, SOLUTION_NAME),
-                          (settings.variable_name, VARIABLE_NAME),
+                          (settings.variable_name, VARIABLE_NAME), (settings.reference_name, REFERENCE_NAME),
                           (settings.account, ACCOUNT)):
             self.note(real, new)
         # Public, so it stands for itself.
@@ -530,9 +532,9 @@ class Cleaner:
         if found:
             made = self.kind_id(found[1], at)
             return made and f"componenttype eq 29 and _solutionid_value eq {made}"
-        found = re.fullmatch(r"schemaname eq '(\w+)'", text)
+        found = re.fullmatch(r"(schemaname|connectionreferencelogicalname) eq '(\w+)'", text)
         if found:
-            return f"schemaname eq '{self.kind_name(found[1], at)}'"
+            return f"{found[1]} eq '{self.kind_name(found[2], at)}'"
         found = re.fullmatch(r"_environmentvariabledefinitionid_value eq (\S+)", text)
         if found:
             made = self.kind_id(found[1], at)

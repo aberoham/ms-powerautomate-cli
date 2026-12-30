@@ -40,8 +40,9 @@ class Run:
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
                      "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION),
-                     "{variable}": settings.variable_name}
-        self.variable = settings.variable_id
+                     "{variable}": settings.variable_name, "{reference}": settings.reference_name,
+                     "{first_connection}": settings.first_connection, "{second_connection}": settings.second_connection}
+        self.variable, self.reference = settings.variable_id, settings.reference_id
         for name, text in zip(("first", "second"), tables.VALUE_TEXTS):
             file = raw / f"{name}.txt"
             file.write_text(text, encoding="utf-8")
@@ -70,12 +71,12 @@ class Run:
         if "{changed}" in args and not (self.raw / CHANGED_DEFINITION).exists():
             (self.raw / CHANGED_DEFINITION).write_text(another_text((self.raw / SAVED_DEFINITION).read_text(encoding="utf-8")), encoding="utf-8")
         # A run is named after its flow, and a definition after the file.
-        named = args[:2] in (("flow", "update"), ("envvar", "set")) or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
+        named = args[:2] in (("flow", "update"), ("envvar", "set"), ("connref", "bind")) or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
         whole = args[:6 + (args[0] == "admin") if named else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
         command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
             # A co-owner is a matter of the flow service, also for a flow with a row.
-            surface = "flow-service" if command.endswith("co-owner") else "dataverse" if command == "set" else SURFACES[reference.partition(":")[0]]
+            surface = "flow-service" if command.endswith("co-owner") else "dataverse" if command in ("set", "bind") else SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             if command == "update":
@@ -121,6 +122,9 @@ class Run:
             if command == "set":
                 self.made_for_tests(shown, self.variable, "variable", "paflow_")
                 self.one_of_the_two_texts(number)
+            elif command == "bind":
+                self.made_for_tests(shown, self.reference, "reference", "paflow_")
+                self.one_of_the_two_connections(shown["results"]["plan"]["target"])
             else:
                 self.made_for_tests(shown, self.filled(reference).partition(":")[2])
             if command.endswith("-co-owner"):
@@ -174,6 +178,13 @@ class Run:
         print("  BAD the variable has another value, so somebody else changed it")
         self.good = False
         raise Stopped
+
+    def one_of_the_two_connections(self, target):
+        """Stops when the reference was bound to anything else: somebody else changed it since."""
+        if target.get("bound to") not in (self.fill["{first_connection}"], self.fill["{second_connection}"]):
+            print("  BAD the reference is bound to another connection, so somebody else changed it")
+            self.good = False
+            raise Stopped
 
     def one_place_while_off(self, plan):
         """Stops when the flow is on, or when it differs from the file in more than the one text: somebody else changed it."""

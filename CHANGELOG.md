@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `paflow connref bind <env> <reference> --connection <id>` points a connection reference at another connection of yours, and `paflow admin connref
+  bind` does so whoever's flows use it. The plan names the flows, the connection and who made it.
 - `paflow envvar set <env> <variable> --value-file <file>` gives an environment variable another value, and `paflow admin envvar set` does so
   whoever's flows use it. The plan names the flows, and the value is checked against the type of the variable, which Dataverse does not do.
 
