@@ -1528,6 +1528,23 @@ async fn w43_doctor_does_not_call_an_administrators_change_missing_for_want_of_d
     }
 }
 
+/// The same for one's own flow: a row there can be needed or looked for.
+#[tokio::test]
+async fn w43_doctor_says_that_a_change_can_need_dataverse() {
+    for (services, status) in [
+        (&ALL[..], "have"),
+        (&["flow-service", "power-platform-api"][..], "unknown"),
+    ] {
+        let world = World::at_level(services, "write").await;
+        for what in ["flow disable", "flow enable", "flow delete", "run cancel"] {
+            let run = if what == "run cancel" { GOING } else { "" };
+            let whole = format!("{what} Dev service:{FLOW} {run}");
+            let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
+            assert_eq!(told["results"][0]["status"], status, "{told}");
+        }
+    }
+}
+
 /// A service that every environment needs and that refused is not hidden by a
 /// doubt about Dataverse.
 #[tokio::test]
