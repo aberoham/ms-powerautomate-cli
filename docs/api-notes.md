@@ -103,7 +103,7 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   flow service had them as on, with a button. Microsoft's reference gives the column no meaning when it is empty (Docs, 2026-12-30), so what
   it means is not known (Q20).
   **On the test tenant a row whose kind was taken out behaved like any other** (Observed 2026-12-30): it was turned off and on, given another definition,
-  run and deleted, its version guarded each of these, and it stayed without a kind. The flow service's record of the flow was the same without a kind, with kind 0 and
+  run and deleted, an old version was refused for its state and its deletion, and it stayed without a kind. The flow service's record of the flow was the same without a kind, with kind 0 and
   with kind 1, so it cannot tell which one a row has. A kind can be set where there is none, and 1 cannot be made 0 (400 `0x80048d0b`).
 - **Nearly every connection was not connected,** with "Parameter value missing.", and nearly all of those were of `shared_logicflows`. These stand for
   flows. That it is no fault is an assumption.

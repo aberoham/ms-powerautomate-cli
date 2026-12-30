@@ -655,6 +655,26 @@ async fn w11_a_row_that_states_no_kind_is_changed_and_the_plan_says_so() {
     let told = yes(&world, &["--dry-run"], 1).await;
     assert!(told.to_string().contains("what kind of flow"), "{told}");
 
+    // The first read stated one.
+    silent = row(1, 7);
+    silent["modernflowtype"] = Value::Null;
+    let mut other = row(1, 7);
+    other["modernflowtype"] = json!(1);
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    reads(
+        &world.dataverse,
+        &row_path(),
+        vec![Some(other), Some(silent)],
+    )
+    .await;
+    let args = format!("workflow:{FLOW}");
+    let told = world
+        .run(&["flow", "disable", ENVIRONMENT, &args, "--dry-run", "--json"])
+        .await;
+    let told = document(&told, 1);
+    assert!(told.to_string().contains("do not agree"), "{told}");
+
     // One that states its kind needs no word of it.
     let world = World::at_level(&ALL, "write").await;
     environment(&world, true).await;

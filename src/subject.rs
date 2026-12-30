@@ -175,6 +175,14 @@ impl Subject {
         };
         let on = found.states.iter().any(|(_, state, _)| *state == State::On);
         let mut subject = Self::read(transport, at).await?;
+        // A row that states no kind now, and stated one a moment ago, is no case
+        // of a row without one.
+        let kind = &found.modern_flow_type;
+        if kind.is_some() && *kind != subject.flow.modern_flow_type {
+            return Err(PaflowError::NotSent(
+                "the two reads of the flow do not agree on what kind of flow it is".to_owned(),
+            ));
+        }
         subject.in_service = found.service.clone();
         subject.on_somewhere = on || subject.flow.state == State::On;
         Ok(subject)
@@ -321,7 +329,8 @@ impl Subject {
         let kind = self.flow.modern_flow_type.as_deref();
         match (self.at.surface, kind) {
             (Surface::Service, None) | (_, Some("0")) => Ok(()),
-            // Every change was made to one like any other (Observed 2026-12-30).
+            // One was turned off and on, replaced and deleted like any other (Observed
+            // 2026-12-30).
             (_, None) if self.states_no_kind() => Ok(()),
             (_, None) => Err(PaflowError::NotSent(
                 "the service did not say what kind of flow it is, and only an ordinary cloud flow is \
