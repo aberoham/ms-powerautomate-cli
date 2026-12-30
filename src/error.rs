@@ -280,6 +280,14 @@ pub struct OAuthError {
     pub challenge: bool,
 }
 
+/// The steps of a sign-in that a refusal is told apart by.
+pub const SILENTLY: &str = "getting a token without asking you";
+pub const ASKING_FOR_A_CODE: &str = "asking for a device code";
+pub const WITH_A_CODE: &str = "signing in with the device code";
+
+/// Where they are on, they block device codes (Docs).
+const BY_SECURITY_DEFAULTS: u32 = 530_035;
+
 /// What such a refusal means, by its number and never by its words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OAuthKind {
@@ -358,6 +366,18 @@ impl std::fmt::Display for OAuthError {
             if !id.is_empty() && !self.description.contains(id.as_str()) {
                 write!(formatter, "; {name} {id}")?;
             }
+        }
+        if self.codes.first() == Some(&BY_SECURITY_DEFAULTS) {
+            formatter.write_str(match self.step.as_str() {
+                ASKING_FOR_A_CODE | WITH_A_CODE => {
+                    ". Security defaults refuse device codes. Run the same command with --browser"
+                }
+                SILENTLY => {
+                    ". If this sign-in was made with a device code, make a new one with --browser: \
+                     security defaults refuse device codes"
+                }
+                _ => "",
+            })?;
         }
         Ok(())
     }

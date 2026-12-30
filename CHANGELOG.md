@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When security defaults refuse a sign-in (`AADSTS530035`), `paflow` says that `--browser` can help: they block device codes.
+
 ## 0.1.0-rc.5
 
 - `paflow flow enable` and `paflow admin flow enable` turn a flow on. It can run at once, so the approval is that of a deletion.
