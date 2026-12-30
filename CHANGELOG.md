@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Refreshed `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, and `docs/admin-request.md` to
+  match the current `0.1.0-rc.9` feature set, AI-agent guardrails (`SKILL.md`), and contributor workflow;
+  added `"power-platform"` keyword in `Cargo.toml` and repo-scoped Shields badge allowlisting in
+  `tests/fixture_lint.rs`.
+
 ## 0.1.0-rc.9
 
 - `paflow flow update` also replaces the definition of a flow without a row in Dataverse, of your own or one that you are a co-owner of. The service does not
