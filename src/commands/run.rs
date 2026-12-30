@@ -456,6 +456,11 @@ async fn content(env: &mut Env, options: &Options, args: ContentArgs) -> Result<
     finish_as(env, options, &document, &lines, &outcome)
 }
 
+/// An action that ran, by the service in no time at all.
+fn timeless(row: &Action) -> bool {
+    row.course.milliseconds() == Some(0) && row.course.status != Status::Skipped
+}
+
 async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<Outcome> {
     let repeated = args.repetitions.is_some();
     let headers: &[&str] = match repeated {
@@ -481,10 +486,21 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
             row.course.status.as_str().to_owned(),
             row.course.code.clone().unwrap_or_default(),
             row.course.started.clone().unwrap_or_default(),
-            row.course.took(),
+            match timeless(row) {
+                true => "-".to_owned(),
+                false => row.course.took(),
+            },
             row.course.why(),
         ]);
         table.push(cells);
+    }
+    let human = options.output.format == OutputFormat::Human;
+    if human && rows.iter().any(timeless) {
+        writeln!(
+            env.stderr,
+            "note: '-' stands where the service gave the same time for the start and the end, as it \
+             does for an action in a loop. --repetitions shows how long each round of one took"
+        )?;
     }
     let results: Vec<Value> = rows.iter().map(Action::document).collect();
     let what = match action {

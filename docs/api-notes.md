@@ -69,8 +69,8 @@ Microsoft puts into a new environment.
 - **The plain list leaves flows out.** Microsoft's own flows, which the account may read, are rows in
   Dataverse and in the Power Platform API's list, and the flow service gives each by its id. It does not list
   them.
-- **Q7b is open.** The unfiltered list and the personal one were the same, with and without the inclusion
-  flag, a solution flow included. The shared list was empty, because nobody shares a flow with this account.
+- **Q7b: the unfiltered list is not all.** Here it and the personal one were the same, with and without the inclusion
+  flag, a solution flow included, and nobody shares a flow with this account. See below for one with shared flows.
 - **Q8, in part.** The Power Platform API lists flows outside solutions too, each with its whole definition as
   text. It pages with `nextLink`. When nothing matches it answers 204. Its `stateCode` is `Published` for a
   flow that is on and `Draft` for one that is off.
@@ -91,6 +91,23 @@ Microsoft puts into a new environment.
   `properties` holds `connectionReferences` and `definition`, and `definition` holds `$schema`,
   `contentVersion`, `parameters`, `triggers`, `actions` and `outputs` (probe `clientdata-shape`). The flow
   service gives `definition` and `connectionReferences` in the `properties` of the flow itself.
+
+## On a tenant that was not made for tests (2026-12-30)
+
+An ordinary user's reads, and an administrator turning one flow off and on, with the published `0.1.0-rc.5`.
+
+- **The unfiltered list lacked what was only shared.** The personal list was empty and so was the unfiltered one, with and without the
+  inclusion flag, while the shared list had flows (Q7b).
+- **Dataverse and the Power Platform API gave the same flows, and far fewer than the flow service.** All of theirs were there too, by the same id.
+- **Rows can lack `modernflowtype`.** Each cloud flow that this account could read in Dataverse did, with `category` 5, `type` 1 and `statecode` 1. The
+  flow service had them as on, with a button. Microsoft's reference gives the column no meaning when it is empty (Docs, 2026-12-30), so what
+  it means is not known (Q20).
+- **Nearly every connection was not connected,** with "Parameter value missing.", and nearly all of those were of `shared_logicflows`. These stand for
+  flows. That it is no fault is an assumption.
+- **An action in a loop had the same start and end,** also one that calls a connector, while the loop took seconds.
+- **Turning off can be allowed where turning on is not.** An administrator turned a flow off by the administrative route. Turning it on again was 403
+  `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
+  read tells it beforehand, and whether a restore meets the same, was not tried.
 
 ## Turning a flow off
 

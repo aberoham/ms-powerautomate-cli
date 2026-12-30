@@ -140,6 +140,75 @@ async fn r15_two_lists_of_the_flow_service_are_one_without_duplicates() {
     assert_eq!(listed["outcome"]["complete"], true);
 }
 
+/// On a tenant with many flows, a short list took as long as the whole one.
+#[tokio::test]
+async fn a_limit_ends_the_reading_and_not_only_the_list() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started"), on_service(TWO, "Beta", "Started")],
+        "nextLink": next});
+    answer(&world.flow, &flows(), &PERSONAL, 200, page).await;
+    // Neither the second page nor the other list is there: to ask would fail.
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "1"];
+    let listed = run(&world, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+    assert_eq!(listed["outcome"]["sources"]["flow-service"]["pages"], 1);
+    // All of the first list, and who knows what is in the other.
+    let whole = self::world().await;
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started")]});
+    answer(&whole.flow, &flows(), &PERSONAL, 200, page).await;
+    let listed = run(&whole, &args, 0).await;
+    assert_eq!(listed["outcome"]["limited"], true);
+
+    // Nothing of one's own, as for somebody who only got flows from others.
+    let shared = self::world().await;
+    answer(&shared.flow, &flows(), &PERSONAL, 200, json!({"value": []})).await;
+    let page = json!({"value": [on_service(ONE, "Alpha", "Started"), on_service(ONE, "Alpha", "Started")],
+        "nextLink": next});
+    answer(&shared.flow, &flows(), &SHARED, 200, page).await;
+    let page = json!({"value": [on_service(TWO, "Beta", "Started"), on_service(ABSENT, "Gamma", "Started")]});
+    answer(&shared.flow, &flows(), &[("page", "2")], 200, page).await;
+    let listed = run(&shared, &args, 0).await;
+    assert_eq!(listed["outcome"]["sources"]["flow-service"]["pages"], 2);
+    // The same flow twice does not count twice.
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&shared, &args, 0).await;
+    assert_eq!(names(&listed), ["Alpha", "Beta"]);
+    assert_eq!(listed["outcome"]["limited"], true);
+}
+
+#[tokio::test]
+async fn a_person_gets_the_scope_in_words_and_cells_that_fit() {
+    let world = world().await;
+    let long = "Contoso ".repeat(20);
+    let mut flow = on_service(ONE, &long, "Started");
+    flow["properties"]["lastModifiedTime"] = json!("2026-01-02T03:04:05.1234567Z");
+    let rows = json!({"value": [flow, on_service(TWO, "Beta", "Started")]});
+    answer(&world.flow, &flows(), &PERSONAL, 200, rows).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "1"];
+    let shown = world.run(&args).await;
+    let (table, told) = (shown.captured.stdout.text(), shown.captured.stderr.text());
+    assert_eq!(
+        told,
+        "note: this may not be everything: --limit ended the list, and there may be more\n"
+    );
+    assert!(table.contains(" 2026-01-02T03:04:05Z "), "{table}");
+    assert!(
+        table.contains(" Con…") && !table.contains(long.trim_end()),
+        "{table}"
+    );
+    // Whoever picks the column gets the whole of it, and so does a program.
+    for more in [&["--select", "name"][..], &["--plain"], &["--json"]] {
+        let shown = world.run(&[&args[..], more].concat()).await;
+        assert!(shown.captured.stdout.text().contains(long.trim_end()));
+    }
+    let plain = world.run(&[&args[..], &["--plain"]].concat()).await;
+    assert!(plain.captured.stdout.text().contains("03:04:05.1234567Z"));
+    let scope: Value = serde_json::from_str(&plain.captured.stderr.text()).unwrap();
+    assert_eq!(scope["outcome"]["limited"], true);
+}
+
 #[tokio::test]
 async fn r15_each_of_the_two_lists_is_followed_to_its_own_end() {
     // One fails: the other's flows are kept, and are not called the whole.
@@ -765,7 +834,10 @@ async fn one_service_that_cannot_be_read_does_not_hide_the_other() {
     // The heading claims nothing for a service that was not read.
     let shown = world.run(&ALL).await.captured.stdout.text();
     assert!(shown.contains("dataverse: not-consented"), "{shown}");
-    assert!(shown.contains("not stated"), "the kind: {shown}");
+    // A person gets no column that says nothing. A program does.
+    assert!(!shown.contains("KIND"), "{shown}");
+    let shown = world.run(&[&ALL[..], &["--plain"]].concat()).await;
+    assert!(shown.captured.stdout.text().contains("\tnot stated\t"));
 
     // Without a link, nothing says that there is no row either.
     let world = World::with(&["power-platform-api", "flow-service"]).await;
@@ -1001,7 +1073,9 @@ async fn an_empty_list_says_that_it_proves_nothing() {
     let rows: Vec<&Value> = rows.iter().filter(|row| row["check"] == "flows").collect();
     assert_eq!(rows.len(), 2);
     for row in rows {
-        assert!(row["evidence"].as_str().unwrap().contains("no flow in it"));
+        let evidence = row["evidence"].as_str().unwrap();
+        let mine = evidence.contains("your own flows was answered, and it is empty");
+        assert!(mine || evidence.contains("no flow in it"), "{evidence}");
     }
 }
 

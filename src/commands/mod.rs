@@ -268,8 +268,8 @@ pub fn finish_as(
         let document = options.output.document(results, count, outcome)?;
         return Ok(Outcome::finished(code, Some(document)));
     }
-    tell_scope(env, outcome)?;
     let plain = options.output.format == OutputFormat::Plain;
+    tell_scope(env, outcome, plain)?;
     let width = lines
         .iter()
         .map(|(name, _)| name.chars().count())
@@ -287,8 +287,17 @@ pub fn finish_as(
 }
 
 /// The scope comes first, as in JSON: what has a scope that cannot be told is not
-/// printed.
-fn tell_scope(env: &mut Env, outcome: &Completeness) -> Result<()> {
+/// printed. A person gets it in words, and a program as one line of JSON.
+fn tell_scope(env: &mut Env, outcome: &Completeness, plain: bool) -> Result<()> {
+    if !plain {
+        let words = outcome.in_words();
+        if !words.is_empty() {
+            let told = env.redactor.redact_encoded(&sanitize(&words.join("; ")));
+            writeln!(env.stderr, "note: this may not be everything: {told}")?;
+            env.stderr.flush()?;
+        }
+        return Ok(());
+    }
     if !outcome.is_plainly_complete() {
         let told = serde_json::json!({ "outcome": outcome });
         let (_, line) = printable(env, &told, false, None).ok_or_else(|| {
@@ -300,11 +309,39 @@ fn tell_scope(env: &mut Env, outcome: &Completeness) -> Result<()> {
     Ok(())
 }
 
+/// The columns that hold what somebody or a service wrote, of any length.
+const LONG: [&str; 3] = ["NAME", "TITLE", "WHY"];
+/// What a person sees of one, unless they picked the columns.
+const WIDEST: usize = 60;
+
+/// A cell for a person: a time in whole seconds, and a long text cut.
+fn for_a_person(header: &str, cell: String, cut: bool) -> String {
+    if cut && LONG.contains(&header) && cell.chars().count() > WIDEST {
+        let start: String = cell.chars().take(WIDEST - 1).collect();
+        return format!("{}…", start.trim_end());
+    }
+    // `2026-01-01T00:00:00.1234567Z`, and nothing else with a dot there.
+    let seconds = cell.split_once('.').filter(|(seconds, rest)| {
+        let fraction = rest.strip_suffix('Z').unwrap_or_default();
+        !fraction.is_empty()
+            && fraction.bytes().all(|byte| byte.is_ascii_digit())
+            && cell.parse::<jiff::Timestamp>().is_ok()
+            && seconds.len() == "2026-01-01T00:00:00".len()
+    });
+    match seconds {
+        Some((seconds, _)) => format!("{seconds}Z"),
+        None => cell,
+    }
+}
+
 /// A table for people and for `--plain`. `--select` picks its columns. JSON
 /// always holds the whole records.
 pub struct Table {
     headers: &'static [&'static str],
     columns: Vec<usize>,
+    /// By `--select`. Then nothing is cut.
+    picked: bool,
+    left_out: Option<usize>,
     rows: Vec<Vec<String>>,
 }
 
@@ -330,6 +367,7 @@ impl Table {
                 })?;
             columns.push(found);
         }
+        let picked = !columns.is_empty();
         if columns.is_empty() {
             if !options.select.is_empty() {
                 return Err(PaflowError::message(format!(
@@ -342,6 +380,8 @@ impl Table {
         Ok(Self {
             headers,
             columns,
+            picked,
+            left_out: None,
             rows: Vec::new(),
         })
     }
@@ -352,11 +392,22 @@ impl Table {
             .push(row.iter().map(|cell| sanitize(cell)).collect());
     }
 
+    /// Without this column for a person who did not pick the columns.
+    pub fn leave_out(&mut self, header: &str) {
+        if !self.picked {
+            self.left_out = self.headers.iter().position(|name| *name == header);
+        }
+    }
+
     /// Every output finds a secret as it is written. One that is encoded is
     /// looked for here, as in JSON.
     fn write(&self, out: &mut dyn Write, plain: bool, redactor: &Redactor) -> Result<()> {
+        // A program counts on every column.
+        let left_out = self.left_out.filter(|_| !plain);
+        let columns = self.columns.iter().copied();
+        let columns: Vec<usize> = columns.filter(|at| Some(*at) != left_out).collect();
         let pick = |row: &[String]| -> Vec<String> {
-            let cells = self.columns.iter().map(|at| &row[*at]);
+            let cells = columns.iter().map(|at| &row[*at]);
             cells.map(|cell| redactor.redact_encoded(cell)).collect()
         };
         let mut lines: Vec<Vec<String>> = self.rows.iter().map(|row| pick(row)).collect();
@@ -366,9 +417,15 @@ impl Table {
             }
             return Ok(());
         }
+        // After the search for secrets, which has to see the whole text.
+        for line in &mut lines {
+            for (cell, at) in line.iter_mut().zip(&columns) {
+                *cell = for_a_person(self.headers[*at], std::mem::take(cell), !self.picked);
+            }
+        }
         let headers: Vec<String> = self.headers.iter().map(|name| (*name).to_owned()).collect();
         lines.insert(0, pick(&headers));
-        let widths: Vec<usize> = (0..self.columns.len())
+        let widths: Vec<usize> = (0..columns.len())
             .map(|at| lines.iter().map(|line| line[at].chars().count()).max())
             .map(Option::unwrap_or_default)
             .collect();
@@ -400,8 +457,8 @@ pub fn finish_table(
         let document = options.output.document(results, count, outcome)?;
         return Ok(Outcome::finished(code, Some(document)));
     }
-    tell_scope(env, outcome)?;
     let plain = options.output.format == OutputFormat::Plain;
+    tell_scope(env, outcome, plain)?;
     if !plain {
         let title = env.redactor.redact_encoded(&sanitize(title));
         writeln!(env.stdout, "{title}")?;

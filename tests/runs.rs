@@ -243,6 +243,37 @@ async fn r31_actions_are_in_start_order_and_keep_the_services_position() {
     }
 }
 
+/// So the service answers for an action in a loop, however long its rounds took.
+#[tokio::test]
+async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
+    let world = world().await;
+    let start = json!("2026-01-01T00:00:02.5Z");
+    let rows = json!({"value": [
+        action("Inner", start.clone(), json!({"endTime": start})),
+        action("Skipped", start.clone(), json!({"endTime": start, "status": "Skipped"})),
+        action("Alone", start.clone(), json!({"endTime": "2026-01-01T00:00:03.5Z"})),
+    ]});
+    let route = at(&format!("/runs/{RUN}/actions"));
+    answer(&world.flow, &route, &[], 200, rows).await;
+    let args = ["run", "actions", ENVIRONMENT, SERVICE, RUN];
+    let shown = world.run(&args).await;
+    let text = shown.captured.stdout.text();
+    let took = |name: &str| {
+        let line = text.lines().find(|line| line.starts_with(name)).unwrap();
+        line.split_whitespace().last().unwrap().to_owned()
+    };
+    assert_eq!(
+        [took("Inner"), took("Skipped"), took("Alone")],
+        ["-", "0ms", "1.0s"],
+        "{text}"
+    );
+    assert!(shown.captured.stderr.text().contains("--repetitions"));
+    assert_eq!(
+        column(&run(&world, &args, 0).await, "duration_ms"),
+        [0, 0, 1000]
+    );
+}
+
 #[tokio::test]
 async fn repetitions_are_of_an_action_in_a_loop_or_the_rounds_of_a_loop() {
     let world = world().await;

@@ -274,8 +274,11 @@ outcome says `retention: assumed-default`; a retention of 0 is reported as inges
 | 4 | any reason remains | 4, with everything that was read |
 | 5 | otherwise | 0 |
 
-Row 5 includes a `not-applicable` source and a limited list. Both are in `outcome`, in the header
-of human output, and on standard error under `--results-only`.
+Row 5 includes a `not-applicable` source and a limited list. Both are in `outcome`, and on standard error
+under `--results-only` and `--plain`, as JSON. A person gets them there in words.
+
+**A table for a person** shows times in whole seconds, cuts a name, a title or a reason to 60 characters, and leaves out a
+column that says of every row that nothing is known. `--select` shows its columns whole. `--plain` and JSON lose nothing.
 
 ### 3.4 Naming a target
 
@@ -446,6 +449,9 @@ not the same as empty. Notes that were read in part are the reason `stopped-earl
 **`run actions --repetitions`** takes an action in a loop or a loop. The service has two lists, `repetitions` for the one and
 `scopeRepetitions` for the other. It answers alike for an action outside every loop and for one that is not there, so the
 action itself is read first (Observed 2026-12-29).
+
+The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). A table shows
+`-` there, and JSON the 0 that it is.
 
 **`run actions`** returns actions in the order they started, in every output mode, with the
 service's own position kept as a field. One surveyed tool found failed actions returned
@@ -715,7 +721,7 @@ disagree:
 | Surface | Strategy | Rules |
 |---|---|---|
 | Dataverse | follow `@odata.nextLink` | The link is sent **unchanged**; Microsoft says not to alter it or add options (Docs). Its origin must be exactly the first request's, and its path the same entity set. If Q4 shows that a link can name the organisation's other host form, an exception is written then, with a token of that host's own. `Prefer: odata.maxpagesize` is sent on every page. **`$top` is never sent with it**: with both, `$top` is ignored (Docs). `--limit` is applied by the tool. `$orderby` ends in the key |
-| Flow service | follow `nextLink` | **Same origin and same collection, or stop.** The query is sent as received, never re-encoded |
+| Flow service | follow `nextLink`. With `--limit`, the second of the two lists is not read once the first gave enough | **Same origin and same collection, or stop.** The query is sent as received, never re-encoded |
 | Power Platform API | per route | A continuation token or a `nextLink`, when the answer has one, is followed and wins over counting. Otherwise, on a route documented with `$top` and `$skip`, the offset moves by the number of rows **received**, not asked for, and the list ends only on a page with no rows. Microsoft lists "paging is introduced to existing collections" as a non-breaking change (Docs), so a route documented as unpaged is still read by the loop |
 
 The flow service has answered with a `nextLink` on a regional host with a port,
@@ -1959,7 +1965,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q5 | Can a user consent to Dataverse `user_impersonation` on their own registration? | the same record of the registration. Session A grants nothing and so cannot ask | before A | Expect an administrator |
 | Q6 | Which status and code does each surface give for: unknown flow, someone else's flow, unknown environment, an environment without access, one without Dataverse, a 401? | `flow get`, `env get` | A | **Answered** in `api-notes.md`, except for an environment without access and a 401 |
 | Q7 | In an environment with Dataverse, does every cloud flow have a `workflow` row? Do cloud flows have rows of `type` other than 1? | `workflow-kinds`, which says for each `type` and `modernflowtype` whether there are none, one or several rows, with no `type` filter | A | **Answered** in `api-notes.md` for a new environment. Never infer "not in a solution" |
-| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | Send both |
+| Q7b | Is the unfiltered flow-service list the union of the personal and shared lists with the inclusion flag? | `flow-list-variants`, three paged lists compared as sets | A | **Answered: no.** It lacked flows that were only shared (`api-notes.md`). Both are sent |
 | Q8 | Does the documented flow list include flows outside solutions? Does it page? What does a maker get? The same for runs | `ppapi-flows`; `ppapi-runs` | A; B | **Answered** in `api-notes.md`, for an administrator |
 | Q9 | Does the environment record name a per-environment host for flows? | `environment-record` | A | **Answered** in `api-notes.md`: `api.flow.microsoft.com` is enough |
 | Q10 | Does a flow-service `nextLink` name another host? Default and largest page size for flows and for runs? | `flow list`; `run list` | A, B | **Answered** in `api-notes.md`, except for the default size of a page of runs |
@@ -1972,7 +1978,7 @@ more: 29 for the flow service and 20 for Dataverse.
 | Q17 | Which run filters does the flow service accept beyond `status` and `startTime`? | `run list` | B | **Answered** in `api-notes.md`. Those two are offered |
 | Q18 | Does the flow service send `Retry-After`? Is any message localised? Record if seen; never provoke | any | any | Back off without it |
 | Q19 | What does `RetrieveSharedPrincipalsAndAccess` return for a flow shared in the portal as co-owner and as run-only? | live | C | **Answered** in `api-notes.md` for a share with a team. A share made in the portal is open. `flow owners` reads both services |
-| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? | `workflow-kinds` | A | Mark anything not 0 |
+| Q20 | Do Copilot Studio flows appear under `category eq 5`, and with which `modernflowtype`? What is a row without one? | `workflow-kinds` | A | Mark anything not 0. Rows without one exist, for flows that the flow service lists like any other (`api-notes.md`). Microsoft does not say what that means, so such a row is not changed |
 
 Questions that need a write (the statuses of start, stop and cancel; whether a `PATCH` of an
 active flow applies; whether the flow service honours `If-Match`) are not asked until section 7.1 is satisfied.

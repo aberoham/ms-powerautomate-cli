@@ -2322,6 +2322,21 @@ async fn w48_a_flow_that_the_service_does_not_turn_on_is_as_it_was() {
     assert_eq!(changes(&world.dataverse).await.len(), 1);
 }
 
+/// What the service lets an account turn off, it need not let it turn on.
+#[tokio::test]
+async fn w48_an_account_without_an_entitlement_is_told_who_else_can() {
+    let body = json!({"error": {"code": "NoActiveEntitlements", "message": "no entitlements"}});
+    let refused = ResponseTemplate::new(403).set_body_json(body);
+    let world = row_that_is_off(3, vec![row(0, 7)], refused).await;
+    let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
+    let approved = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+    let told = turn_on(&world, &[], &approved, 1).await;
+    assert_eq!(told["results"]["write"], "rejected_unchanged");
+    let error = told["error"].to_string();
+    assert!(error.contains("probably has no licence"), "{error}");
+    assert!(error.contains("co-owner"), "{error}");
+}
+
 #[tokio::test]
 async fn w48_only_a_flow_that_is_plainly_off_is_turned_on() {
     let world = with_row(vec![], ResponseTemplate::new(204)).await;

@@ -37,7 +37,7 @@ pub async fn list(
         }
     };
     let read = match Surface::Service.is_had(&session.credential) {
-        Ok(()) => flow::from_service(transport, place).await,
+        Ok(()) => flow::from_service(transport, place, None).await,
         Err(error) => Err(error),
     };
     let (records, mut service) = attempt(Surface::Service, read);

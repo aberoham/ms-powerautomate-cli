@@ -164,6 +164,63 @@ impl Completeness {
         }
     }
 
+    /// For a person: why this may not be everything. Empty when nothing has to be
+    /// said. `--plain` and `--json` give the whole outcome.
+    pub fn in_words(&self) -> Vec<String> {
+        if self.is_plainly_complete() {
+            return Vec::new();
+        }
+        let mut words = Vec::new();
+        if self.limited {
+            words.push("--limit ended the list, and there may be more".to_owned());
+        }
+        for (name, source) in &self.sources {
+            let status = match source.status {
+                SourceStatus::Read | SourceStatus::NotRequested => None,
+                SourceStatus::Failed => Some("could not be read"),
+                SourceStatus::StoppedEarly => Some("was not read to its end"),
+                SourceStatus::NotApplicable => {
+                    Some("does not apply, because the environment has no database")
+                }
+                SourceStatus::NotConsented => Some("was never given to this sign-in"),
+                SourceStatus::SignInNeeded => Some("needs a new sign-in"),
+            };
+            let reason = source.reason.as_deref();
+            words.extend(match (status, reason) {
+                (Some(status), Some(reason)) => Some(format!("{name} {status}: {reason}")),
+                (Some(status), None) => Some(format!("{name} {status}")),
+                (None, reason) => reason.map(|reason| format!("{name}: {reason}")),
+            });
+        }
+        if self.lossy {
+            words.push("the source does not hold everything that happened".to_owned());
+        }
+        if self.unresolved > 0 {
+            let count = self.unresolved;
+            words.push(format!(
+                "records with links that contradict each other: {count}"
+            ));
+        }
+        for reason in &self.reasons {
+            let told = match reason {
+                Reason::BeyondRetention => "it was asked for more than the source keeps",
+                Reason::IngestionGap => "the source notes that it lacks records",
+                // A source that was never asked has no line above.
+                Reason::SourceUnavailable if words.is_empty() => "a source could not be asked",
+                _ => continue,
+            };
+            words.push(told.to_owned());
+        }
+        words.extend(self.gaps.iter().flatten().cloned());
+        if let Some(kept) = &self.retention {
+            words.push(format!("how long the source keeps them: {kept}"));
+        }
+        if words.is_empty() {
+            words.push("a part is missing".to_owned());
+        }
+        words
+    }
+
     /// Whether nothing at all has to be said about the scope.
     pub fn is_plainly_complete(&self) -> bool {
         self.complete

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `paflow flow list --limit` stops reading once it has that many flows. It used to read every page first.
+- Without `--json` or `--plain`, what a list leaves out is told in words, where it was a line of JSON.
+- Tables for a person show times in whole seconds, cut a long name or error to 60 characters, and leave out `KIND` when no flow states
+  one. `--select` shows a column whole. `--plain` and `--json` are as they were.
+- `paflow connection list` shows first what is not connected, and last what stands for a flow (`shared_logicflows`).
+- `paflow run actions` shows `-` and not `0ms` where the service gives an action the same start and end, as it does in a loop.
+- The plan of a `disable` says that the service can refuse to turn the flow on again, and the refusal `NoActiveEntitlements` says who can.
 - When security defaults refuse a sign-in (`AADSTS530035`), `paflow` says that `--browser` can help: they block device codes.
 
 ## 0.1.0-rc.5
