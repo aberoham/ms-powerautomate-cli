@@ -313,6 +313,7 @@ ROUTES = [
     *(Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/" + path, answer) for path, answer in (
         ("v2/flows", rows(ADMIN_FLOW)), ("flows/{id}", ADMIN_FLOW), ("flows/{id}/permissions", rows(PERMISSION)), ("flows/{id}/runs", rows(RUN)))),
     Route("power-platform-api", "/powerautomate/environments/{id}/flowActions", rows(SEARCHED)),
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/restore", ADMIN_FLOW),
     # Answers with nothing.
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/stop", {}),
@@ -343,6 +344,7 @@ CHANGES = [
     Change("delete", "DELETE", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}", None, None, False),
     Change("admin disable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/stop", None, None, False),
     Change("admin delete", "DELETE", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}", None, None, False),
+    Change("admin restore", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/restore", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
@@ -416,11 +418,11 @@ WRITE = {
     "saved_copy": "saved",
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
-        "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+        "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"],
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
-                   "managed": {"true", "false"}, "state": STATES, "changed on": "told"},
+                   "managed": {"true", "false"}, "state": STATES, "changed on": "told", "last changed": "time"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -447,6 +449,7 @@ OUTPUT = {
     ("flow", "delete"): WRITE,
     ("admin", "flow", "disable"): WRITE,
     ("admin", "flow", "delete"): WRITE,
+    ("admin", "flow", "restore"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("admin", "run", "list"): [ONE_RUN],

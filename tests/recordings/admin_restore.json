@@ -1,0 +1,3753 @@
+{
+ "recorded": "2026-12-29",
+ "steps": [
+  {
+   "args": [
+    "admin",
+    "flow",
+    "delete",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--dry-run",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": null,
+      "command": "admin flow delete",
+      "digest": "(hash)",
+      "effects": [
+       "Deletes \"Made-up name 2\", with its run history."
+      ],
+      "fingerprint": "(hash)",
+      "if_match": null,
+      "method": "DELETE",
+      "route": "flow-service.admin-flow-delete",
+      "target": {
+       "changed on": "flow-service, because the environment has no database",
+       "creator": "00000000-0000-4000-8000-000000000011",
+       "environment": "Default-00000000-0000-4000-8000-000000000002",
+       "flow": "00000000-0000-4000-8000-000000000033",
+       "managed": "false",
+       "name": "Made-up name 2",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
+      "warnings": [
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
+       "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did. To keep them, have an owner or a co-owner of the flow save it before you delete it: paflow flow definition <environment> service:<flow> --out <file>, with the environment and the flow of this plan",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "this request carries no precondition; a change made after the last read is not detected"
+      ]
+     },
+     "write": "planned"
+    }
+   }
+  },
+  {
+   "args": [
+    "admin",
+    "flow",
+    "delete",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--yes",
+    "--expect-digest",
+    "{digest}",
+    "--accept-unconditional",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Running%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": []
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/runs?api-version=2016-11-01&$filter=status%20eq%20%27Waiting%27&$top=1"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:31.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {},
+     "host": "api.flow.microsoft.com",
+     "method": "DELETE",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-ms-correlation-id": "00000000-0000-4000-8000-00000000004c",
+      "x-ms-correlation-request-id": "00000000-0000-4000-8000-00000000004c",
+      "x-ms-request-id": "00000000-0000-4000-8000-00000000004a",
+      "x-ms-service-request-id": "00000000-0000-4000-8000-00000000004b"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "error": {
+       "code": "FlowNotFound",
+       "message": "A message of the service, number 1."
+      }
+     },
+     "status": 404,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    }
+   ],
+   "exit": 0,
+   "stderr": "note: what is stored of it was saved to (saved copy)",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "answer": {
+      "kind": "accepted",
+      "status": 200
+     },
+     "delivered": "yes",
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": null,
+      "command": "admin flow delete",
+      "digest": "(hash)",
+      "effects": [
+       "Deletes \"Made-up name 2\", with its run history."
+      ],
+      "fingerprint": "(hash)",
+      "if_match": null,
+      "method": "DELETE",
+      "route": "flow-service.admin-flow-delete",
+      "target": {
+       "changed on": "flow-service, because the environment has no database",
+       "creator": "00000000-0000-4000-8000-000000000011",
+       "environment": "Default-00000000-0000-4000-8000-000000000002",
+       "flow": "00000000-0000-4000-8000-000000000033",
+       "managed": "false",
+       "name": "Made-up name 2",
+       "state": "off"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01",
+      "warnings": [
+       "no run of it was seen going or waiting. Deleting a flow cancels those that are",
+       "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
+       "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did. To keep them, have an owner or a co-owner of the flow save it before you delete it: paflow flow definition <environment> service:<flow> --out <file>, with the environment and the flow of this plan",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
+       "this request carries no precondition; a change made after the last read is not detected"
+      ]
+     },
+     "read": "as-intended",
+     "saved_copy": "(saved copy)",
+     "why": null,
+     "write": "applied"
+    }
+   }
+  },
+  {
+   "args": [
+    "admin",
+    "flow",
+    "restore",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--dry-run",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004d",
+        "name": "00000000-0000-4000-8000-00000000004d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:15Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 3",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:16Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004e",
+        "name": "00000000-0000-4000-8000-00000000004e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:18Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 4",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:28Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004f",
+        "name": "00000000-0000-4000-8000-00000000004f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:11Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 5",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:12Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005a",
+        "name": "00000000-0000-4000-8000-00000000005a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:21Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 6",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:24Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005b",
+        "name": "00000000-0000-4000-8000-00000000005b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:23Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 7",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:25Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+        "name": "00000000-0000-4000-8000-000000000033",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:29Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 2",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:32Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005c",
+        "name": "00000000-0000-4000-8000-00000000005c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:17Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 8",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:26Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005d",
+        "name": "00000000-0000-4000-8000-00000000005d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:06Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 9",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:06Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005e",
+        "name": "00000000-0000-4000-8000-00000000005e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:22Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 10",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:27Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005f",
+        "name": "00000000-0000-4000-8000-00000000005f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:09Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 11",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:10Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006a",
+        "name": "00000000-0000-4000-8000-00000000006a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:13Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 12",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:14Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006b",
+        "name": "00000000-0000-4000-8000-00000000006b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:04Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 13",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:05Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006c",
+        "name": "00000000-0000-4000-8000-00000000006c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:19Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 14",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:20Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006d",
+        "name": "00000000-0000-4000-8000-00000000006d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:07Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 15",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:08Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/v2/flows?api-version=2016-11-01&include=softDeletedFlows&$top=250"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": null,
+      "command": "admin flow restore",
+      "digest": "(hash)",
+      "effects": [
+       "Brings back \"Made-up name 2\", turned off, as the same flow with the runs that the service still keeps."
+      ],
+      "fingerprint": "(hash)",
+      "if_match": null,
+      "method": "POST",
+      "route": "flow-service.admin-flow-restore",
+      "target": {
+       "changed on": "flow-service, because the environment has no database",
+       "creator": "00000000-0000-4000-8000-000000000011",
+       "environment": "Default-00000000-0000-4000-8000-000000000002",
+       "flow": "00000000-0000-4000-8000-000000000033",
+       "last changed": "2026-01-01T00:00:32Z",
+       "name": "Made-up name 2",
+       "state": "deleted"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
+      "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
+       "whoever owned the flow and may turn it on has it again",
+       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+      ]
+     },
+     "write": "planned"
+    }
+   }
+  },
+  {
+   "args": [
+    "admin",
+    "flow",
+    "restore",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004d",
+        "name": "00000000-0000-4000-8000-00000000004d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:15Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 3",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:16Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004e",
+        "name": "00000000-0000-4000-8000-00000000004e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:18Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 4",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:28Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004f",
+        "name": "00000000-0000-4000-8000-00000000004f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:11Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 5",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:12Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005a",
+        "name": "00000000-0000-4000-8000-00000000005a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:21Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 6",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:24Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005b",
+        "name": "00000000-0000-4000-8000-00000000005b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:23Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 7",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:25Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+        "name": "00000000-0000-4000-8000-000000000033",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:29Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 2",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:32Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005c",
+        "name": "00000000-0000-4000-8000-00000000005c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:17Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 8",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:26Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005d",
+        "name": "00000000-0000-4000-8000-00000000005d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:06Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 9",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:06Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005e",
+        "name": "00000000-0000-4000-8000-00000000005e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:22Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 10",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:27Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005f",
+        "name": "00000000-0000-4000-8000-00000000005f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:09Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 11",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:10Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006a",
+        "name": "00000000-0000-4000-8000-00000000006a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:13Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 12",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:14Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006b",
+        "name": "00000000-0000-4000-8000-00000000006b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:04Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 13",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:05Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006c",
+        "name": "00000000-0000-4000-8000-00000000006c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:19Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 14",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:20Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006d",
+        "name": "00000000-0000-4000-8000-00000000006d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:07Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 15",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:08Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/v2/flows?api-version=2016-11-01&include=softDeletedFlows&$top=250"
+    }
+   ],
+   "exit": 3,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "error": {
+     "code": "ConfirmationRequired",
+     "message": "nothing was changed, because nobody approved the plan. Add --yes to approve it, or run the command in a terminal without --no-input to be asked",
+     "status": 0
+    },
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": null,
+      "command": "admin flow restore",
+      "digest": "(hash)",
+      "effects": [
+       "Brings back \"Made-up name 2\", turned off, as the same flow with the runs that the service still keeps."
+      ],
+      "fingerprint": "(hash)",
+      "if_match": null,
+      "method": "POST",
+      "route": "flow-service.admin-flow-restore",
+      "target": {
+       "changed on": "flow-service, because the environment has no database",
+       "creator": "00000000-0000-4000-8000-000000000011",
+       "environment": "Default-00000000-0000-4000-8000-000000000002",
+       "flow": "00000000-0000-4000-8000-000000000033",
+       "last changed": "2026-01-01T00:00:32Z",
+       "name": "Made-up name 2",
+       "state": "deleted"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
+      "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
+       "whoever owned the flow and may turn it on has it again",
+       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+      ]
+     },
+     "write": "not_sent"
+    }
+   }
+  },
+  {
+   "args": [
+    "admin",
+    "flow",
+    "restore",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004d",
+        "name": "00000000-0000-4000-8000-00000000004d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:15Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 3",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:16Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004e",
+        "name": "00000000-0000-4000-8000-00000000004e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:18Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 4",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:28Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004f",
+        "name": "00000000-0000-4000-8000-00000000004f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:11Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 5",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:12Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005a",
+        "name": "00000000-0000-4000-8000-00000000005a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:21Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 6",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:24Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005b",
+        "name": "00000000-0000-4000-8000-00000000005b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:23Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 7",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:25Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+        "name": "00000000-0000-4000-8000-000000000033",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:29Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 2",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:32Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005c",
+        "name": "00000000-0000-4000-8000-00000000005c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:17Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 8",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:26Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005d",
+        "name": "00000000-0000-4000-8000-00000000005d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:06Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 9",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:06Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005e",
+        "name": "00000000-0000-4000-8000-00000000005e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:22Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 10",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:27Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005f",
+        "name": "00000000-0000-4000-8000-00000000005f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:09Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 11",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:10Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006a",
+        "name": "00000000-0000-4000-8000-00000000006a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:13Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 12",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:14Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006b",
+        "name": "00000000-0000-4000-8000-00000000006b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:04Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 13",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:05Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006c",
+        "name": "00000000-0000-4000-8000-00000000006c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:19Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 14",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:20Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006d",
+        "name": "00000000-0000-4000-8000-00000000006d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:07Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 15",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:08Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/v2/flows?api-version=2016-11-01&include=softDeletedFlows&$top=250"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004d",
+        "name": "00000000-0000-4000-8000-00000000004d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:15Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 3",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:16Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004e",
+        "name": "00000000-0000-4000-8000-00000000004e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:18Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 4",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:28Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004f",
+        "name": "00000000-0000-4000-8000-00000000004f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:11Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 5",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:12Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005a",
+        "name": "00000000-0000-4000-8000-00000000005a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:21Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 6",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:24Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005b",
+        "name": "00000000-0000-4000-8000-00000000005b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:23Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 7",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:25Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+        "name": "00000000-0000-4000-8000-000000000033",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:29Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 2",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:32Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005c",
+        "name": "00000000-0000-4000-8000-00000000005c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:17Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 8",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:26Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005d",
+        "name": "00000000-0000-4000-8000-00000000005d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:06Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 9",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:06Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005e",
+        "name": "00000000-0000-4000-8000-00000000005e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:22Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 10",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:27Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005f",
+        "name": "00000000-0000-4000-8000-00000000005f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:09Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 11",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:10Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006a",
+        "name": "00000000-0000-4000-8000-00000000006a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:13Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 12",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:14Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006b",
+        "name": "00000000-0000-4000-8000-00000000006b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:04Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 13",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:05Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006c",
+        "name": "00000000-0000-4000-8000-00000000006c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:19Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 14",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:20Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006d",
+        "name": "00000000-0000-4000-8000-00000000006d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:07Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 15",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:08Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/v2/flows?api-version=2016-11-01&include=softDeletedFlows&$top=250"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "POST",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "createdTime": "2026-01-01T00:00:35.0000000Z",
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:34.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "state": "Stopped",
+       "userType": "Owner"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+      "name": "00000000-0000-4000-8000-000000000033",
+      "properties": {
+       "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+       "connectionReferences": {},
+       "createdTime": "2026-01-01T00:00:30.000000Z",
+       "creator": {
+        "objectId": "00000000-0000-4000-8000-000000000011",
+        "tenantId": "00000000-0000-4000-8000-000000000002",
+        "userId": "00000000-0000-4000-8000-000000000011",
+        "userType": "ActiveDirectory"
+       },
+       "definitionSummary": {
+        "actions": [
+         {
+          "type": "Compose"
+         }
+        ],
+        "triggers": [
+         {
+          "kind": "Button",
+          "type": "Request"
+         }
+        ]
+       },
+       "displayName": "Made-up name 2",
+       "environment": {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+        "name": "Default-00000000-0000-4000-8000-000000000002",
+        "type": "Microsoft.ProcessSimple/environments"
+       },
+       "flowFailureAlertSubscribed": true,
+       "flowOpenAiData": {
+        "isConsequential": false,
+        "isConsequentialFlagOverwritten": false
+       },
+       "flowSuspensionReason": "None",
+       "isManaged": false,
+       "lastModifiedTime": "2026-01-01T00:00:34.0000000Z",
+       "machineDescriptionData": {},
+       "provisioningMethod": "FromDefinition",
+       "referencedResources": [],
+       "state": "Stopped",
+       "triggerSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+       },
+       "userType": "NotSpecified"
+      },
+      "type": "Microsoft.ProcessSimple/environments/flows"
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033?api-version=2016-11-01"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "answer": {
+      "kind": "accepted",
+      "status": 200
+     },
+     "delivered": "yes",
+     "plan": {
+      "account": "alex@contoso.example",
+      "body": null,
+      "command": "admin flow restore",
+      "digest": "(hash)",
+      "effects": [
+       "Brings back \"Made-up name 2\", turned off, as the same flow with the runs that the service still keeps."
+      ],
+      "fingerprint": "(hash)",
+      "if_match": null,
+      "method": "POST",
+      "route": "flow-service.admin-flow-restore",
+      "target": {
+       "changed on": "flow-service, because the environment has no database",
+       "creator": "00000000-0000-4000-8000-000000000011",
+       "environment": "Default-00000000-0000-4000-8000-000000000002",
+       "flow": "00000000-0000-4000-8000-000000000033",
+       "last changed": "2026-01-01T00:00:32Z",
+       "name": "Made-up name 2",
+       "state": "deleted"
+      },
+      "tenant": "00000000-0000-4000-8000-000000000002",
+      "url": "https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033/restore?api-version=2016-11-01",
+      "warnings": [
+       "this request carries no precondition; a change made after the last read is not detected",
+       "whoever owned the flow and may turn it on has it again",
+       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+      ]
+     },
+     "read": "as-intended",
+     "why": null,
+     "write": "applied"
+    }
+   }
+  },
+  {
+   "args": [
+    "admin",
+    "flow",
+    "restore",
+    "{default_env}",
+    "service:{bare_flow}",
+    "--yes",
+    "--json"
+   ],
+   "exchanges": [
+    {
+     "headers": {
+      "content-type": "application/json; odata.metadata=none; charset=utf-8"
+     },
+     "host": "api.powerplatform.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "adminMode": "Disabled",
+      "azureRegion": "region-2",
+      "backgroundOperationsState": "Disabled",
+      "createdBy": {
+       "id": "SYSTEM",
+       "type": "NotSpecified"
+      },
+      "createdDateTime": "2026-01-01T00:00:03.0000000Z",
+      "deletedDateTime": "2026-01-01T00:00:02Z",
+      "geo": "region-1",
+      "id": "Default-00000000-0000-4000-8000-000000000002",
+      "islandCategory": "prod",
+      "islandName": "Made-up name 1",
+      "protectionLevel": "Basic",
+      "retentionDetails": {
+       "availableFromDateTime": "0001-01-01T00:00:00Z"
+      },
+      "state": "Disabled",
+      "tenantId": "00000000-0000-4000-8000-000000000002",
+      "type": "Default"
+     },
+     "status": 200,
+     "target": "/environmentmanagement/environments/Default-00000000-0000-4000-8000-000000000002?api-version=2022-03-01-preview"
+    },
+    {
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "host": "api.flow.microsoft.com",
+     "method": "GET",
+     "requestHeaders": {
+      "accept": "application/json"
+     },
+     "response": {
+      "value": [
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004d",
+        "name": "00000000-0000-4000-8000-00000000004d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:15Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 3",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:16Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004e",
+        "name": "00000000-0000-4000-8000-00000000004e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:18Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 4",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:28Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000004f",
+        "name": "00000000-0000-4000-8000-00000000004f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:11Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 5",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:12Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005a",
+        "name": "00000000-0000-4000-8000-00000000005a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:21Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 6",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:24Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005b",
+        "name": "00000000-0000-4000-8000-00000000005b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:23Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 7",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:25Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-000000000033",
+        "name": "00000000-0000-4000-8000-000000000033",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:29Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 2",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:33Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005c",
+        "name": "00000000-0000-4000-8000-00000000005c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:17Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 8",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:26Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005d",
+        "name": "00000000-0000-4000-8000-00000000005d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:06Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 9",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:06Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005e",
+        "name": "00000000-0000-4000-8000-00000000005e",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:22Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 10",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:27Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000005f",
+        "name": "00000000-0000-4000-8000-00000000005f",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:09Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 11",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:10Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006a",
+        "name": "00000000-0000-4000-8000-00000000006a",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:13Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 12",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:14Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006b",
+        "name": "00000000-0000-4000-8000-00000000006b",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:04Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 13",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:05Z",
+         "machineDescriptionData": {},
+         "state": "Started"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006c",
+        "name": "00000000-0000-4000-8000-00000000006c",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:19Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 14",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:20Z",
+         "machineDescriptionData": {},
+         "state": "Stopped"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       },
+       {
+        "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002/flows/00000000-0000-4000-8000-00000000006d",
+        "name": "00000000-0000-4000-8000-00000000006d",
+        "properties": {
+         "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+         "createdTime": "2026-01-01T00:00:07Z",
+         "creator": {
+          "objectId": "00000000-0000-4000-8000-000000000011",
+          "tenantId": "00000000-0000-4000-8000-000000000002",
+          "userId": "00000000-0000-4000-8000-000000000011",
+          "userType": "ActiveDirectory"
+         },
+         "definitionSummary": {
+          "actions": [],
+          "triggers": []
+         },
+         "displayName": "Made-up name 15",
+         "environment": {
+          "id": "/providers/Microsoft.ProcessSimple/environments/Default-00000000-0000-4000-8000-000000000002",
+          "name": "Default-00000000-0000-4000-8000-000000000002",
+          "type": "Microsoft.ProcessSimple/environments"
+         },
+         "flowFailureAlertSubscribed": false,
+         "flowOpenAiData": {
+          "isConsequential": false,
+          "isConsequentialFlagOverwritten": false
+         },
+         "flowSuspensionReason": "None",
+         "isManaged": false,
+         "lastModifiedTime": "2026-01-01T00:00:08Z",
+         "machineDescriptionData": {},
+         "state": "Deleted"
+        },
+        "type": "Microsoft.ProcessSimple/environments/flows"
+       }
+      ]
+     },
+     "status": 200,
+     "target": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/Default-00000000-0000-4000-8000-000000000002/v2/flows?api-version=2016-11-01&include=softDeletedFlows&$top=250"
+    }
+   ],
+   "exit": 0,
+   "stderr": "",
+   "stdout": {
+    "count": 1,
+    "outcome": {
+     "complete": true,
+     "limited": false,
+     "lossy": false,
+     "reasons": [],
+     "sources": {},
+     "unresolved": 0
+    },
+    "results": {
+     "why": "\"Made-up name 2\" is not deleted. It is off",
+     "write": "not_needed"
+    }
+   }
+  }
+ ],
+ "synthetic": false
+}

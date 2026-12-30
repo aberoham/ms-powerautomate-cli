@@ -13,7 +13,7 @@ use crate::commands::flow::{
 };
 use crate::commands::run::{self, Filter};
 use crate::commands::{
-    connection, default_environment, finish_table, flow, Options, Session, Table, Target,
+    connection, default_environment, finish_table, flow, restore, Options, Session, Table, Target,
 };
 use crate::credential::ResourceName;
 use crate::env::Env;
@@ -46,6 +46,11 @@ pub enum FlowCommand {
         about = "Delete one flow that is off, whoever owns it, after showing a plan and saving a copy"
     )]
     Delete(DeleteArgs),
+    #[command(
+        about = "Bring back one deleted flow, turned off, once its plan is approved. Only a flow \
+                 without a row in Dataverse"
+    )]
+    Restore(ChangeArgs),
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -115,6 +120,7 @@ impl AdminCommand {
             }
             Self::Flow(FlowCommand::Disable(args)) => args.need_as_administrator(target),
             Self::Flow(FlowCommand::Delete(args)) => args.need_as_administrator(target),
+            Self::Flow(FlowCommand::Restore(args)) => restore::need(&args.read(target)?),
             Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
             Self::Run(RunCommand::List(args)) => need_admin(&args.flow, target).map(|()| SERVICE),
             Self::Flow(FlowCommand::Owners(flow)) => {
@@ -141,6 +147,9 @@ pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Res
         }
         AdminCommand::Flow(FlowCommand::Delete(args)) => {
             flow::delete(env, options, args, true).await
+        }
+        AdminCommand::Flow(FlowCommand::Restore(args)) => {
+            restore::restore(env, options, args).await
         }
         AdminCommand::Flow(FlowCommand::Uses(args)) => uses(env, options, args).await,
         AdminCommand::Run(RunCommand::List(args)) => runs(env, options, args).await,
@@ -233,8 +242,7 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         let note = match which {
             Which::Present => "no flow was found",
             Which::Deleted => {
-                "no deleted flow was found. The service shows only those without a row in \
-                 Dataverse that an administrator deleted"
+                "no deleted flow was found. The service shows only those without a row in Dataverse"
             }
         };
         writeln!(env.stderr, "note: {note}")?;

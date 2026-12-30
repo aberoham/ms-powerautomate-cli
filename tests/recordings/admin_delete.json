@@ -269,7 +269,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Contoso Flow\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Contoso Flow\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": "W/\"1\"",
@@ -290,7 +290,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "whether a flow deleted through Dataverse can be restored has not been tried"
+       "nothing is known to bring it back: the service did not restore a flow that had a row in Dataverse when that was tried"
       ]
      },
      "write": "planned"
@@ -570,7 +570,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Contoso Flow\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Contoso Flow\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": "W/\"1\"",
@@ -591,7 +591,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "whether a flow deleted through Dataverse can be restored has not been tried"
+       "nothing is known to bring it back: the service did not restore a flow that had a row in Dataverse when that was tried"
       ]
      },
      "write": "not_sent"
@@ -1117,7 +1117,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Contoso Flow\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Contoso Flow\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": "W/\"1\"",
@@ -1138,7 +1138,7 @@
       "warnings": [
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
-       "whether a flow deleted through Dataverse can be restored has not been tried"
+       "nothing is known to bring it back: the service did not restore a flow that had a row in Dataverse when that was tried"
       ]
      },
      "read": "as-intended",
@@ -1471,7 +1471,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Made-up name 9\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Made-up name 9\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": null,
@@ -1492,7 +1492,7 @@
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did. To keep them, have an owner or a co-owner of the flow save it before you delete it: paflow flow definition <environment> service:<flow> --out <file>, with the environment and the flow of this plan",
-       "its run history, its id and its owner cannot be brought back by making the flow again",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -1732,7 +1732,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Made-up name 9\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Made-up name 9\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": null,
@@ -1753,7 +1753,7 @@
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did. To keep them, have an owner or a co-owner of the flow save it before you delete it: paflow flow definition <environment> service:<flow> --out <file>, with the environment and the flow of this plan",
-       "its run history, its id and its owner cannot be brought back by making the flow again",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },
@@ -2194,7 +2194,7 @@
       "command": "admin flow delete",
       "digest": "(hash)",
       "effects": [
-       "Deletes \"Made-up name 9\", with its run history. An administrator may be able to restore it for a while."
+       "Deletes \"Made-up name 9\", with its run history."
       ],
       "fingerprint": "(hash)",
       "if_match": null,
@@ -2215,7 +2215,7 @@
        "no run of it was seen going or waiting. Deleting a flow cancels those that are",
        "the saved copy is a record. Nothing here turns it back into a flow, and it holds whatever secrets the service's answer holds",
        "the administrative route did not give the flow's definition, so the saved copy says what kinds of steps it had and not what they did. To keep them, have an owner or a co-owner of the flow save it before you delete it: paflow flow definition <environment> service:<flow> --out <file>, with the environment and the flow of this plan",
-       "its run history, its id and its owner cannot be brought back by making the flow again",
+       "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not count on it: Microsoft says that it is kept for three weeks, and some were gone within hours. A flow that is made again has another id, no runs, and its maker as owner",
        "this request carries no precondition; a change made after the last read is not detected"
       ]
      },

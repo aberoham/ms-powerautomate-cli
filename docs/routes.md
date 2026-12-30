@@ -30,6 +30,7 @@ Every request that `paflow` can send to a service, apart from signing in. Made f
 | `flow-service.flow-delete` | **DELETE** `/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 | `flow-service.admin-flow-stop`, for administrators | **POST** `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/stop` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 | `flow-service.admin-flow-delete`, for administrators | **DELETE** `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
+| `flow-service.admin-flow-restore`, for administrators | **POST** `/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/restore` | 2016-11-01 | person | no | no | Observed 2026-12-29 |
 
 ## Power Platform API
 

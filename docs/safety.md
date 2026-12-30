@@ -1,9 +1,9 @@
 # What `paflow` changes, and how it asks
 
 `paflow flow disable <environment> <flow>` turns one flow off. `paflow flow delete <environment> <flow>` deletes one
-that is off. `paflow admin flow disable` and `paflow admin flow delete` do the same with other people's flows. **No other
-command changes anything in a tenant.** This page says what stands between typing such a
-command and the change.
+that is off. `paflow admin flow disable` and `paflow admin flow delete` do the same with other people's flows, and
+`paflow admin flow restore` brings back a deleted one. **No other command changes anything in a tenant.** This page says what
+stands between typing such a command and the change.
 
 ## The steps
 
@@ -27,7 +27,7 @@ command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | the flow was off already. Nothing was sent | 0 |
+| `not_needed` | the flow was off already. Nothing was sent, or, for a restore, not deleted | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
@@ -97,13 +97,15 @@ from their right to edit the flow (Derived).
 
 ## Turning a flow off
 
-It starts no more runs. Runs that have started go on (Docs). Nothing in the flow is changed or removed.
+It starts no more runs. Runs that have started go on (Observed 2026-12-29). Nothing in the flow is changed or removed.
 **`paflow` cannot turn it on again,** and the plan says so. Somebody who may edit the flow does that in Power Automate.
 
 ## Deleting a flow
 
-**Its run history goes with it, and `paflow` cannot bring it back.** Microsoft documents that an administrator of the
-environment can restore a flow for 21 days (Docs). Nobody has tried that with a flow that `paflow` deleted.
+**Count on it that a flow with a row in Dataverse is gone, with its run history.** The service did not restore one when it was asked to
+(Observed 2026-12-29). Whether Dataverse's own recycle bin would help was not tried. **For a flow without a row** an administrator may have `paflow admin flow restore`. **Do not count on it:** Microsoft
+says that such a flow is kept for 21 days (Docs), and some were gone within hours (Observed 2026-12-29).
+The plan of a deletion says which of the two it is.
 
 - **The flow must be off.** Turn it off first, wait, and see whether anything misses it. The services would also delete a
   flow that is on; refusing it is `paflow`'s own rule.
@@ -117,10 +119,20 @@ environment can restore a flow for 21 days (Docs). Nobody has tried that with a 
   deletion is not carried out after all, and the result names it. **Choose a folder for `--backup-dir` that only you can
   open:** on Windows the copy takes the access rules of its folder, and anyone who may change a folder can remove what is
   in it.
-- **Runs that are still going are cancelled** (Docs). The plan says whether one was seen going or waiting, or that this could
+- **Runs that are still going are cancelled** (Observed 2026-12-29). The plan says whether one was seen going or waiting, or that this could
   not be read. It is what was true when the plan was first made, and decides nothing.
 - A managed flow is refused. It goes when its solution is uninstalled.
 
 `applied` means that the service accepted the deletion **and** no longer finds the flow. If the answer was lost and the
 flow is not found, the result is `unknown`, because a flow that is hidden from you looks the same. If the flow service says that it was
 deleted, but not in answer to this request, the result is `changed_by_other`.
+
+## Bringing back a deleted flow
+
+`paflow admin flow restore <environment> <flow>` asks the service to restore a flow without a row in Dataverse. It needs the access level
+`admin-write`. `paflow admin flow list <environment> --deleted` shows which flows it can be. The plan is approved with `y`, or `--yes`.
+
+- The flow comes back **turned off, also when it was on,** with its id, its definition and its runs (Observed 2026-12-29). Whoever may edit it can
+  turn it on again. `paflow` cannot.
+- A flow that is not deleted is left alone. The result is `not_needed`.
+- A flow that had a row in Dataverse is refused.

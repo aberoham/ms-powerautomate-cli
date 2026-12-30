@@ -25,6 +25,11 @@ use crate::token::Resource;
 /// itself. Everything else is in it, known to this version or not.
 const PASSING: [&str; 3] = ["flowTriggerUri", "licenseData", "throttleData"];
 
+/// How it is known that no row in Dataverse holds a flow, for a plan.
+pub const NO_ROW: &str = "flow-service, which states no row in Dataverse, and none that you can \
+                          read there has the flow's id";
+pub const NO_DATABASE: &str = "flow-service, because the environment has no database";
+
 /// Where a flow is and what it is called there.
 #[derive(Debug, Clone)]
 pub struct At {
@@ -330,10 +335,8 @@ impl Subject {
     /// Which flow it is, for the plan.
     pub fn target(&self) -> Vec<(&'static str, String)> {
         let evidence = match self.at.surface {
-            Surface::Service if self.at.organisation.is_some() => {
-                "flow-service, which states no row in Dataverse, and none that you can read there has the flow's id"
-            }
-            Surface::Service => "flow-service, because the environment has no database",
+            Surface::Service if self.at.organisation.is_some() => NO_ROW,
+            Surface::Service => NO_DATABASE,
             _ => "dataverse, where its row was read",
         };
         let managed = self.flow.managed.map(|managed| managed.to_string());

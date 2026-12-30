@@ -391,6 +391,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("admin flow disable", "contoso-dev contoso-flow"),
     ("admin flow delete", "contoso-dev contoso-flow"),
+    ("admin flow restore", "contoso-dev contoso-flow"),
     ("admin run list", "contoso-dev contoso-flow"),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),

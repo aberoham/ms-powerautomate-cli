@@ -131,7 +131,7 @@ pub struct ChangeArgs {
     )]
     target: Vec<String>,
     #[command(flatten)]
-    approval: Approval,
+    pub approval: Approval,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -300,7 +300,7 @@ impl DiffArgs {
 }
 
 impl ChangeArgs {
-    fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef)> {
+    pub fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef)> {
         read_flow(&self.target, target, Target::typed)
     }
 }
@@ -626,7 +626,10 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
 
 /// What it takes to change one flow. Which of the two services holds it is
 /// known once the environment is read.
-fn need_to_change((place, flow): &(EnvironmentRef, FlowRef), administrator: bool) -> Result<Need> {
+pub fn need_to_change(
+    (place, flow): &(EnvironmentRef, FlowRef),
+    administrator: bool,
+) -> Result<Need> {
     if administrator {
         no_organisation(place)?;
         return Ok(Need::AdminChange(&[
@@ -747,7 +750,8 @@ pub async fn disable(
     safety::run(env, options, &session, &args.approval, plan, keep, look).await
 }
 
-const UNGUARDED: &str = "this request carries no precondition; a change made after the last read \
+pub const UNGUARDED: &str =
+    "this request carries no precondition; a change made after the last read \
                          is not detected";
 
 /// Names no id: what a service sent is never put into a command (section 7.4).
@@ -800,30 +804,30 @@ pub async fn delete(
     // Asked once, for the first plan. In the second, the read of the flow has to
     // be the last thing before the change.
     let runs = tokio::sync::OnceCell::new();
-    let plan =
-        async || {
-            let subject = Subject::find(&session, &target, &reference, administrator).await?;
-            subject.ordinary()?;
-            subject.own()?;
-            let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
-            match subject.flow.managed {
-                Some(false) => {}
-                Some(true) => {
-                    return refused(
-                        "the flow is managed: it came with a solution, and goes when that is \
+    let plan = async || {
+        let subject = Subject::find(&session, &target, &reference, administrator).await?;
+        subject.ordinary()?;
+        subject.own()?;
+        let refused = |why: &str| Err(PaflowError::NotSent(why.to_owned()));
+        match subject.flow.managed {
+            Some(false) => {}
+            Some(true) => {
+                return refused(
+                    "the flow is managed: it came with a solution, and goes when that is \
                      uninstalled",
-                    )
-                }
-                None => return refused("the service did not say whether the flow is managed"),
+                )
             }
-            match subject.flow.state {
-                State::Off if subject.on_somewhere => {
-                    return refused(
-                        "the reads do not agree whether the flow is off, so it is not plainly off",
-                    )
-                }
-                State::Off => {}
-                State::On => return refused(match administrator {
+            None => return refused("the service did not say whether the flow is managed"),
+        }
+        match subject.flow.state {
+            State::Off if subject.on_somewhere => {
+                return refused(
+                    "the reads do not agree whether the flow is off, so it is not plainly off",
+                )
+            }
+            State::Off => {}
+            State::On => {
+                return refused(match administrator {
                     true => {
                         "the flow is on. Turn it off first, with 'paflow admin flow disable', and \
                          see whether anything misses it"
@@ -832,82 +836,84 @@ pub async fn delete(
                         "the flow is on. Turn it off first, with 'paflow flow disable', and see \
                          whether anything misses it"
                     }
-                }),
-                State::Suspended => {
-                    return refused("the service suspended the flow, so it is not plainly off")
-                }
-                State::Deleted | State::Unknown => return Err(state_unknown()),
+                })
             }
-            let at = &subject.at;
-            let typed: String = at.id.chars().take(8).collect();
-            if typed.chars().count() < 8 {
-                return refused("the flow's id is too short to be typed as an approval");
+            State::Suspended => {
+                return refused("the service suspended the flow, so it is not plainly off")
             }
-            let cloud = session.transport.cloud();
-            let resource = at.resource.clone();
-            let mut warnings = vec![
-                runs.get_or_init(async || going(&session, at).await)
-                    .await
-                    .to_string(),
-                "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
+            State::Deleted | State::Unknown => return Err(state_unknown()),
+        }
+        let at = &subject.at;
+        let typed: String = at.id.chars().take(8).collect();
+        if typed.chars().count() < 8 {
+            return refused("the flow's id is too short to be typed as an approval");
+        }
+        let cloud = session.transport.cloud();
+        let resource = at.resource.clone();
+        let mut warnings = vec![
+            runs.get_or_init(async || going(&session, at).await)
+                .await
+                .to_string(),
+            "the saved copy is a record. Nothing here turns it back into a flow, and it holds \
              whatever secrets the service's answer holds"
-                    .to_owned(),
-            ];
-            match subject.told {
-                Told::Definition => {}
-                Told::Summary => warnings.push(format!(
-                    "the administrative route did not give the flow's definition, so the saved \
+                .to_owned(),
+        ];
+        match subject.told {
+            Told::Definition => {}
+            Told::Summary => warnings.push(format!(
+                "the administrative route did not give the flow's definition, so the saved \
                      copy says what kinds of steps it had and not what they did. {SAVE_FIRST}"
-                )),
-                Told::Nothing => warnings.push(format!(
-                    "the administrative route did not give the flow's definition, and no summary \
+            )),
+            Told::Nothing => warnings.push(format!(
+                "the administrative route did not give the flow's definition, and no summary \
                      of it, so the saved copy says nothing of its steps. {SAVE_FIRST}"
-                )),
-            }
-            let on_service = at.surface == Surface::Service;
-            let request = if on_service {
-                warnings.push(
-                "its run history, its id and its owner cannot be brought back by making the flow \
-                 again"
+            )),
+        }
+        let on_service = at.surface == Surface::Service;
+        let request = if on_service {
+            warnings.push(
+                "an administrator may be able to bring it back with 'paflow admin flow restore'. Do not \
+                 count on it: Microsoft says that it is kept for three weeks, and some were gone within \
+                 hours. A flow that is made again has another id, no runs, and its maker as owner"
                     .to_owned(),
             );
-                warnings.push(UNGUARDED.to_owned());
-                let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
-                WriteRequest::new(cloud, remove, resource, &ids, None, None)?
-            } else {
-                warnings.push(
-                    "whether a flow deleted through Dataverse can be restored has not been tried"
-                        .to_owned(),
-                );
-                let tag = subject.e_tag.clone();
-                WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
-            };
-            // Without a version, the row could not be deleted safely.
-            if !on_service && request.if_match.is_none() {
-                return refused("the service did not say which version of the flow it holds");
-            }
-            let input = PlanInput {
-                command: match administrator {
-                    true => "admin flow delete",
-                    false => "flow delete",
-                },
-                request,
-                target: subject.target(),
-                fingerprint: subject.fingerprint.clone(),
-                effects: vec![format!(
-                "Deletes {}, with its run history. An administrator may be able to restore it for \
-                 a while.",
+            warnings.push(UNGUARDED.to_owned());
+            let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+            WriteRequest::new(cloud, remove, resource, &ids, None, None)?
+        } else {
+            warnings.push(
+                "nothing is known to bring it back: the service did not restore a flow that had \
+                     a row in Dataverse when that was tried"
+                    .to_owned(),
+            );
+            let tag = subject.e_tag.clone();
+            WriteRequest::new(cloud, &DELETE_WORKFLOW, resource, &[&at.id], None, tag)?
+        };
+        // Without a version, the row could not be deleted safely.
+        if !on_service && request.if_match.is_none() {
+            return refused("the service did not say which version of the flow it holds");
+        }
+        let input = PlanInput {
+            command: match administrator {
+                true => "admin flow delete",
+                false => "flow delete",
+            },
+            request,
+            target: subject.target(),
+            fingerprint: subject.fingerprint.clone(),
+            effects: vec![format!(
+                "Deletes {}, with its run history.",
                 subject.title()
             )],
-                warnings,
-                consequence: Consequence::Permanent {
-                    typed,
-                    unguarded: on_service && !args.accept_unconditional,
-                },
-            };
-            let plan = WritePlan::new(&session, input);
-            Ok(Planned::Change(Box::new(plan), subject))
+            warnings,
+            consequence: Consequence::Permanent {
+                typed,
+                unguarded: on_service && !args.accept_unconditional,
+            },
         };
+        let plan = WritePlan::new(&session, input);
+        Ok(Planned::Change(Box::new(plan), subject))
+    };
     let tenant = session.credential.tenant_id.clone();
     let folder = args.backup_dir.clone();
     let keep = |env: &mut Env, subject: &Subject| save_copy(env, subject, tenant, folder).map(Some);

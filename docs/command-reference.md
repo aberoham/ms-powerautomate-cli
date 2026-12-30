@@ -228,6 +228,17 @@ Delete one flow that is off, whoever owns it, after showing a plan and saving a 
 | `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
 | `--backup-dir <DIR>` | Save the copy in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
 
+## `paflow admin flow restore`
+
+Bring back one deleted flow, turned off, once its plan is approved. Only a flow without a row in Dataverse
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+
 ## `paflow admin run list`
 
 List the runs of a flow, whoever owns it. What a run did, only an owner can read

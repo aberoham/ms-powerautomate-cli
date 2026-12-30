@@ -122,7 +122,7 @@ Observed 2026-12-29 by an administrator, on flows made for this, some on and som
   does not mean that this request deleted anything, and `paflow` does not count it as accepted.
 - A deleted flow is gone from the list of the flow service at once.
 
-Not tried: restoring one, deleting one while a run is going, and deleting one that somebody else owns.
+Not tried: deleting one that somebody else owns by the maker's route. For restoring one, and one that is running, see the routes for administrators.
 
 ## Runs, actions and triggers
 
@@ -208,9 +208,15 @@ one without it can read runs was not tried (Q1).
 - `v2/flows` pages by `$top`, 250 at most. A last page can be empty. **It ignores `$filter` and any option that it does not know.**
   Its rows were the same as the cloud flows in Dataverse, those of the system too. `definitionSummary` is absent or empty for a flow that
   has a trigger.
-- **Deleted flows.** With `include=softDeletedFlows` the list also has flows in the state `Deleted`. A flow without a row in Dataverse that was
-  deleted by the administrative route was there at once. One that its owner had deleted was not, nor any with a row. A deleted
-  flow by itself is 404.
+- **Deleted flows.** With `include=softDeletedFlows` the list also has flows in the state `Deleted`. A flow without a row in Dataverse was there
+  within seconds, deleted by the administrative route or by its maker. (An earlier look missed one that its maker had deleted.) None with a row was. A deleted flow by
+  itself is 404: `FlowSoftDeleted` for its maker, `FlowNotFound` by the administrative route.
+- **`POST flows/<id>/restore`** by the administrative route answers 200 with the flow, for one without a row. It is `Stopped`, also when it was `Started` before it was
+  deleted, and has its id, definition, times and runs. A second time: 409 `FlowNotInDeletedState`. One that never was: 404 `FlowNotFound`. **One that had a row in
+  Dataverse: 500 `AzureResourceManagerServerError`,** by its `workflowid`, whether Dataverse or the flow service had deleted it; 404 by its other ids.
+- **How long a deleted flow is kept is not known.** Some were no longer in the list on the day that they were deleted, and a restore of them said `FlowNotFound`. Another
+  was still there. A second `DELETE` answers 204 and does not remove it from the list.
+- **A run in progress outlives `stop`,** and stays `Running`. Deleting the flow cancels it: after a restore it reads `Cancelled`.
 - `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. Only for a flow
   that is off and has a row in Dataverse was the definition in it. For any other it has a summary, and the connections with what the service knows of each connector.
 - `flows/<id>/permissions` and `flows/<id>/runs` answer as for the owner. The signed addresses in a run name port 443. **One run, its actions and
