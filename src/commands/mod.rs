@@ -20,8 +20,10 @@ use crate::token::TokenProvider;
 
 pub mod admin;
 pub mod auth;
+pub mod cancel;
 pub mod connection;
 pub mod doctor;
+pub mod enable;
 pub mod env;
 pub mod flow;
 pub mod restore;

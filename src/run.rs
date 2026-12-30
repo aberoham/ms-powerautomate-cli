@@ -612,6 +612,16 @@ impl<'a> Runs<'a> {
         })
     }
 
+    /// Of a flow whose ids are known.
+    pub fn at(session: &'a Session, environment: &str, flow: &str) -> Self {
+        Self {
+            session,
+            environment: environment.to_owned(),
+            flow: flow.to_owned(),
+            list: &RUNS,
+        }
+    }
+
     /// The same flow, whoever owns it. For the list alone.
     pub fn as_administrator(self) -> Self {
         Self {

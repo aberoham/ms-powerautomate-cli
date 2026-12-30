@@ -552,7 +552,7 @@
     "count": 1,
     "error": {
      "code": "DigestRequired",
-     "message": "nothing was changed, because this cannot be undone, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
+     "message": "nothing was changed, because this cannot be taken back, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
      "status": 0
     },
     "outcome": {
@@ -1714,7 +1714,7 @@
     "count": 1,
     "error": {
      "code": "DigestRequired",
-     "message": "nothing was changed, because this cannot be undone, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
+     "message": "nothing was changed, because this cannot be taken back, and --yes counts only beside --expect-digest with the digest of a plan that somebody has read. --dry-run shows it",
      "status": 0
     },
     "outcome": {

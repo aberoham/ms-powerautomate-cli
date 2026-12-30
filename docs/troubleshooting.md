@@ -15,6 +15,7 @@ The number is usually in the message.
 | `AADSTS500011`, `AADSTS650052` | The tenant has no such service | For Dataverse, check the environment. For the others, see [auth.md](auth.md) |
 | `AADSTS700016` | No such application in this tenant | Check `--client-id` and `--tenant-id` |
 | `AADSTS7000218` | The registration does not allow public client flows | Turn on *Allow public client flows*, or try `--browser` |
+| `AADSTS530035` | The tenant's security defaults stopped it. It was seen when a saved sign-in was renewed (Observed 2026-12-29), and why is not known | Sign in again. If that is refused too, ask an administrator |
 | `AADSTS50076`, `AADSTS50079`, `AADSTS50158`, `AADSTS53000`, `AADSTS53003` | Conditional Access wants more | Sign in again. `--browser` on a managed computer can meet rules that a device code cannot |
 
 **A sign-in works, and one service is missing.** Each service has its own consent. `paflow auth status` names those that are there, and
@@ -60,7 +61,7 @@ Of a change ([safety.md](safety.md)):
 |---|---|---|
 | `NotSent` | Refused before anything was sent. The message says why | It names the access level, the owner or what is not known |
 | `ConfirmationRequired`, `Declined` | Nobody approved the plan. Nothing was changed | Read the plan, then answer it in a terminal or add `--yes` |
-| `DigestRequired` | It cannot be undone, so `--yes` alone is not enough. Nothing was changed | Read the plan from `--dry-run`, then add `--expect-digest` with its digest |
+| `DigestRequired` | It can start work or cannot be undone, so `--yes` alone is not enough. Nothing was changed | Read the plan from `--dry-run`, then add `--expect-digest` with its digest |
 | `UnconditionalNotAccepted` | The service cannot notice a change made at the last moment. Nothing was changed | Add `--accept-unconditional` if that is acceptable |
 | `DigestMismatch`, `PlanChanged` | The plan is another one than was approved. Nothing was changed | Make a new plan and compare |
 | `VersionChanged` | The flow changed after it was read, and the service refused | Make a new plan |

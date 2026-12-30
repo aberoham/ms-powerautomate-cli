@@ -151,6 +151,39 @@ def admin_disable(paflow):
         paflow("admin", "flow", "disable", *flow, "--yes")
 
 
+def turned_on_and_off(paflow, *command):
+    for flow, more in ((("{env}", "workflow:{flow}"), ()),
+                       (("{default_env}", "service:{bare_flow}"), ("--accept-unconditional",))):
+        paflow(*command, "enable", *flow, "--dry-run")
+        paflow(*command, "enable", *flow, "--yes", expect=3)
+        paflow(*command, "enable", *flow, "--yes", "--expect-digest", "{digest}", *more)
+        paflow(*command, "disable", *flow, "--dry-run")
+        paflow(*command, "disable", *flow, "--yes")
+
+
+@scenario(writes=True)
+def flow_enable(paflow):
+    """Both flows must be off, start by hand alone, and are off afterwards."""
+    turned_on_and_off(paflow, "flow")
+
+
+@scenario(writes=True)
+def admin_enable(paflow):
+    """Needs a sign-in at admin-write. Both flows must be off, start by hand alone, and are off afterwards."""
+    turned_on_and_off(paflow, "admin", "flow")
+
+
+@scenario(writes=True)
+def run_cancel(paflow):
+    """`{run}` must be a run of the flow without a row that is going. It is cancelled afterwards."""
+    run = ("{default_env}", "service:{bare_flow}", "{run}")
+    paflow("run", "cancel", *run, "--dry-run")
+    paflow("run", "cancel", *run, "--yes", expect=3)
+    paflow("run", "cancel", *run, "--yes", "--expect-digest", "{digest}")
+    paflow("run", "get", *run)
+    paflow("run", "cancel", *run, "--yes")
+
+
 @scenario(writes=True)
 def admin_delete(paflow):
     """Needs a sign-in at admin-write. Both flows must be off, and made to be deleted. Both are gone afterwards."""

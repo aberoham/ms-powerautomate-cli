@@ -368,6 +368,7 @@ the phase in section 11.
 | `flow diff <env> <flow> FILE [--show-values]` | read | F or D | 1 |
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
+| `run cancel <env> <flow> <run>` | write | F | 8 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
 | `run content <env> <flow> <run> <action> [--repetition NAME] --input\|--output --out FILE [--force]` | read | F, C | 2 |
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
@@ -481,6 +482,7 @@ an admin form for some calls and not for others).
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
 | `admin run list <env> <flow>` | read | F | 4 |
 | `admin flow disable <env> <flow>` | write | D, or F for a flow without a row | 4 |
+| `admin flow enable <env> <flow>` | write | D, or F for a flow without a row | 8 |
 | `admin flow delete <env> <flow>` | write | D, or F for a flow without a row | 4 |
 | `admin flow restore <env> <flow>` | write | F, for a flow without a row | 7 |
 
@@ -1216,17 +1218,17 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   and none is retried.
 - **No unconditional replacement.** The flow service documents no `If-Match`. A route there that
   replaces content is not offered until a precondition is shown to work.
-- **An unconditional delete or stop is offered, and says what it is.** A flow without a row in Dataverse
-  exists on the flow service alone, and much of the clean-up is there. For those two operations
+- **An unconditional delete, stop or start is offered, and says what it is.** A flow without a row in Dataverse
+  exists on the flow service alone, and much of the clean-up is there. For those operations
   the tool reads the flow again as the last thing before sending and stops if the fingerprint
   differs from the plan's. **A window remains, and its length is not known.** The plan says:
   "this request carries no precondition; a change made after the last read is not detected", and
-  for a delete the approval must acknowledge that sentence (`--accept-unconditional` beside
+  for a delete or a start the approval must acknowledge that sentence (`--accept-unconditional` beside
   `--yes`). A stop could turn off a flow someone had just turned on again; a delete could remove
   an edit newer than the saved copy.
 - **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
   is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, is
-  changed only by `admin flow disable`, `admin flow delete` and `admin flow restore`, at the access level `admin-write`.
+  changed only by `admin flow disable`, `admin flow enable`, `admin flow delete` and `admin flow restore`, at the access level `admin-write`.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
   the owner, whether it is managed, its state, a hash of its whole stored content, and the ETag
   or modified time when the surface gives one. Evidence that is missing is a refusal, not a blank.
@@ -1397,12 +1399,30 @@ plan and in the result.
   flow of the test tenant, with loops, branches and connectors among them (Observed 2026-12-29). This catches an old file, and not every one: the plan says that what the
   steps do was not compared. Where the service gives no summary, the plan says that nothing tells whether the file is old.
 
+**`flow enable <env> <flow>`** and **`admin flow enable <env> <flow>`** turn a flow on. Built 2026-12-29.
+
+- A row is changed by a conditional `PATCH` of `statecode` 1 and `statuscode` 2, and a flow without one by `start`, by the maker's route or
+  the administrator's.
+- **A failed activation changes nothing.** Dataverse answers 400 with `0x80060467`, and the row keeps its state, its version and its time.
+  Seen with a connection reference without a connection and with a definition that the service finds invalid (Observed 2026-12-29).
+- **On is not working.** A definition with a function that does not exist was turned on. The plan says so.
+- **It can run at once:** a monthly recurrence did, on both services (Observed 2026-12-29). So the approval is the second tier of 7.2.
+  What happens to events that came meanwhile is not known, and the plan does not speak of it.
+- Only a flow that is plainly off is turned on: one that is suspended, or that one service calls on, is refused.
+- The plan names the connections that the flow uses, or says that the service did not.
+
+**`run cancel <env> <flow> <run>`** cancels one run of the caller's own flow. Built 2026-12-29.
+
+- The flow is looked up as for every change, in Dataverse too where the environment has it. The run is on the flow service alone. There is no route for an administrator (404, Observed 2026-12-29).
+- The approval is the end of the run's id, because the ids of one flow's runs begin alike. The fingerprint covers the flow, the run, its start and
+  its status, and not how far it has got, which changes all the time. The plan says so.
+- **The service guards it:** a run that has ended gets 400, and one that is cancelled already 200 (Observed 2026-12-29). So no unconditional request
+  has to be accepted. `applied` needs a read that says `Cancelled`.
+
 **Later, each when its question is answered.**
 
 | Write | What must be known first |
 |---|---|
-| `flow enable` | The answer and the row's state after a failed activation |
-| `run cancel` | Cancel answers 200 and the run then reads `Cancelled` (Observed 2026-12-29). Open: a missing run, one that has ended |
 | Co-owners | Which `AccessMask` the portal writes for a co-owner, and how a principal is named on each surface. No page read says, and no surveyed tool shares a flow through Dataverse |
 | Definition update | Q14. Whether a `PATCH` of an active flow applies, saves a draft or is refused |
 | Rebinding a reference, setting a variable | A query that lists every flow and app that depends on one. None is known |
@@ -1659,6 +1679,8 @@ not be dropped without editing this table.
 | `w45` | The plan and the result each say once what was done, on one line whatever the flow is called |
 | `w46` | A deleted flow is brought back by one request and read back, only when the service lists it once as deleted and without a row |
 | `w47` | The file of `--saved-definition` is named in the plan, the digest and the result, and refuses the plan when it is of anything else or old |
+| `w48` | A flow is turned on by its version or its route, only when plainly off, and a refused activation leaves it as it was |
+| `w49` | One run that is going is cancelled, once, and what became of it is what the read afterwards shows |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1866,8 +1888,8 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 
 ### Phase 8: the later writes
 
-Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. **8.3** Co-owners. **8.4** A definition update. **8.5** Rebinding a reference and setting
+Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners. **8.4** A definition update. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known

@@ -1,7 +1,8 @@
 # What `paflow` changes, and how it asks
 
 `paflow flow disable <environment> <flow>` turns one flow off. `paflow flow delete <environment> <flow>` deletes one
-that is off. `paflow admin flow disable` and `paflow admin flow delete` do the same with other people's flows, and
+that is off, and `paflow flow enable <environment> <flow>` turns one on. `paflow run cancel <environment> <flow> <run>` cancels one run.
+`paflow admin flow disable`, `enable` and `delete` do the same with other people's flows, and
 `paflow admin flow restore` brings back a deleted one. **No other command changes anything in a tenant.** This page says what
 stands between typing such a command and the change.
 
@@ -11,13 +12,13 @@ stands between typing such a command and the change.
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
    `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
-3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
+3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion, turning a flow on and cancelling a run ask for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
 4. **It looks again,** and stops if what is stored of the flow has changed since the plan. It does not count the flow's runs, and three
    fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
-6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
+6. **It reads the flow, or the run, again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
    not enough. Without `--json`, standard output then gets one line: the result, the command and the flow.
 
 ## What the result means
@@ -27,13 +28,13 @@ stands between typing such a command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | the flow was off already, or, for a restore, not deleted. Nothing was sent | 0 |
+| `not_needed` | it was as asked already: off, on, cancelled or, for a restore, not deleted. Nothing was sent | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
-| `rejected_unchanged` | the service refused, and the flow is as it was | 1 |
-| `not_applied` | the service accepted, and the flow is still as it was | 4 |
-| `changed_by_other` | the flow is not as it was, and this request may not be the reason | 4 |
+| `rejected_unchanged` | the service refused, and the flow or the run is as it was | 1 |
+| `not_applied` | the service accepted, and it is still as it was | 4 |
+| `changed_by_other` | it is not as it was, and this request may not be the reason | 4 |
 | `partially_applied` | only a part was done | 4 |
 | `unknown` | it cannot be told. **Look before you repeat it** | 4 |
 
@@ -57,8 +58,8 @@ itself.**
   registration that has the permission.
 - Every change, with `--no-write` or `PAFLOW_NO_WRITE=1`. A dry run still works, so nobody has to lift that for a plan. No variable can approve a change.
 - A change without the environment typed beside it, or in the address of the flow copied from the portal. A stored default and `PAFLOW_ENV` count for reads alone.
-- **A flow that somebody else owns,** whatever your role allows. `paflow admin flow disable` and `paflow admin flow delete`
-  are for those (see below). **The flow service names an owner beside the creator in some records only.** Where it does not, `paflow`
+- **A flow that somebody else owns,** whatever your role allows. `paflow admin flow disable`, `enable` and `delete`
+  are for those (see below). Nobody else's run is cancelled: there is no route for it. **The flow service names an owner beside the creator in some records only.** Where it does not, `paflow`
   takes the creator for the owner, and the plan of `paflow admin` says `creator`.
 - An id or a name that `paflow flow get` would refuse, such as an id that means one flow on the flow service and
   another in Dataverse. When it is not clear, give `workflow:<id>` or `service:<id>`.
@@ -83,7 +84,7 @@ held by them. [auth.md](auth.md) says what is.
 
 ## Other people's flows
 
-`paflow admin flow disable` and `paflow admin flow delete` do the same with a flow of anybody, by the same plan and the same
+`paflow admin flow disable`, `enable` and `delete` do the same with a flow of anybody, by the same plan and the same
 approval. They need `paflow auth login --access admin-write` and an app registration made with `--with-writes` and `--with-admin`.
 Your role decides what the services let you change.
 
@@ -100,7 +101,31 @@ from their right to edit the flow (Derived).
 ## Turning a flow off
 
 It starts no more runs. Runs that have started go on (Observed 2026-12-29). Nothing in the flow is changed or removed.
-**`paflow` cannot turn it on again,** and the plan says so. Somebody who may edit the flow does that in Power Automate.
+`paflow flow enable` turns it on again.
+
+## Turning a flow on
+
+`paflow flow enable <environment> <flow>` can start work, so it is approved like a deletion: type the start of the flow's id, or give `--yes`
+with `--expect-digest`. For a flow without a row in Dataverse, `--yes` also needs `--accept-unconditional`, because somebody could have
+changed what the flow does since the last read.
+
+- **It can run at once.** A flow with a monthly schedule ran as soon as it was turned on, weeks before its next time (Observed 2026-12-29).
+  What a flow does with events that came while it was off was not tried.
+- **`applied` means that it is on, and not that it works.** The service turned on a flow with an expression that cannot be evaluated
+  (Observed 2026-12-29). Look at `paflow run list` afterwards.
+- A flow with a connection reference that has no connection, or with a definition that the service finds invalid, is refused and stays
+  as it was (Observed 2026-12-29). The result is `rejected_unchanged`, with the service's reason.
+- A flow that the service suspended is refused, because the reason for that has to be dealt with first.
+
+## Cancelling a run
+
+`paflow run cancel <environment> <flow> <run>` cancels one run that is going, of a flow of your own. Type the end of the run's id, or give `--yes`
+with `--expect-digest`. What the run has done stays done, and the rest is not done. `paflow run actions` shows how far it got.
+
+- A run that has ended is refused. When it ends between the last read and the request, the service refuses, and the result
+  is `changed_by_other`.
+- An administrator cannot cancel a run of somebody else's flow: the service has no route for it (Observed 2026-12-29). Deleting a flow
+  cancels its runs, and turning it off does not.
 
 ## Deleting a flow
 
@@ -134,7 +159,7 @@ deleted, but not in answer to this request, the result is `changed_by_other`.
 `paflow admin flow restore <environment> <flow>` asks the service to restore a flow without a row in Dataverse. It needs the access level
 `admin-write`. `paflow admin flow list <environment> --deleted` shows which flows it can be. The plan is approved with `y`, or `--yes`.
 
-- The flow comes back **turned off, also when it was on,** with its id, its definition and its runs (Observed 2026-12-29). Whoever may edit it can
-  turn it on again. `paflow` cannot.
+- The flow comes back **turned off, also when it was on,** with its id, its definition and its runs (Observed 2026-12-29). `paflow admin flow enable`
+  turns it on again.
 - A flow that is not deleted is left alone. The result is `not_needed`.
 - A flow that had a row in Dataverse is refused.

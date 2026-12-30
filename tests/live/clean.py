@@ -154,7 +154,8 @@ class Cleaner:
         if table == "id or nothing":
             table = "id" if value else {""}
         if table == "inputs":
-            table = "name" if isinstance(value, str) else tables.API_INPUTS
+            waits = isinstance(value, dict) and set(value) == {"interval"}
+            table = "name" if isinstance(value, str) else tables.WAIT_INPUTS if waits else tables.API_INPUTS
         if isinstance(table, dict):
             if not isinstance(value, dict):
                 return self.stop(at, "not an object")

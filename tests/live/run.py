@@ -53,12 +53,16 @@ class Run:
         (self.raw / "step").write_text(f"{number:03}")
         (self.raw / addon.PERMIT).unlink(missing_ok=True)
         (self.raw / SAVED_CONTENT).unlink(missing_ok=True)
-        whole, (command, reference) = args[:4 + (args[0] == "admin")], changed(args)
+        # A run is named after its flow.
+        whole = args[:4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
+        command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
             surface = SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             (self.raw / addon.PERMIT).write_text(addon.permit_text(admin + command, surface))
+            # One plan, one change: the same command again gets no second one.
+            self.checked.discard(whole)
         args = [*args, "--json"]
         done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=400)

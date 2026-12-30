@@ -126,7 +126,13 @@ impl Need {
             }
         }
         let mut told = format!("would use {}", uses.join(" and "));
-        if matches!(self, Self::AdminChange(_)) {
+        // Whether a flow has a row in Dataverse is known only once it is read.
+        let depends = match self {
+            Self::AdminChange(_) => true,
+            Self::Change(groups) => !groups.contains(&&[ResourceName::Dataverse][..]),
+            _ => false,
+        };
+        if depends {
             told.push_str(", and dataverse where the environment has it");
             let state = credential.state(ResourceName::Dataverse);
             let doubt = match state {

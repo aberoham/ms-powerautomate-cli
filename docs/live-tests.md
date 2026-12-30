@@ -4,7 +4,7 @@
 commands, what the services answered to every request, and what `paflow` printed. You need no tenant for that.
 
 You need one to make a recording, or to see whether the services' answers have changed since. Use only the tenant made
-for tests. `flow_disable` and `flow_delete` change something there, and the others only read.
+for tests. The scenarios marked `writes=True` in `tests/live/scenarios.py` change something there, and the others only read.
 
 A file whose name starts with `synthetic` was written by hand. It tests the player, and says nothing about a service.
 
@@ -58,12 +58,15 @@ drops every request that is not a `GET`.
 
 `application` runs only when it is named, with an application that signed in with `--certificate`.
 
+`flow_enable` and `admin_enable` turn both flows on and off again. For `run_cancel`, set `PAFLOW_LIVE_BARE_FLOW_ID` to a flow with a long wait in it and
+`PAFLOW_LIVE_RUN_ID` to a run of **that** flow that is going. It is cancelled.
+
 `flow_delete` **deletes the two flows of the variables,** which must be off. Make two for it, and set the variables to
 them for that run. `admin_delete` **deletes both** in the same way.
 
 In a scenario that writes it lets one change through for each step with `--yes`, and only after a `--dry-run` of the same
 flow has shown a name that starts with `paflow-`. The change must be one of `CHANGES` for that command, with that body, that kind of
-`If-Match`, and that flow. A step that should be refused gets no permission. The first step that does not end as expected ends the scenario.
+`If-Match`, and that flow. A step that should be refused gets no permission, and neither does a second change by the same plan. The first step that does not end as expected ends the scenario.
 
 `clean.py` knows what a recording may hold, from `tests/live/tables.py`. Anything else stops it, and it says where. Then
 look at the field with `--show`, in your own terminal, because a name can be private too. Add the field to its table

@@ -1241,7 +1241,7 @@ async fn w45_the_plan_and_the_result_each_say_once_what_was_done() {
         let plan = run.captured.stderr.text();
         assert_eq!(plan.matches("Turns off").count(), 1, "{plan}");
         let told = run.captured.stdout.text();
-        let end = ". The service refused, and the flow is as it was.\n";
+        let end = ". The service refused, and it is as it was.\n";
         assert!(told.starts_with("rejected_unchanged: admin flow disable of "));
         assert!(told.ends_with(end), "{told}");
         assert_eq!(told.lines().count(), 1, "{told}");
@@ -1522,6 +1522,23 @@ async fn w43_doctor_does_not_call_an_administrators_change_missing_for_want_of_d
         let world = World::at_level(services, "admin-write").await;
         for what in ["disable", "delete"] {
             let whole = format!("admin flow {what} Dev Alpha");
+            let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
+            assert_eq!(told["results"][0]["status"], status, "{told}");
+        }
+    }
+}
+
+/// The same for one's own flow: a row there can be needed or looked for.
+#[tokio::test]
+async fn w43_doctor_says_that_a_change_can_need_dataverse() {
+    for (services, status) in [
+        (&ALL[..], "have"),
+        (&["flow-service", "power-platform-api"][..], "unknown"),
+    ] {
+        let world = World::at_level(services, "write").await;
+        for what in ["flow disable", "flow enable", "flow delete", "run cancel"] {
+            let run = if what == "run cancel" { GOING } else { "" };
+            let whole = format!("{what} Dev service:{FLOW} {run}");
             let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
             assert_eq!(told["results"][0]["status"], status, "{told}");
         }
@@ -2240,4 +2257,363 @@ async fn w47_the_option_is_refused_where_the_copy_has_the_definition_and_opens_n
         .unwrap()
         .contains("is not a file"));
     assert!(sent(&world.flow).await.is_empty());
+}
+
+async fn turn_on(world: &World, first: &[&str], more: &[&str], code: i32) -> Value {
+    let args = [
+        first,
+        &["flow", "enable", ENVIRONMENT, FLOW, "--json"],
+        more,
+    ]
+    .concat();
+    document(&world.run(&args).await, code)
+}
+
+/// The row through so many plans, off, and then these.
+async fn row_that_is_off(plans: usize, after: Vec<Value>, response: ResponseTemplate) -> World {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut all = vec![Some(row(0, 7)); 2 * plans];
+    all.extend(after.into_iter().map(Some));
+    reads(&world.dataverse, &row_path(), all).await;
+    takes(&world.dataverse, "PATCH", &row_path(), response).await;
+    world
+}
+
+#[tokio::test]
+async fn w48_a_row_is_turned_on_by_its_version_once_somebody_has_read_the_plan() {
+    let world = row_that_is_off(4, vec![row(1, 8)], ResponseTemplate::new(204)).await;
+    let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
+    let warnings = plan["warnings"].to_string();
+    assert!(warnings.contains("it can run at once"), "{warnings}");
+    assert!(
+        warnings.contains("does not show that it works"),
+        "{warnings}"
+    );
+    // It can start work, so --yes alone is not enough.
+    let told = turn_on(&world, &[], &["--yes"], 3).await;
+    assert_eq!(told["error"]["code"], "DigestRequired");
+    assert!(changes(&world.dataverse).await.is_empty());
+    let digest = plan["digest"].as_str().unwrap();
+    let approved = ["--yes", "--expect-digest", digest];
+    let told = turn_on(&world, &[], &approved, 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    assert_eq!(body, json!({"statecode": 1, "statuscode": 2}));
+    assert!(changes(&world.flow).await.is_empty());
+}
+
+/// An unbound connection reference and a definition that cannot work both get
+/// 400, and the row keeps its state and its version (Observed 2026-12-29).
+#[tokio::test]
+async fn w48_a_flow_that_the_service_does_not_turn_on_is_as_it_was() {
+    let body = json!({"error": {"code": "0x80060467", "message": "connections are missing"}});
+    let refused = ResponseTemplate::new(400).set_body_json(body);
+    let world = row_that_is_off(3, vec![row(0, 7)], refused).await;
+    let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
+    let approved = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+    let told = turn_on(&world, &[], &approved, 1).await;
+    assert_eq!(told["results"]["write"], "rejected_unchanged");
+    let error = told["error"].to_string();
+    assert!(error.contains("connections are missing"), "{error}");
+    assert_eq!(changes(&world.dataverse).await.len(), 1);
+}
+
+#[tokio::test]
+async fn w48_only_a_flow_that_is_plainly_off_is_turned_on() {
+    let world = with_row(vec![], ResponseTemplate::new(204)).await;
+    let told = turn_on(&world, &[], &["--yes"], 0).await["results"].clone();
+    assert_eq!(told["write"], "not_needed");
+    let mut suspended = record("Suspended");
+    suspended["properties"]["flowSuspensionReason"] = json!("Throttled");
+    let mut strangers = record("Stopped");
+    strangers["properties"]["creator"]["objectId"] = json!(STRANGER);
+    for (flow, why) in [
+        (suspended, "suspended"),
+        (strangers, "somebody else"),
+        (record("Resting"), "whether the flow is on"),
+    ] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, false).await;
+        reads(&world.flow, &flow_path(), vec![Some(flow)]).await;
+        let told = turn_on(&world, &[], &["--dry-run"], 1).await;
+        let message = told["error"]["message"].as_str().unwrap();
+        assert!(message.contains(why), "{why}: {message}");
+    }
+    // Dataverse says off, and the flow service on.
+    let world = row_that_is_off(1, vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &flow_path(), vec![Some(linked(FLOW))]).await;
+    let told = turn_on(&world, &[], &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("do not agree"), "{told}");
+    // What its runs can reach is in the plan, or that nobody said.
+    let mut bound = row(0, 7);
+    let used = json!({"properties": {"definition": {}, "connectionReferences": {"shared_office365": {
+        "api": {"name": "shared_office365"},
+        "connection": {"connectionReferenceLogicalName": "contoso_mail"}}}}});
+    bound["clientdata"] = json!(used.to_string());
+    for (row, named) in [(bound, true), (row(0, 7), false)] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, true).await;
+        reads(&world.dataverse, &row_path(), vec![Some(row)]).await;
+        let plan = turn_on(&world, &[], &["--dry-run"], 0).await["results"]["plan"].clone();
+        match named {
+            true => assert_eq!(
+                plan["target"]["connections"],
+                "shared_office365 (contoso_mail)"
+            ),
+            false => assert!(plan["warnings"].to_string().contains("which connections")),
+        }
+    }
+    let told = turn_on(&world, &[], &["--yes", "--no-write"], 1).await;
+    assert_eq!(told["error"]["code"], "NotSent");
+    assert!(changes(&world.dataverse).await.is_empty());
+}
+
+/// Nothing guards that request, so what is turned on could be something else.
+#[tokio::test]
+async fn w48_a_flow_without_a_row_is_turned_on_by_the_route_of_whoever_asks() {
+    for administers in [false, true] {
+        let (world, at, first) = match administers {
+            true => (administrator(false).await, admin_path(), &["admin"][..]),
+            false => {
+                let world = World::at_level(&ALL, "write").await;
+                environment(&world, false).await;
+                (world, flow_path(), &[][..])
+            }
+        };
+        let now = |state: &str| match administers {
+            true => theirs(state, false),
+            false => record(state),
+        };
+        let mut all = vec![Some(now("Stopped")); 2 * 4];
+        all.push(Some(now("Started")));
+        reads(&world.flow, &at, all).await;
+        let start = format!("{at}/start");
+        takes(&world.flow, "POST", &start, ResponseTemplate::new(200)).await;
+        let plan = turn_on(&world, first, &["--dry-run"], 0).await["results"]["plan"].clone();
+        let digest = plan["digest"].as_str().unwrap();
+        let approved = ["--yes", "--expect-digest", digest];
+        let told = turn_on(&world, first, &approved, 3).await;
+        assert_eq!(told["error"]["code"], "UnconditionalNotAccepted");
+        assert!(changes(&world.flow).await.is_empty());
+        let whole = [&approved[..], &["--accept-unconditional"]].concat();
+        let told = turn_on(&world, first, &whole, 0).await["results"].clone();
+        assert_eq!(told["write"], "applied");
+        let made = changes(&world.flow).await;
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].url.path(), start);
+        assert!(made[0].body.is_empty());
+    }
+}
+
+/// A word that this version does not know says neither on nor off.
+#[tokio::test]
+async fn w48_a_state_that_nobody_knows_after_the_change_leaves_it_open() {
+    for (what, from) in [("enable", "Stopped"), ("disable", "Started")] {
+        let world = World::at_level(&ALL, "write").await;
+        environment(&world, false).await;
+        let mut all = vec![Some(record(from)); 2 * 3];
+        all.push(Some(record("Resting")));
+        reads(&world.flow, &flow_path(), all).await;
+        let word = if what == "enable" { "start" } else { "stop" };
+        let at = format!("{}/{word}", flow_path());
+        takes(&world.flow, "POST", &at, ResponseTemplate::new(200)).await;
+        let args = ["flow", what, ENVIRONMENT, FLOW, "--json"];
+        let plan = document(&world.run(&[&args[..], &["--dry-run"]].concat()).await, 0);
+        let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+        let mut whole = [&args[..], &["--yes", "--expect-digest", digest]].concat();
+        if what == "enable" {
+            whole.push("--accept-unconditional");
+        }
+        let told = document(&world.run(&whole).await, 4);
+        assert_eq!(told["results"]["write"], "unknown", "{what}");
+        assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+}
+
+const GOING: &str = "08584000000000000000000000001CU02";
+
+fn run_path() -> String {
+    format!("{}/runs/{GOING}", flow_path())
+}
+
+fn going(status: &str) -> Value {
+    json!({"name": GOING, "properties": {
+        "status": status, "startTime": "2026-01-02T00:00:00Z",
+        "trigger": {"name": "manual"},
+    }})
+}
+
+/// A run of the caller's flow, which reads like this in turn.
+async fn with_run(runs: &[&str], response: ResponseTemplate) -> World {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    reads(&world.flow, &flow_path(), vec![Some(record("Started"))]).await;
+    let runs = runs.iter().map(|status| Some(going(status))).collect();
+    reads(&world.flow, &run_path(), runs).await;
+    let cancel = format!("{}/cancel", run_path());
+    takes(&world.flow, "POST", &cancel, response).await;
+    world
+}
+
+async fn cancel(world: &World, more: &[&str], code: i32) -> Value {
+    let args = ["run", "cancel", ENVIRONMENT, FLOW, GOING, "--json"];
+    document(&world.run(&[&args[..], more].concat()).await, code)
+}
+
+async fn approved_cancel(world: &World, code: i32) -> Value {
+    let plan = cancel(world, &["--dry-run"], 0).await["results"]["plan"].clone();
+    assert_eq!(plan["target"]["run"], GOING);
+    let digest = plan["digest"].as_str().unwrap();
+    cancel(world, &["--yes", "--expect-digest", digest], code).await
+}
+
+#[tokio::test]
+async fn w49_a_run_is_cancelled_once_and_read_back() {
+    let turns = ["Running", "Running", "Running", "Running", "Cancelled"];
+    let world = with_run(&turns, ResponseTemplate::new(200)).await;
+    let told = cancel(&world, &["--yes"], 3).await;
+    assert_eq!(told["error"]["code"], "DigestRequired");
+    assert!(changes(&world.flow).await.is_empty());
+    let told = approved_cancel(&world, 0).await["results"].clone();
+    assert_eq!(told["write"], "applied");
+    let made = changes(&world.flow).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].url.path(), format!("{}/cancel", run_path()));
+    assert!(made[0].body.is_empty());
+    // A person types which run: the end of its id, since runs begin alike.
+    let args = ["run", "cancel", ENVIRONMENT, FLOW, GOING];
+    for (typed, code) in [("08584000", 3), ("y", 3), ("0001CU02", 0)] {
+        let world = match code {
+            0 => with_run(&turns[2..], ResponseTemplate::new(200)).await,
+            _ => with_run(&["Running"], ResponseTemplate::new(200)).await,
+        };
+        let run = world
+            .run_with(&args, |env| {
+                env.stdin_is_terminal = true;
+                env.stderr_is_terminal = true;
+                env.input = Arc::new(ScriptedInput::new(&[typed]));
+            })
+            .await;
+        assert_eq!(run.outcome.exit_code, code, "{typed}");
+        let made = changes(&world.flow).await.len();
+        assert_eq!(made, usize::from(code == 0), "{typed}");
+    }
+}
+
+/// The flow is looked up by the rules of every change.
+#[tokio::test]
+async fn w49_whose_run_it_is_and_which_flow_has_to_be_plain() {
+    // An owner that cannot be read is not the creator.
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    let mut unread = record("Started");
+    unread["properties"]["owningUser"] = json!({"id": OTHER});
+    reads(&world.flow, &flow_path(), vec![Some(unread)]).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    cancel(&world, &["--dry-run"], 1).await;
+    // The id is of one flow here and of another there.
+    let world = with_row(vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &flow_path(), vec![Some(linked(OTHER))]).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    cancel(&world, &["--dry-run"], 1).await;
+    // A row of the caller's own, whose run the flow service has.
+    let world = with_row(vec![], ResponseTemplate::new(204)).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    let told = cancel(&world, &["--dry-run"], 0).await;
+    assert_eq!(told["results"]["plan"]["target"]["owner"], USER);
+}
+
+/// The service answers 400 for a run that has ended (Observed 2026-12-29).
+#[tokio::test]
+async fn w49_what_became_of_the_run_is_what_the_read_afterwards_shows() {
+    let ended = || {
+        let body = json!({"error": {"code": "AzureResourceManagerRequestFailed",
+            "message": "WorkflowRunCanNotBeCancelled"}});
+        ResponseTemplate::new(400).set_body_json(body)
+    };
+    let going = ["Running"; 3];
+    for (response, after, verdict, code) in [
+        (ended(), "Succeeded", "changed_by_other", 4),
+        (ended(), "Running", "rejected_unchanged", 1),
+        (
+            ResponseTemplate::new(200),
+            "Succeeded",
+            "changed_by_other",
+            4,
+        ),
+        (ResponseTemplate::new(200), "Running", "not_applied", 4),
+        (ResponseTemplate::new(500), "Cancelled", "applied", 0),
+        (ResponseTemplate::new(200), "Dissolved", "unknown", 4),
+        (ResponseTemplate::new(200), "Waiting", "not_applied", 4),
+    ] {
+        let world = with_run(&[&going[..], &[after]].concat(), response).await;
+        let told = approved_cancel(&world, code).await;
+        assert_eq!(told["results"]["write"], verdict, "{after}");
+        assert_eq!(changes(&world.flow).await.len(), 1);
+    }
+    // Another run in the place of the one that was approved.
+    let world = with_run(&going, ResponseTemplate::new(200)).await;
+    let count = AtomicUsize::new(0);
+    let next = move |_: &Request| {
+        let late = count.fetch_add(1, Ordering::SeqCst) >= going.len();
+        let mut run = self::going(if late { "Cancelled" } else { "Running" });
+        if late {
+            run["properties"]["startTime"] = json!("2026-01-03T00:00:00Z");
+        }
+        ResponseTemplate::new(200).set_body_json(run)
+    };
+    Mock::given(method("GET"))
+        .and(path(run_path()))
+        .respond_with(next)
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    assert_eq!(
+        approved_cancel(&world, 4).await["results"]["write"],
+        "unknown"
+    );
+    // It ended while somebody read the plan.
+    let world = with_run(&["Running", "Running", "Succeeded"], ended()).await;
+    let told = approved_cancel(&world, 1).await;
+    assert_eq!(told["results"]["write"], "not_sent");
+    assert!(changes(&world.flow).await.is_empty());
+}
+
+#[tokio::test]
+async fn w49_only_a_run_that_is_going_of_the_callers_own_flow_is_cancelled() {
+    for (status, code, why) in [
+        ("Cancelled", 0, "cancelled already"),
+        ("Succeeded", 1, "has ended: succeeded"),
+        ("Failed", 1, "has ended: failed"),
+        ("Dissolved", 1, "whether the run is going"),
+        ("Suspended", 1, "whether the run is going"),
+    ] {
+        let world = with_run(&[status], ResponseTemplate::new(200)).await;
+        let told = cancel(&world, &["--dry-run"], code).await.to_string();
+        assert!(told.contains(why), "{status}: {told}");
+    }
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    let mut strangers = record("Started");
+    strangers["properties"]["creator"]["objectId"] = json!(STRANGER);
+    reads(&world.flow, &flow_path(), vec![Some(strangers)]).await;
+    reads(&world.flow, &run_path(), vec![Some(going("Running"))]).await;
+    let told = cancel(&world, &["--dry-run"], 1).await.to_string();
+    assert!(told.contains("somebody else"), "{told}");
+    // No default stands in for the environment, and --no-write comes first.
+    let world = with_run(&["Running"], ResponseTemplate::new(200)).await;
+    let alone = ["run", "cancel", FLOW, GOING, "--dry-run", "--json"];
+    let run = world
+        .run_with(&alone, |env| {
+            env.vars.insert("PAFLOW_ENV".into(), ENVIRONMENT.into());
+        })
+        .await;
+    assert_eq!(document(&run, 1)["error"]["code"], "NotSent");
+    assert!(sent(&world.flow).await.is_empty());
+    cancel(&world, &["--yes", "--no-write"], 1).await;
+    assert!(changes(&world.flow).await.is_empty());
 }
