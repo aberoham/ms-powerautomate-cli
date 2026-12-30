@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `paflow admin flow overview` no longer gives up on a flow whose runs started almost together. It takes the one that started last, and says
+  `mixed` when another of them ended differently.
+
 ## 0.1.0-rc.10
 
 - `paflow flow update` no longer refuses a co-owner because the flow has another permission that names nobody.

@@ -3314,6 +3314,7 @@
         "tracking_id": "08580000000000000000000000001CU01",
         "trigger": "manual"
        },
+       "mixed": false,
        "more": false,
        "read": 2,
        "unknown": 0
@@ -3362,6 +3363,7 @@
        "failed": 0,
        "kept_days": 30,
        "last": null,
+       "mixed": false,
        "more": false,
        "read": 0,
        "unknown": 0
@@ -3854,6 +3856,7 @@
        "failed": 0,
        "kept_days": 30,
        "last": null,
+       "mixed": false,
        "more": false,
        "read": 0,
        "unknown": 0
@@ -3914,6 +3917,7 @@
         "tracking_id": "08580000000000000000000000003CU01",
         "trigger": "manual"
        },
+       "mixed": false,
        "more": false,
        "read": 1,
        "unknown": 0

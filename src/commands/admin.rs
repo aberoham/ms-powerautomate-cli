@@ -395,7 +395,10 @@ fn told(recent: Option<&Recent>) -> [String; 3] {
     };
     [
         last.course.started.clone().unwrap_or_default(),
-        last.course.status.as_str().to_owned(),
+        match recent.mixed {
+            true => format!("{}, mixed", last.course.status.as_str()),
+            false => last.course.status.as_str().to_owned(),
+        },
         match recent.unknown {
             0 => format!("{} of {}", recent.failed, recent.read),
             unknown => format!("{} of {}, {unknown} unknown", recent.failed, recent.read),
@@ -469,6 +472,14 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
             "note: FAILED counts the newest {RECENT} runs at most. The flow service keeps runs for \
              {KEPT_DAYS} days, so a flow without one can still be needed, such as once a year"
         )?;
+        let mixed = |row: &overview::Row| row.recent.as_ref().is_some_and(|one| one.mixed);
+        if rows.iter().any(mixed) {
+            writeln!(
+                env.stderr,
+                "note: mixed means that another run started within the same second as the last one, \
+                 and ended differently or has not ended"
+            )?;
+        }
         let by_a_person = |row: &overview::Row| {
             let triggers = row.details.as_ref().and_then(|told| told.triggers.as_ref());
             triggers.is_some_and(|all| all.len() == 1 && all[0] == STARTED_ON_A_ROW)

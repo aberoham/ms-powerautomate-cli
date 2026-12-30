@@ -23,6 +23,10 @@ pub const RECENT: usize = 10;
 /// How long the flow service keeps a run (Docs).
 pub const KEPT_DAYS: u32 = 30;
 
+/// Runs that start nearly together come in no strict order (Observed 2026-12-30:
+/// within a millisecond). Less than this apart is together.
+const TOGETHER: jiff::SignedDuration = jiff::SignedDuration::from_secs(1);
+
 pub enum Chosen {
     These(Vec<FlowRef>),
     First(usize),
@@ -32,6 +36,8 @@ pub enum Chosen {
 #[derive(Debug, Clone)]
 pub struct Recent {
     pub last: Option<Run>,
+    /// Whether a run that started together with the last one ended differently.
+    pub mixed: bool,
     pub read: usize,
     /// Those that failed or took too long.
     pub failed: usize,
@@ -45,6 +51,7 @@ impl Recent {
     fn document(&self) -> Value {
         json!({
             "last": self.last.as_ref().map(Run::document),
+            "mixed": self.mixed,
             "read": self.read,
             "failed": self.failed,
             "unknown": self.unknown,
@@ -97,6 +104,33 @@ fn went_wrong(run: &Run) -> bool {
     matches!(run.course.status, Status::Failed | Status::TimedOut)
 }
 
+/// The run that started last. That the newest come first is an Assumption, and
+/// without it a later one could be on a page that was not read.
+fn last_of(rows: &[Run]) -> Result<Option<&Run>> {
+    let [first, others @ ..] = rows else {
+        return Ok(None);
+    };
+    let mut last = first;
+    // Against the earliest so far, so that small steps do not add up to a large one.
+    let mut earliest = first.course.start();
+    for run in others {
+        let both = earliest.zip(run.course.start());
+        let in_order =
+            |(earliest, start): &(Timestamp, Timestamp)| start.duration_since(*earliest) < TOGETHER;
+        let Some((before, start)) = both.filter(in_order) else {
+            return Err(PaflowError::message(
+                "the service did not show that it sent the newest runs first, so the last one is \
+                 not known",
+            ));
+        };
+        earliest = Some(before.min(start));
+        if Some(start) > last.course.start() {
+            last = run;
+        }
+    }
+    Ok(Some(last))
+}
+
 async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -> Result<Recent> {
     let wanted = Wanted {
         limit: Some(RECENT),
@@ -107,25 +141,24 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
     if !found.outcome.reasons.is_empty() {
         return Err(PaflowError::message("the list of its runs broke off"));
     }
-    // The newest came first with up to five runs (Observed 2026-12-30). That they always do is an
-    // Assumption, and without it the first is not the last.
-    let starts: Vec<Option<Timestamp>> = found.rows.iter().map(|run| run.course.start()).collect();
-    let in_order = |pair: &[Option<Timestamp>]| {
-        let both = pair[0].zip(pair[1]);
-        both.is_some_and(|(newer, older)| newer >= older)
-    };
-    if !starts.windows(2).all(in_order) {
-        return Err(PaflowError::message(
-            "the service did not show that it sent the newest runs first, so the last one is not known",
-        ));
-    }
+    let last = last_of(&found.rows)?;
+    let mixed = last.is_some_and(|last| {
+        let start = last.course.start();
+        found.rows.iter().any(|run| {
+            let both = start.zip(run.course.start());
+            both.is_some_and(|(last, one)| last.duration_since(one) < TOGETHER)
+                && run.course.status != last.course.status
+        })
+    });
+    let last = last.cloned();
     let unknown = |run: &&Run| run.course.status == Status::Unknown;
     Ok(Recent {
         read: found.rows.len(),
         failed: found.rows.iter().filter(|run| went_wrong(run)).count(),
         unknown: found.rows.iter().filter(unknown).count(),
         more: found.outcome.limited,
-        last: found.rows.into_iter().next(),
+        last,
+        mixed,
     })
 }
 
@@ -380,6 +413,7 @@ mod tests {
             flow: was_read.then(|| Flow::read(Surface::Service, &flow).unwrap()),
             details: None,
             recent: was_read.then_some(Recent {
+                mixed: false,
                 last: None,
                 read: 0,
                 failed: 0,

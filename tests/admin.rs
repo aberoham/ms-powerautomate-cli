@@ -654,7 +654,7 @@ async fn an_overview_tells_the_newest_runs_and_whether_the_creator_is_disabled()
     assert_eq!(runs[0]["more"], true);
     assert_eq!(
         runs[1],
-        json!({"last": null, "read": 0, "failed": 0, "unknown": 0, "more": false, "kept_days": 30})
+        json!({"last": null, "mixed": false, "read": 0, "failed": 0, "unknown": 0, "more": false, "kept_days": 30})
     );
     assert_eq!(column(&shown, "state"), ["on", "on"]);
     assert_eq!(column(&shown, "triggers")[0], json!(["Recurrence"]));
@@ -792,6 +792,62 @@ async fn runs_that_cannot_be_relied_on_are_not_told_as_none_or_as_good() {
         let table = world.run(&args).await.captured.stdout.text();
         assert!(table.contains("0 of 2, 1 unknown"), "{table}");
     }
+}
+
+/// Seen 2026-12-30: one of several that a trigger started at once came a moment
+/// too late in the list.
+#[tokio::test]
+async fn runs_that_started_together_come_in_any_order() {
+    let runs = |all: &[(&str, &str)]| {
+        let one = |(number, (start, status)): (usize, &(&str, &str))| {
+            json!({"name": format!("0858400000000000000000000{number:04}CU00"), "properties": {
+                "status": status, "startTime": format!("2026-01-01T00:00:{start}Z"),
+            }})
+        };
+        let all: Vec<Value> = all.iter().enumerate().map(one).collect();
+        json!({"value": all})
+    };
+    let args = [&LOOK[..], &["--flow", OTHER]].concat();
+    let failed = "Failed";
+    let good = "Succeeded";
+    for (all, last, mixed) in [
+        // The second started last.
+        (
+            vec![("09.1234560", good), ("09.1234567", good), ("01", failed)],
+            "2026-01-01T00:00:09.1234567Z",
+            false,
+        ),
+        (
+            vec![("09.1234560", failed), ("09.1234567", good)],
+            "2026-01-01T00:00:09.1234567Z",
+            true,
+        ),
+        // A whole second is not together.
+        (
+            vec![("09", good), ("08", failed), ("08.9", failed)],
+            "2026-01-01T00:00:09Z",
+            true,
+        ),
+        (
+            vec![("09", good), ("08", failed)],
+            "2026-01-01T00:00:09Z",
+            false,
+        ),
+    ] {
+        let world = with_runs(200, runs(&all)).await;
+        let shown = run(&world, &args, 0).await;
+        let recent = &column(&shown, "recent_runs")[0];
+        assert_eq!(recent["last"]["started_at"], last, "{recent}");
+        assert_eq!(recent["mixed"], mixed, "{recent}");
+        let text = world.run(&args).await.captured;
+        assert_eq!(text.stdout.text().contains(", mixed"), mixed);
+        assert_eq!(text.stderr.text().contains("note: mixed"), mixed);
+    }
+    // Small steps that add up are no small step.
+    let steps = runs(&[("01", good), ("01.6", good), ("02.2", good)]);
+    let world = with_runs(200, steps).await;
+    let shown = run(&world, &args, 4).await;
+    assert_eq!(column(&shown, "recent_runs")[0], Value::Null);
 }
 
 #[tokio::test]
