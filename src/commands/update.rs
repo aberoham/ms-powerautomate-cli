@@ -301,27 +301,29 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
     need_to_change(&typed, false)?;
     let (target, reference) = typed;
     let tenant = session.credential.tenant_id.clone();
-    let plan =
-        async || {
-            // Before the flow, so that the read of the flow stays the last one.
-            let file = SavedDefinition::read(&session, &args.definition)?;
-            let subject = Subject::find(&session, &target, &reference, false).await?;
-            subject.ordinary()?;
-            let (subject, shared) = subject.own_or_shared(&session.transport).await?;
-            let at = &subject.at;
-            match subject.flow.managed {
-                Some(false) => {}
-                Some(true) => return Err(refused(
+    let plan = async || {
+        // Before the flow, so that the read of the flow stays the last one.
+        let file = SavedDefinition::read(&session, &args.definition)?;
+        let subject = Subject::find(&session, &target, &reference, false).await?;
+        subject.ordinary()?;
+        let (subject, shared) = subject.own_or_shared(&session.transport).await?;
+        let at = &subject.at;
+        match subject.flow.managed {
+            Some(false) => {}
+            Some(true) => {
+                return Err(refused(
                     "the flow is managed: it came with a solution, and is changed where that is \
                      made",
-                )),
-                None => {
-                    return Err(refused(
-                        "the service did not say whether the flow is managed",
-                    ))
-                }
+                ))
             }
-            let on = match subject.flow.state {
+            None => {
+                return Err(refused(
+                    "the service did not say whether the flow is managed",
+                ))
+            }
+        }
+        let on =
+            match subject.flow.state {
                 State::On => true,
                 State::Off => subject.on_somewhere,
                 State::Suspended => return Err(refused(
@@ -330,9 +332,9 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                 )),
                 State::Deleted | State::Unknown => return Err(state_unknown()),
             };
-            let unguarded = at.surface == Surface::Service;
-            if file.saved.surface != at.surface {
-                return Err(refused(match unguarded {
+        let unguarded = at.surface == Surface::Service;
+        if file.saved.surface != at.surface {
+            return Err(refused(match unguarded {
                 false => {
                     "the file has the definition as the flow service gives it, and Dataverse \
                      stores another form. Save it with 'paflow flow definition --source dataverse'"
@@ -342,169 +344,166 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
                      there. Save it with 'paflow flow definition'"
                 }
             }));
-            }
-            let now = subject.definition(tenant.clone());
-            let compared = file.saved.compare(&now);
-            let compared = compared.map_err(|error| refused(error.to_string()))?;
-            let wanted = file.saved.content();
-            if !wanted
-                .pointer(definition_in(at.surface))
-                .is_some_and(Value::is_object)
-            {
-                return Err(refused("the file has no definition"));
-            }
-            // Another connection is no small thing to pass over in silence, so it is
-            // refused also when the definition is the same.
-            let connections = match unguarded {
-                true => Some(connections_to_send(&now.content()?, wanted)?),
-                false => None,
-            };
-            let added = connections.as_ref().map_or(&[][..], |one| &one.added);
-            let (places, others) = that_count(at.surface, compared.content);
-            if places.is_empty() && added.is_empty() {
-                let title = subject.title();
-                return Ok(Planned::NotNeeded(format!(
-                    "{title} has this definition already"
-                )));
-            }
-            let cloud = session.transport.cloud();
-            let resource = at.resource.clone();
-            let request = match &connections {
-                None => {
-                    keeps_connections(&now.content()?, wanted)?;
-                    let tag = subject.e_tag.clone();
-                    let tag = tag.ok_or_else(|| {
-                        refused("the service did not say which version of the flow it holds")
-                    })?;
-                    let body = json!({ "clientdata": serde_json::to_string(wanted)? });
-                    let ids = [at.id.as_str()];
-                    WriteRequest::new(
-                        cloud,
-                        &CHANGE_WORKFLOW,
-                        resource,
-                        &ids,
-                        Some(&body),
-                        Some(tag),
-                    )?
-                }
-                Some(connections) => {
-                    // The references go along as they are. An empty list took them from
-                    // the flow although the service refused the request (Observed
-                    // 2026-12-30).
-                    let mut body = json!({ "properties": { "definition": wanted["definition"] } });
-                    if let Some(all) = &connections.all {
-                        body["properties"]["connectionReferences"] = json!(all);
-                    }
-                    let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
-                    WriteRequest::new(cloud, &CHANGE_FLOW, resource, &ids, Some(&body), None)?
-                }
-            }
-            .withheld();
-            let count = places.len();
+        }
+        let now = subject.definition(tenant.clone());
+        let compared = file.saved.compare(&now);
+        let compared = compared.map_err(|error| refused(error.to_string()))?;
+        let wanted = file.saved.content();
+        if !wanted
+            .pointer(definition_in(at.surface))
+            .is_some_and(Value::is_object)
+        {
+            return Err(refused("the file has no definition"));
+        }
+        // Another connection is no small thing to pass over in silence, so it is
+        // refused also when the definition is the same.
+        let connections = match unguarded {
+            true => Some(connections_to_send(&now.content()?, wanted)?),
+            false => None,
+        };
+        let added = connections.as_ref().map_or(&[][..], |one| &one.added);
+        let (places, others) = that_count(at.surface, compared.content);
+        if places.is_empty() && added.is_empty() {
             let title = subject.title();
-            let mut effects = vec![match count {
-                0 => format!("Sends the definition of {title} as it is, with more connections:"),
-                1 => format!("Replaces the definition of {title}. It differs in 1 place:"),
-                _ => format!("Replaces the definition of {title}. It differs in {count} places:"),
-            }];
-            for one in places.iter().take(NAMED) {
-                // The comparison goes from the file to the flow, and the change from
-                // the flow to the file.
-                let what = match one.kind() {
-                    "added" => "removes",
-                    "removed" => "adds",
-                    _ => "changes",
-                };
-                effects.push(format!("{what} {}", one.path));
+            return Ok(Planned::NotNeeded(format!(
+                "{title} has this definition already"
+            )));
+        }
+        let cloud = session.transport.cloud();
+        let resource = at.resource.clone();
+        let request = match &connections {
+            None => {
+                keeps_connections(&now.content()?, wanted)?;
+                let tag = subject.e_tag.clone();
+                let tag = tag.ok_or_else(|| {
+                    refused("the service did not say which version of the flow it holds")
+                })?;
+                let body = json!({ "clientdata": serde_json::to_string(wanted)? });
+                let ids = [at.id.as_str()];
+                WriteRequest::new(
+                    cloud,
+                    &CHANGE_WORKFLOW,
+                    resource,
+                    &ids,
+                    Some(&body),
+                    Some(tag),
+                )?
             }
-            if count > NAMED {
-                effects.push(format!(
-                    "and {} more, which are not named here. 'paflow flow diff' lists all",
-                    count - NAMED
-                ));
+            Some(connections) => {
+                // The references go along as they are. An empty list took them from
+                // the flow although the service refused the request (Observed
+                // 2026-12-30).
+                let mut body = json!({ "properties": { "definition": wanted["definition"] } });
+                if let Some(all) = &connections.all {
+                    body["properties"]["connectionReferences"] = json!(all);
+                }
+                let ids = [at.environment.as_deref().unwrap_or_default(), &at.id];
+                WriteRequest::new(cloud, &CHANGE_FLOW, resource, &ids, Some(&body), None)?
             }
-            for name in added {
-                effects.push(format!("adds the connection reference {}", in_a_path(name)));
-            }
-            let mut warnings = vec![
-                "the plan names the places and not what stands there. 'paflow flow diff \
+        }
+        .withheld();
+        let count = places.len();
+        let title = subject.title();
+        let mut effects = vec![match count {
+            0 => format!("Sends the definition of {title} as it is, with more connections:"),
+            1 => format!("Replaces the definition of {title}. It differs in 1 place:"),
+            _ => format!("Replaces the definition of {title}. It differs in {count} places:"),
+        }];
+        for one in places.iter().take(NAMED) {
+            // The comparison goes from the file to the flow, and the change from
+            // the flow to the file.
+            let what = match one.kind() {
+                "added" => "removes",
+                "removed" => "adds",
+                _ => "changes",
+            };
+            effects.push(format!("{what} {}", one.path));
+        }
+        if count > NAMED {
+            effects.push(format!(
+                "and {} more, which are not named here. 'paflow flow diff' lists all",
+                count - NAMED
+            ));
+        }
+        for name in added {
+            effects.push(format!("adds the connection reference {}", in_a_path(name)));
+        }
+        let mut warnings = vec![
+            "the plan names the places and not what stands there. 'paflow flow diff \
              --show-values' shows that"
-                    .to_owned(),
-                format!(
+                .to_owned(),
+            format!(
                 "the file says that it was read at {}. Whatever was changed in the flow since then \
                  is replaced too",
                 file.file.read_at
             ),
-                "that the service takes a definition does not show that it works".to_owned(),
-                "when the service refuses it, the reason that it gives can quote the definition"
-                    .to_owned(),
-            ];
-            if shared {
-                warnings.push(
+            "that the service takes a definition does not show that it works".to_owned(),
+            "when the service refuses it, the reason that it gives can quote the definition"
+                .to_owned(),
+        ];
+        if shared {
+            warnings.push(
                 "somebody else owns the flow, and you are a co-owner. It changes for everybody who \
                  has it"
                     .to_owned(),
             );
-            }
-            if on {
-                warnings.push(
-                    "the flow is on, so its next run already uses the new definition".to_owned(),
-                );
-            }
-            if compared.state.is_some() || compared.name.is_some() {
-                warnings.push(
-                    "the file also has another name or state than the flow. Those are not changed"
-                        .to_owned(),
-                );
-            }
-            for name in connections.iter().flat_map(|one| &one.unclear) {
-                warnings.push(format!(
+        }
+        if on {
+            warnings
+                .push("the flow is on, so its next run already uses the new definition".to_owned());
+        }
+        if compared.state.is_some() || compared.name.is_some() {
+            warnings.push(
+                "the file also has another name or state than the flow. Those are not changed"
+                    .to_owned(),
+            );
+        }
+        for name in connections.iter().flat_map(|one| &one.unclear) {
+            warnings.push(format!(
                 "it is not clear which step uses the connection reference {name}, and the service \
                  takes away one that no step uses"
             ));
-            }
-            if others {
-                warnings.push(
+        }
+        if others {
+            warnings.push(
                 "the file also differs from the flow outside the definition. That is not changed"
                     .to_owned(),
             );
-            }
-            let mut target = subject.target();
-            // In the target, so that the digest covers it: only one of the services
-            // may have said that the flow is on.
-            let when = match on {
-                true => "to the next run, because the flow is on",
-                false => "once the flow is turned on",
-            };
-            target.push(("applies", when.to_owned()));
-            match connection::named_in(at.surface, &request.body) {
-                Some(names) if names.is_empty() => target.push(("connections", "none".to_owned())),
-                Some(names) => target.push(("connections", names.join(", "))),
-                None => warnings
-                    .push("the file does not say which connections the flow uses".to_owned()),
-            }
-            if unguarded {
-                warnings.push(UNGUARDED.to_owned());
-            }
-            let consequence =
-                Consequence::of_flow(&at.id, unguarded && !args.accept_unconditional)?;
-            let input = PlanInput {
-                command: "flow update",
-                request,
-                target,
-                fingerprint: subject.fingerprint.clone(),
-                effects,
-                warnings,
-                consequence,
-                saved_definition: Some(file.file.clone()),
-            };
-            let wanted = Wanted {
-                content: wanted.clone(),
-                references: connections.and_then(|one| one.all).map(bare),
-            };
-            let plan = WritePlan::new(&session, input);
-            Ok(Planned::Change(Box::new(plan), (subject, wanted)))
+        }
+        let mut target = subject.target();
+        // In the target, so that the digest covers it: only one of the services
+        // may have said that the flow is on.
+        let when = match on {
+            true => "to the next run, because the flow is on",
+            false => "once the flow is turned on",
         };
+        target.push(("applies", when.to_owned()));
+        match connection::named_in(at.surface, &request.body) {
+            Some(names) if names.is_empty() => target.push(("connections", "none".to_owned())),
+            Some(names) => target.push(("connections", names.join(", "))),
+            None => warnings.push("it is not said which connections the flow uses".to_owned()),
+        }
+        if unguarded {
+            warnings.push(UNGUARDED.to_owned());
+        }
+        let consequence = Consequence::of_flow(&at.id, unguarded && !args.accept_unconditional)?;
+        let input = PlanInput {
+            command: "flow update",
+            request,
+            target,
+            fingerprint: subject.fingerprint.clone(),
+            effects,
+            warnings,
+            consequence,
+            saved_definition: Some(file.file.clone()),
+        };
+        let wanted = Wanted {
+            content: wanted.clone(),
+            references: connections.and_then(|one| one.all).map(bare),
+        };
+        let plan = WritePlan::new(&session, input);
+        Ok(Planned::Change(Box::new(plan), (subject, wanted)))
+    };
     let folder = args.backup_dir.clone();
     let of = tenant.clone();
     let keep =

@@ -1436,9 +1436,9 @@ plan and in the result.
   run uses it. An old version gets 412 with `0x80060882`, and an invalid definition 400 with `0x80060467`, with nothing changed (Observed 2026-12-29).
 - The file is an envelope of section 4.9 from the service that is changed, of the same tenant, place and flow. For Dataverse its `content` is sent whole.
   The name and the state in it are not.
-- A connection reference that is there must be in the file unchanged. In Dataverse one may be added, and the plan names all that the flow will use.
+- A connection reference that is there must be in the file unchanged. One may be added, and the plan names all that the flow will use.
 - **A flow without a row is changed on the flow service,** by a `PATCH` that nothing guards (section 7.2), with `--accept-unconditional`. Built, and run live 2026-12-30.
-  - The body is the definition of the file and the connection references **as they are in the flow.** An empty list that the service refused with 400 took them
+  - The body is the definition of the file and the connection references **as they are in the flow,** with any that the file adds. An empty list that the service refused with 400 took them
     from the flow all the same (Observed 2026-12-30). So a step that uses a reference which neither side names is a refusal, and where neither says
     anything of references the field is left out, which keeps what is there.
   - Every reference of the flow must be in the file, but for how a connection looks. The file can add one that a step uses, so that one that was lost can be put back
