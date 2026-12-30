@@ -471,13 +471,13 @@ async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Resul
         )?;
         let by_a_person = |row: &overview::Row| {
             let triggers = row.details.as_ref().and_then(|told| told.triggers.as_ref());
-            triggers.is_some_and(|all| all.iter().any(|one| one == STARTED_ON_A_ROW))
+            triggers.is_some_and(|all| all.len() == 1 && all[0] == STARTED_ON_A_ROW)
         };
         if rows.iter().any(by_a_person) {
             writeln!(
                 env.stderr,
-                "note: {STARTED_ON_A_ROW} is as a rule a flow that a person starts on a row or an \
-                 item that they selected, so nothing starts it by itself"
+                "note: {STARTED_ON_A_ROW} is as a rule a flow that a person starts, on a row or \
+                 an item that they selected"
             )?;
         }
     }

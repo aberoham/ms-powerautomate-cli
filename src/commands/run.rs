@@ -512,13 +512,17 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
     };
     if human && rows.iter().any(silent) {
         let how = match repeated {
-            true => "the output of a round can tell it: 'paflow run content ... --repetition NAME --output'",
-            false => "for a step in a loop, --repetitions names the rounds that failed, and 'paflow run \
-                      content ... --repetition NAME --output' gives the output of one, which can tell it",
+            true => "the output of a round can tell it",
+            false => {
+                "for a step in a loop, --repetitions names the rounds that failed, and the \
+                      output of one can tell it"
+            }
         };
         writeln!(
             env.stderr,
-            "note: the service gives no reason for a step that failed; {how}"
+            "note: the service gives no reason for a step that failed; {how}: 'paflow run content \
+             ENVIRONMENT FLOW RUN ACTION --repetition NAME --output --out FILE', with the action \
+             inside the loop"
         )?;
     }
     // As with the time that one took, less than a millisecond is none.

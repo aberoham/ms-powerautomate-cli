@@ -373,7 +373,10 @@ async fn repetitions_are_of_an_action_in_a_loop_or_the_rounds_of_a_loop() {
     let ran = world.run(&["run", "actions", ENVIRONMENT, SERVICE, RUN]);
     let told = ran.await.captured.stderr.text();
     assert!(told.contains("gives no reason"), "{told}");
-    assert!(told.contains("--repetition NAME --output"), "{told}");
+    assert!(
+        told.contains("--repetition NAME --output --out FILE"),
+        "{told}"
+    );
 
     let missing = json!({"error": {
         "code": "AzureResourceManagerRequestFailed", "message": "failed with error: '<null>'.",

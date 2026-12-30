@@ -127,8 +127,7 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   Automate, and one of them read as off for some seconds after that (2026-12-30).
 - **The administrators' list of runs comes newest first,** with `$top` and without (2026-12-30, on the tenant made for tests, flows with up to five runs). That it does
   so for more, and so that one small page has the last run, is an Assumption, and `admin flow overview` checks the order of what it gets.
-- **On a tenant that was not made for tests** (2026-12-30): `admin flow overview` agreed with `run list`, showed a creator who had left as disabled, and took between three and
-  four seconds a flow. A failed step in a loop had no reason in the list of actions, and its rounds had the code alone. The output of a round had the reason.
+- On a tenant that was not made for tests `admin flow overview` agreed with `run list`, and took between three and four seconds a flow (2026-12-30).
 - **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
   by the administrative route too.
 

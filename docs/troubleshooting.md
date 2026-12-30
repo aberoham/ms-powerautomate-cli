@@ -82,8 +82,8 @@ Dataverse shows. An administrator has `paflow admin flow list`.
 **An administrator cannot read the steps of a run.** Only owners of a flow can. `paflow` does not make you one on the way to
 something else.
 
-**A step failed and `run actions` gives no reason.** The service gives none for a step in a loop. `paflow run actions <environment> <flow> <run> --repetitions <action>`
-shows which rounds failed, and `paflow run content <environment> <flow> <run> <action> --repetition <name> --output --out <file>` saves the output of one, which can
+**A step failed and `run actions` gives no reason.** The service can give none for a step in a loop. `paflow run actions <environment> <flow> <run> --repetitions <action>`
+shows which rounds of an action failed, and `paflow run content <environment> <flow> <run> <action> --repetition <name> --output --out <file>` saves the output of one, which can
 have the reason. It can also have other people's data.
 
 **There are no runs.** The flow service keeps them for 30 days. Dataverse keeps a copy for some flows, for as long as the environment is set
