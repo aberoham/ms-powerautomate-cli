@@ -504,9 +504,10 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
              end, as it does for an action in a loop. --repetitions shows how long each round of one took"
         )?;
     }
+    // As with the time that one took, less than a millisecond is none.
     let tied = |pair: &[Action]| {
-        let [one, other] = [0, 1].map(|at| pair[at].course.start());
-        one.is_some() && one == other
+        let both = pair[0].course.start().zip(pair[1].course.start());
+        both.is_some_and(|(one, other)| other.duration_since(one).as_millis() == 0)
     };
     if human && rows.windows(2).any(tied) {
         writeln!(
