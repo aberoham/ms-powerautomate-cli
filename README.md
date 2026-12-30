@@ -113,9 +113,8 @@ cargo test --all-targets
 
 ## What comes next
 
-1. Deleting a flow. Every write is planned, approved, sent
-   once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
-2. Runs, then connections and owners, then the administrator's view of a whole tenant.
+Use on more tenants than one, and by people who are no administrators. Then more changes than turning off and deleting, one at a
+time: every write is planned, approved, sent once and read back, under [the contract in section 7](docs/SPEC.md#7-writes).
 
 ## Licence
 

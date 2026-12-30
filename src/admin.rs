@@ -273,6 +273,7 @@ pub async fn find(
                  flow has",
             ));
         }
+        found.hints_at_row |= listed.hints_at_row;
         if listed.state != found.state {
             found.states.extend(listed.states);
         }

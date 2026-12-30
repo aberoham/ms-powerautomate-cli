@@ -1568,12 +1568,18 @@ async fn w44_a_record_that_hints_at_a_row_or_half_an_answer_changes_nothing() {
     unique["properties"]["workflowUniqueId"] = json!(OTHER);
     let mut odd = bare();
     odd["properties"]["workflowUniqueId"] = json!("not an id");
+    let mut resource = bare();
+    resource["properties"]["resourceId"] = json!(OTHER);
     let suspended = theirs("Suspended", false);
     for (listed, single, status, code) in [
         (bare(), bare(), 200, 0),
         (bare(), bare(), 206, 1),
-        (bare(), unique, 200, 1),
-        (bare(), odd, 200, 1),
+        (bare(), unique.clone(), 200, 1),
+        (bare(), odd.clone(), 200, 1),
+        (bare(), resource.clone(), 200, 1),
+        (unique, bare(), 200, 1),
+        (odd, bare(), 200, 1),
+        (resource, bare(), 200, 1),
         (theirs("Started", true), bare(), 200, 1),
         (suspended, bare(), 200, 1),
     ] {
@@ -1637,4 +1643,21 @@ async fn w44_a_flow_without_a_row_is_deleted_unless_one_appears_meanwhile() {
             assert_eq!(copies(&world).len(), 1);
         }
     }
+}
+
+/// An environment without its database, because only a part of it was sent.
+#[tokio::test]
+async fn w44_half_a_record_says_nothing_about_a_database() {
+    let world = World::at_level(&ALL, "write").await;
+    let at = format!("/environmentmanagement/environments/{ENVIRONMENT}");
+    let part = json!({"id": ENVIRONMENT, "displayName": "Contoso Dev"});
+    answer(&world.platform, &at, &[], 206, part).await;
+    answer(&world.flow, &flow_path(), &[], 200, record("Started")).await;
+    let told = document(
+        &world
+            .run(&[&RUN[..], &["--dry-run", "--json"]].concat())
+            .await,
+        1,
+    );
+    assert!(told.to_string().contains("only a part"), "{told}");
 }

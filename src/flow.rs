@@ -222,6 +222,9 @@ pub struct Flow {
     pub triggers: Option<Vec<String>>,
     /// Anything but 0 is no ordinary cloud flow (Docs).
     pub modern_flow_type: Option<String>,
+    /// Whether a record of the flow service has anything at all, readable or
+    /// not, in a place for an id of a row in Dataverse.
+    pub hints_at_row: bool,
     /// What each service that was read says of the state, in its own word too.
     pub states: Vec<(Surface, State, Option<String>)>,
     /// Between the flow service and Dataverse, where both were asked.
@@ -333,6 +336,7 @@ impl Flow {
             managed: None,
             triggers: None,
             modern_flow_type: None,
+            hints_at_row: false,
         };
         let no_id = || PaflowError::message("the service sent a flow without a usable id");
         let row = |name: &str| guid(record, name).map(WorkflowId::new);
@@ -364,6 +368,10 @@ impl Flow {
                 modified: text(record, &at("lastModifiedTime")),
                 managed: record.pointer(&at("isManaged")).and_then(Value::as_bool),
                 triggers: triggers(record),
+                hints_at_row: ["workflowEntityId", "workflowUniqueId", "resourceId"]
+                    .iter()
+                    .filter_map(|name| record.pointer(&at(name)))
+                    .any(|value| !value.is_null() && value.as_str() != Some("")),
                 ..flow
             },
             Surface::Dataverse => Self {
