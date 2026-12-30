@@ -2334,7 +2334,7 @@ async fn w48_an_account_without_an_entitlement_is_told_who_else_can() {
     assert_eq!(told["results"]["write"], "rejected_unchanged");
     let error = told["error"].to_string();
     assert!(error.contains("probably has no licence"), "{error}");
-    assert!(error.contains("co-owner"), "{error}");
+    assert!(error.contains("may be able to"), "{error}");
 }
 
 #[tokio::test]

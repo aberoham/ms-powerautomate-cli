@@ -8,7 +8,7 @@
   one. `--select` shows a column whole. `--plain` and `--json` are as they were.
 - `paflow connection list` shows first what is not connected, and last what stands for a flow (`shared_logicflows`).
 - `paflow run actions` shows `-` and not `0ms` where the service gives an action the same start and end, as it does in a loop.
-- The plan of a `disable` says that the service can refuse to turn the flow on again, and the refusal `NoActiveEntitlements` says who can.
+- The plan of a `disable` says that the service can refuse to turn the flow on again, and the refusal `NoActiveEntitlements` says who may be able to.
 - When security defaults refuse a sign-in (`AADSTS530035`), `paflow` says that `--browser` can help: they block device codes.
 
 ## 0.1.0-rc.5

@@ -5,6 +5,8 @@ mod support;
 mod world;
 
 use serde_json::{json, Value};
+use wiremock::matchers::{path, query_param};
+use wiremock::{Mock, ResponseTemplate};
 use world::{
     answer, document, failure_code, sent, World, ENVIRONMENT, HOST, ORGANISATION, OTHER_HOST,
     PERSON, TENANT,
@@ -632,6 +634,46 @@ async fn a_signature_in_a_name_is_not_shown() {
     .await;
 }
 
+/// The flow that the limit leaves out can have the secret that another one's name
+/// repeats.
+#[tokio::test]
+async fn a_signature_of_a_flow_beyond_the_limit_is_not_shown() {
+    let world = world().await;
+    let mut other = on_service(TWO, "Beta", "Started");
+    other["properties"]["flowTriggerUri"] =
+        json!("https://contoso.example/run?sp=x&sig=canary-signature");
+    let rows = json!({"value": [on_service(ONE, "Call canary-signature", "Started"), other]});
+    answer(&world.flow, &flows(), &[], 200, rows).await;
+    for more in [&["--json"][..], &["--plain"], &[]] {
+        // `World::run` looks for the canary.
+        let args = [&["flow", "list", ENVIRONMENT, "--limit", "1"], more].concat();
+        assert_eq!(world.run(&args).await.outcome.exit_code, 0);
+    }
+}
+
+/// Repeats make the tool read the list again without the limit. What it had is
+/// kept when that fails.
+#[tokio::test]
+async fn what_was_read_before_a_limit_stays_when_reading_on_fails() {
+    let world = world().await;
+    let next = format!("https://api.flow.microsoft.com{}?page=2", flows());
+    let alpha = || on_service(ONE, "Alpha", "Started");
+    let page = json!({"value": [alpha(), alpha()], "nextLink": next});
+    Mock::given(path(flows()))
+        .and(query_param("$filter", PERSONAL[0].1))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&world.flow)
+        .await;
+    answer(&world.flow, &flows(), &[], 403, json!({})).await;
+    let args = ["flow", "list", ENVIRONMENT, "--limit", "2"];
+    let listed = run(&world, &args, 4).await;
+    assert_eq!(names(&listed), ["Alpha"]);
+    assert_eq!(listed["outcome"]["reasons"], json!(["stopped-early"]));
+    assert_eq!(listed["outcome"]["complete"], false);
+}
+
 #[tokio::test]
 async fn two_services_that_disagree_about_a_state_leave_it_unknown() {
     let world = world().await;
@@ -1074,7 +1116,7 @@ async fn an_empty_list_says_that_it_proves_nothing() {
     assert_eq!(rows.len(), 2);
     for row in rows {
         let evidence = row["evidence"].as_str().unwrap();
-        let mine = evidence.contains("your own flows was answered, and it is empty");
+        let mine = evidence.contains("a list was answered, and it is empty");
         assert!(mine || evidence.contains("no flow in it"), "{evidence}");
     }
 }

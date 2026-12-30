@@ -64,13 +64,16 @@ pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -
     target.choose(place.environment.as_deref())?;
     let place = open(env, options, &session, &place, Surface::Ppapi).await?;
     let Rows { rows, outcome } = connection::list(&session, &place).await?;
-    // JSON keeps the service's order.
+    // A program gets the service's order.
+    let human = options.output.format == OutputFormat::Human;
     let mut sorted: Vec<&Connection> = rows.iter().collect();
-    sorted.sort_by_key(|row| {
-        let health = ["not-connected", "unknown"].iter();
-        let health = health.take_while(|word| **word != row.health()).count();
-        (row.is_a_flow(), health)
-    });
+    if human {
+        sorted.sort_by_key(|row| {
+            let health = ["not-connected", "unknown"].iter();
+            let health = health.take_while(|word| **word != row.health()).count();
+            (row.is_a_flow(), health)
+        });
+    }
     for row in sorted {
         table.push(vec![
             row.title.clone().unwrap_or_default(),
@@ -82,7 +85,6 @@ pub async fn run(env: &mut Env, options: &Options, command: ConnectionCommand) -
         ]);
     }
     let results: Vec<Value> = rows.iter().map(Connection::document).collect();
-    let human = options.output.format == OutputFormat::Human;
     if human && rows.iter().any(Connection::is_a_flow) {
         writeln!(
             env.stderr,

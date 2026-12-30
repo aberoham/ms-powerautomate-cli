@@ -118,6 +118,18 @@ async fn a_connection_works_only_if_every_part_says_so_and_what_it_was_given_is_
             .unwrap_or_else(|| panic!("{text}: {shown}"))
     };
     assert!(at("not-connected") < at("unknown") && at("unknown") < at(" connected"));
+    // A program gets the service's order.
+    let plain = world
+        .run(&[
+            "connection",
+            "list",
+            ENVIRONMENT,
+            "--select",
+            "connection",
+            "--plain",
+        ])
+        .await;
+    assert_eq!(plain.captured.stdout.text(), "one\ntwo\nthree\nfour\n");
     let why = listed["results"][1]["why"].as_str().unwrap();
     assert!(why.contains("https://contoso.example/a"), "{why}");
 }

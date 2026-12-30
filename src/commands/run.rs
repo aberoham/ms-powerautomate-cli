@@ -458,7 +458,7 @@ async fn content(env: &mut Env, options: &Options, args: ContentArgs) -> Result<
 
 /// An action that ran, by the service in no time at all.
 fn timeless(row: &Action) -> bool {
-    row.course.milliseconds() == Some(0) && row.course.status != Status::Skipped
+    row.course.at_one_time() && row.course.status != Status::Skipped
 }
 
 async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<Outcome> {
@@ -477,6 +477,7 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
         Some(name) => runs.repetitions(&id, name).await?,
         None => runs.actions(&id).await?,
     };
+    let human = options.output.format == OutputFormat::Human;
     for row in &rows {
         let mut cells = match repeated {
             true => vec![row.repetition.clone().unwrap_or_default()],
@@ -486,7 +487,7 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
             row.course.status.as_str().to_owned(),
             row.course.code.clone().unwrap_or_default(),
             row.course.started.clone().unwrap_or_default(),
-            match timeless(row) {
+            match human && timeless(row) {
                 true => "-".to_owned(),
                 false => row.course.took(),
             },
@@ -494,7 +495,6 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
         ]);
         table.push(cells);
     }
-    let human = options.output.format == OutputFormat::Human;
     if human && rows.iter().any(timeless) {
         writeln!(
             env.stderr,

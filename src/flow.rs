@@ -500,8 +500,9 @@ pub async fn list(
                 surface,
             )?;
             if fell_short(&read, early) {
-                let listing = transport.list(&request, None, None).await?;
-                read = finished(transport, listing, surface)?;
+                let listing = transport.list(&request, None, None).await;
+                let again = listing.and_then(|listing| finished(transport, listing, surface));
+                read = whole_or(read, again);
             }
             read
         }
@@ -548,6 +549,7 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
     listing
         .rows
         .iter()
+        .chain(&listing.beyond)
         .for_each(|record| hide(transport, record));
     let rows = listing.read(|record| match surface {
         // The filter asks for these alone. Whether it was heeded is seen here.
@@ -559,6 +561,20 @@ fn finished(transport: &Transport, mut listing: Listing, surface: Surface) -> Re
         _ => distinct(rows),
     };
     Ok((rows, listing.source(""), listing.limited))
+}
+
+/// The list read again without its limit, or, when that failed, what was read
+/// before. That is then not the whole.
+fn whole_or(first: Read, again: Result<Read>) -> Read {
+    let (rows, source, _) = first;
+    again.unwrap_or_else(|error| {
+        let source = Source {
+            status: SourceStatus::StoppedEarly,
+            reason: Some(format!("reading on failed: {error}")),
+            ..source
+        };
+        (rows, source, false)
+    })
 }
 
 /// Whether duplicates used up a part of the limit, which counts flows.
@@ -585,8 +601,9 @@ pub async fn from_dataverse(
     if !fell_short(&read, early) {
         return Ok(read);
     }
-    let listing = workflows(transport, host, &filter, None).await?;
-    finished(transport, listing, surface)
+    let listing = workflows(transport, host, &filter, None).await;
+    let again = listing.and_then(|listing| finished(transport, listing, surface));
+    Ok(whole_or(read, again))
 }
 
 /// Two requests: the caller's own flows, and those shared with them. Whether
@@ -612,13 +629,14 @@ pub async fn from_service(
         ];
         let resource = Resource::FlowService;
         let request = Request::new(transport.cloud(), &FLOWS, resource, &[id], &query)?;
-        let mut part = part_of(transport, &request, limit).await;
+        let first = part_of(transport, &request, limit).await;
         // Records of the same flow used up a part of the limit.
-        let short =
-            |part: &Read| fell_short(&(distinct(part.0.clone()), part.1.clone(), part.2), limit);
-        if part.as_ref().is_ok_and(short) {
-            part = part_of(transport, &request, None).await;
-        }
+        let part = match first {
+            Ok(first) if first.2 && limit.is_some_and(|limit| count(&first) < limit) => {
+                Ok(whole_or(first, part_of(transport, &request, None).await))
+            }
+            first => first,
+        };
         match part {
             Ok(part) => read.push(part),
             Err(error) => failed.push(error),

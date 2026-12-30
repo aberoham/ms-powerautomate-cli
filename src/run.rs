@@ -136,6 +136,12 @@ impl Course {
         }
     }
 
+    /// The service gave one time for both ends. Less than a millisecond is not that.
+    pub fn at_one_time(&self) -> bool {
+        let ended = self.ended.as_deref().and_then(|time| time.parse().ok());
+        ended.is_some() && ended == self.start()
+    }
+
     pub(crate) fn start(&self) -> Option<Timestamp> {
         self.started.as_deref()?.parse().ok()
     }
@@ -655,7 +661,7 @@ impl<'a> Runs<'a> {
         let size = size.filter(|_| route.page_size.is_some());
         let transport = &self.session.transport;
         let listing = transport.list(&request, size, limit).await?;
-        for record in &listing.rows {
+        for record in listing.rows.iter().chain(&listing.beyond) {
             hide(transport.redactor(), record);
         }
         Ok(listing)

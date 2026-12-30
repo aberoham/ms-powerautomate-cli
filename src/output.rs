@@ -201,12 +201,25 @@ impl Completeness {
                 "records with links that contradict each other: {count}"
             ));
         }
+        let told_of = |status| self.sources.values().any(|source| source.status == status);
         for reason in &self.reasons {
             let told = match reason {
                 Reason::BeyondRetention => "it was asked for more than the source keeps",
                 Reason::IngestionGap => "the source notes that it lacks records",
-                // A source that was never asked has no line above.
-                Reason::SourceUnavailable if words.is_empty() => "a source could not be asked",
+                // The others stand with their source above, but for a source of
+                // which something else was not read, or that nobody asked.
+                Reason::StoppedEarly if !told_of(SourceStatus::StoppedEarly) => {
+                    "a part of what was asked for, besides the list itself, was not read to its end"
+                }
+                Reason::SourceFailed if !told_of(SourceStatus::Failed) => {
+                    "a source could not be read"
+                }
+                Reason::SourceUnavailable
+                    if !told_of(SourceStatus::NotConsented)
+                        && !told_of(SourceStatus::SignInNeeded) =>
+                {
+                    "a source could not be asked"
+                }
                 _ => continue,
             };
             words.push(told.to_owned());

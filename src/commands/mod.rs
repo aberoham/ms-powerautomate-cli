@@ -311,14 +311,20 @@ fn tell_scope(env: &mut Env, outcome: &Completeness, plain: bool) -> Result<()> 
 
 /// The columns that hold what somebody or a service wrote, of any length.
 const LONG: [&str; 3] = ["NAME", "TITLE", "WHY"];
-/// What a person sees of one, unless they picked the columns.
+/// The columns that hold a time.
+const TIMES: [&str; 5] = ["CHANGED", "CREATED", "INSTALLED", "MODIFIED", "STARTED"];
+/// What a person sees of a long one.
 const WIDEST: usize = 60;
 
-/// A cell for a person: a time in whole seconds, and a long text cut.
-fn for_a_person(header: &str, cell: String, cut: bool) -> String {
-    if cut && LONG.contains(&header) && cell.chars().count() > WIDEST {
+/// A cell for a person who did not pick the columns: a time in whole seconds, and
+/// a long text cut.
+fn for_a_person(header: &str, cell: String) -> String {
+    if LONG.contains(&header) && cell.chars().count() > WIDEST {
         let start: String = cell.chars().take(WIDEST - 1).collect();
         return format!("{}…", start.trim_end());
+    }
+    if !TIMES.contains(&header) {
+        return cell;
     }
     // `2026-01-01T00:00:00.1234567Z`, and nothing else with a dot there.
     let seconds = cell.split_once('.').filter(|(seconds, rest)| {
@@ -339,7 +345,7 @@ fn for_a_person(header: &str, cell: String, cut: bool) -> String {
 pub struct Table {
     headers: &'static [&'static str],
     columns: Vec<usize>,
-    /// By `--select`. Then nothing is cut.
+    /// By `--select`. Then every cell is whole.
     picked: bool,
     left_out: Option<usize>,
     rows: Vec<Vec<String>>,
@@ -418,9 +424,9 @@ impl Table {
             return Ok(());
         }
         // After the search for secrets, which has to see the whole text.
-        for line in &mut lines {
+        for line in lines.iter_mut().filter(|_| !self.picked) {
             for (cell, at) in line.iter_mut().zip(&columns) {
-                *cell = for_a_person(self.headers[*at], std::mem::take(cell), !self.picked);
+                *cell = for_a_person(self.headers[*at], std::mem::take(cell));
             }
         }
         let headers: Vec<String> = self.headers.iter().map(|name| (*name).to_owned()).collect();

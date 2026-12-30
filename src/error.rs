@@ -567,7 +567,7 @@ impl std::fmt::Display for ApiError {
             write!(
                 formatter,
                 ". The account that asked probably has no licence for Power Automate. An owner or \
-                 a co-owner of the flow who has one can do this instead"
+                 a co-owner of the flow who has one may be able to do this instead"
             )?;
         }
         Ok(())
