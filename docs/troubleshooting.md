@@ -60,7 +60,7 @@ Of a change ([safety.md](safety.md)):
 |---|---|---|
 | `NotSent` | Refused before anything was sent. The message says why | It names the access level, the owner or what is not known |
 | `ConfirmationRequired`, `Declined` | Nobody approved the plan. Nothing was changed | Read the plan, then answer it in a terminal or add `--yes` |
-| `DigestRequired` | It cannot be undone, so `--yes` alone is not enough. Nothing was changed | Read the plan from `--dry-run`, then add `--expect-digest` with its digest |
+| `DigestRequired` | It can start work or cannot be undone, so `--yes` alone is not enough. Nothing was changed | Read the plan from `--dry-run`, then add `--expect-digest` with its digest |
 | `UnconditionalNotAccepted` | The service cannot notice a change made at the last moment. Nothing was changed | Add `--accept-unconditional` if that is acceptable |
 | `DigestMismatch`, `PlanChanged` | The plan is another one than was approved. Nothing was changed | Make a new plan and compare |
 | `VersionChanged` | The flow changed after it was read, and the service refused | Make a new plan |

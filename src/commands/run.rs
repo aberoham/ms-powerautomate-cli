@@ -8,17 +8,20 @@ use serde_json::{json, Value};
 
 use crate::capability::Need;
 use crate::cli::Outcome;
-use crate::commands::flow::{need_on_copy, need_on_service, open_on_copy, open_on_service};
-use crate::commands::{finish, finish_as, finish_table, Options, Session, Table, Target};
+use crate::commands::flow::{
+    need_on_copy, need_on_service, open_on_copy, open_on_service, read_on_service,
+};
+use crate::commands::{cancel, finish, finish_as, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
 use crate::files::{Existing, NewFile};
 use crate::flow::{Flow, Place, Surface};
-use crate::ids::{ActionName, RepetitionName, RunId};
+use crate::ids::{ActionName, EnvironmentRef, FlowRef, RepetitionName, RunId};
 use crate::output::{Completeness, OutputFormat, Reason};
 use crate::routes::MAX_CONTENT_BYTES;
 use crate::run::{moment, Action, Rows, Run, Runs, Side, Status, Wanted};
 use crate::run_copy;
+use crate::safety::Approval;
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum RunCommand {
@@ -30,6 +33,8 @@ pub enum RunCommand {
     Actions(ActionsArgs),
     #[command(about = "Save what went into one action of a run, or what came out of it")]
     Content(ContentArgs),
+    #[command(about = "Cancel one run of a flow of your own that is going, after showing a plan")]
+    Cancel(CancelArgs),
 }
 
 /// Which runs are wanted.
@@ -133,6 +138,28 @@ pub struct OneRun {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct CancelArgs {
+    #[arg(
+        num_args = 2..=3,
+        required = true,
+        value_names = ["ENVIRONMENT", "FLOW", "RUN"],
+        help = "The environment, which no default stands in for, the flow as in 'flow get', and \
+                the run's id from 'run list'"
+    )]
+    target: Vec<String>,
+    #[command(flatten)]
+    pub approval: Approval,
+}
+
+impl CancelArgs {
+    pub fn read(&self, target: Target) -> Result<(EnvironmentRef, FlowRef, RunId, Need)> {
+        let (flow, run) = split(&self.target, "a run")?;
+        let (place, flow, need) = read_on_service(flow, target)?;
+        Ok((place, flow, RunId::parse(run)?, need))
+    }
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct ActionsArgs {
     #[command(flatten)]
     run: OneRun,
@@ -229,6 +256,7 @@ impl RunCommand {
                 args.run.read()?.0
             }
             Self::Content(args) => args.read()?.0,
+            Self::Cancel(args) => return Ok(args.read(target)?.3),
         };
         need_on_service(flow, target)
     }
@@ -240,6 +268,7 @@ pub async fn run(env: &mut Env, options: &Options, command: RunCommand) -> Resul
         RunCommand::Get(args) => get(env, options, args).await,
         RunCommand::Actions(args) => actions(env, options, args).await,
         RunCommand::Content(args) => content(env, options, args).await,
+        RunCommand::Cancel(args) => cancel::cancel(env, options, args).await,
     }
 }
 

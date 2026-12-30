@@ -194,14 +194,19 @@ class Recorder:
         # The flow without a row is in the default environment, which is named after the tenant.
         places = {"dataverse": (named("ORG_HOST"), [named("FLOW_ID")]),
                   "flow-service": (clean.tables.HOSTS["flow-service"],
-                                   [f"default-{named('TENANT_ID')}", named("BARE_FLOW_ID")])}
+                                   [f"default-{named('TENANT_ID')}", named("BARE_FLOW_ID"), named("RUN_ID")])}
         path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
         for change in clean.tables.CHANGES:
             host, ids = places[change.service]
             if (change.method, host) != (flow.request.method, flow.request.pretty_host.lower()):
                 continue
-            if path == change.path.lower().replace("{id}", "{}").format(*ids):
-                return change if self.as_known(change, flow.request) else None
+            if not all(ids):
+                # Without a run that is named, none is cancelled.
+                ids = [one or "nothing" for one in ids]
+            wanted = change.path.lower().replace("{id}", "{}").replace("{run}", "{}").format(*ids)
+            # Turning on and turning off differ by the body alone.
+            if path == wanted and self.as_known(change, flow.request):
+                return change
         return None
 
     @staticmethod

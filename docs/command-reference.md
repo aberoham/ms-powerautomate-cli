@@ -94,6 +94,18 @@ Turn a flow off, once its plan is approved
 | `--yes` | Approve the plan without being asked |
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
+## `paflow flow enable`
+
+Turn on one flow of your own, after showing a plan. It can run at once
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+| `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
+
 ## `paflow flow delete`
 
 Delete one flow that is off, after showing a plan and saving a copy
@@ -150,6 +162,17 @@ Save what went into one action of a run, or what came out of it
 | `--output` | What came out of it |
 | `--out <FILE>` | Where to save it. It can hold other people's data, so nothing of it is printed |
 | `--force` | Replace the file if it exists |
+
+## `paflow run cancel`
+
+Cancel one run of a flow of your own that is going, after showing a plan
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW> <RUN>` | The environment, which no default stands in for, the flow as in 'flow get', and the run's id from 'run list' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
 ## `paflow trigger list`
 
@@ -214,6 +237,18 @@ Turn off a flow, whoever owns it, once its plan is approved
 | `--dry-run` | Show the plan and its digest, and change nothing |
 | `--yes` | Approve the plan without being asked |
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+
+## `paflow admin flow enable`
+
+Turn on a flow, whoever owns it, after showing a plan. It can run at once
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <FLOW>` | The environment, which no default stands in for, and the flow as in 'flow get' |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+| `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
 
 ## `paflow admin flow delete`
 

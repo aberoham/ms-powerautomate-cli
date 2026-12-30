@@ -1047,6 +1047,73 @@ pub static ADMIN_RESTORE_FLOW: WriteRoute = WriteRoute {
     scope: Some("User"),
 };
 
+/// Turns on a flow that no database holds. One that is on already gets 200 too.
+pub static START_FLOW: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.flow-start",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/start",
+        api_version: Some("2016-11-01"),
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("Flows.Manage.All"),
+};
+
+/// The same, whoever owns it.
+pub static ADMIN_START_FLOW: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.admin-flow-start",
+        service: Service::FlowService,
+        path:
+            "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/flows/{flow}/start",
+        api_version: Some("2016-11-01"),
+        form: Form::Admin,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("User"),
+};
+
+/// Cancels one run. A run that is cancelled already gets 200 too, and one that
+/// has ended 400 with `WorkflowRunCanNotBeCancelled` inside. There is no such
+/// route for an administrator.
+pub static CANCEL_RUN: WriteRoute = WriteRoute {
+    method: Method::Post,
+    at: Route {
+        name: "flow-service.run-cancel",
+        service: Service::FlowService,
+        path:
+            "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}/runs/{run}/cancel",
+        api_version: Some("2016-11-01"),
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_RESPONSE_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-29"),
+    },
+    accepts: &[200],
+    scope: Some("Flows.Manage.All"),
+};
+
 /// Every change that the tool can send.
 pub static ALL_WRITES: &[&WriteRoute] = &[
     &CHANGE_WORKFLOW,
@@ -1056,6 +1123,9 @@ pub static ALL_WRITES: &[&WriteRoute] = &[
     &ADMIN_STOP_FLOW,
     &ADMIN_DELETE_FLOW,
     &ADMIN_RESTORE_FLOW,
+    &START_FLOW,
+    &ADMIN_START_FLOW,
+    &CANCEL_RUN,
 ];
 
 /// A change with everything it is sent with: the bytes that are shown are the

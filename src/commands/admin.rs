@@ -9,11 +9,12 @@ use crate::admin::{self, Details, User, Which};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::{
-    need_admin, open_admin, AdminDeleteArgs, ChangeArgs, OnlyFlow, ENVIRONMENTS,
+    need_admin, open_admin, AdminDeleteArgs, ChangeArgs, EnableArgs, OnlyFlow, ENVIRONMENTS,
 };
 use crate::commands::run::{self, Filter};
 use crate::commands::{
-    connection, default_environment, finish_table, flow, restore, Options, Session, Table, Target,
+    connection, default_environment, enable, finish_table, flow, restore, Options, Session, Table,
+    Target,
 };
 use crate::credential::ResourceName;
 use crate::env::Env;
@@ -42,6 +43,8 @@ pub enum FlowCommand {
     Uses(UsesArgs),
     #[command(about = "Turn off a flow, whoever owns it, once its plan is approved")]
     Disable(ChangeArgs),
+    #[command(about = "Turn on a flow, whoever owns it, after showing a plan. It can run at once")]
+    Enable(EnableArgs),
     #[command(
         about = "Delete one flow that is off, whoever owns it, after showing a plan and saving a copy"
     )]
@@ -119,6 +122,7 @@ impl AdminCommand {
                 Ok(Need::Admin(&[&[ResourceName::PowerPlatformApi]]))
             }
             Self::Flow(FlowCommand::Disable(args)) => args.need_as_administrator(target),
+            Self::Flow(FlowCommand::Enable(args)) => args.change.need_as_administrator(target),
             Self::Flow(FlowCommand::Delete(args)) => args.need_as_administrator(target),
             Self::Flow(FlowCommand::Restore(args)) => restore::need(&args.read(target)?),
             Self::Flow(FlowCommand::Get(flow)) => need_admin(flow, target).map(|()| SERVICE),
@@ -144,6 +148,9 @@ pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Res
         }
         AdminCommand::Flow(FlowCommand::Disable(args)) => {
             flow::disable(env, options, args, true).await
+        }
+        AdminCommand::Flow(FlowCommand::Enable(args)) => {
+            enable::enable(env, options, args, true).await
         }
         AdminCommand::Flow(FlowCommand::Delete(args)) => {
             flow::delete(env, options, args.delete, true, args.saved_definition).await

@@ -107,6 +107,20 @@ Observed 2026-12-29 by an administrator, on flows made for this. The recording i
   precondition.
 - A description that somebody changed while the plan waited for its answer was noticed, and nothing was sent.
 
+## Turning a flow on
+
+Observed 2026-12-29 on flows made for this.
+
+- **With a row:** `PATCH` of `statecode` 1 and `statuscode` 2 with `If-Match` is 204, and both services say that it is on. **Without one:**
+  `POST …/flows/<id>/start` is 200 without a body, also for a flow that is on already, and `…/scopes/admin/…/start` the same.
+- **A flow with a recurrence ran at once,** though its next time was weeks away. One that starts by hand did not.
+- **What cannot be turned on:** a connection reference without a connection, and a definition with a `runAfter` that names nothing, are 400 with
+  `0x80060467` in Dataverse. The row keeps its version and its time. `start` on the flow service is 409 with
+  `CannotStartUnpublishedSolutionFlow` for the same rows.
+- A definition with a function that does not exist was turned on, 204.
+
+Not tried: what a trigger does with events that came while the flow was off, and turning on a flow whose connection stopped working.
+
 ## Deleting a flow
 
 Observed 2026-12-29 by an administrator, on flows made for this, some on and some off. The recording is
@@ -166,6 +180,19 @@ one without it can read runs was not tried (Q1).
 - An action that has not started yet is 404 `WorkflowRunActionNotFound`, inside an `AzureResourceManagerRequestFailed`.
 - **Q16b.** For four flows, among them one with a loop, a child flow and failures, the portal's run history had the same runs as
   `run list`, with the same status and, rounded, the same duration. The portal calls it "28-day run history".
+
+### Cancelling a run
+
+Observed 2026-12-29, the same for a flow with a row and one without. `POST …/flows/<id>/runs/<run>/cancel` with `2016-11-01`:
+
+| The run | Answer |
+|---|---|
+| is going | 200 without a body. It reads `Cancelled` at once, with an end |
+| is cancelled already | 200, and nothing changes |
+| has ended | 400 `AzureResourceManagerRequestFailed`, with `WorkflowRunCanNotBeCancelled` in the message |
+| does not exist | 404 `AzureResourceManagerRequestFailed`, with `WorkflowRunNotFound` in the message |
+
+The same path under `scopes/admin` is a 404 that says that no such resource exists.
 
 ## Solutions, connection references and environment variables (2026-12-29)
 

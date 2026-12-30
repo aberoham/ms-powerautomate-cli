@@ -10,7 +10,9 @@ use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
 use crate::commands::saved::{SavedDefinition, MAX_SAVED_BYTES};
-use crate::commands::{default_environment, finish, finish_table, Options, Session, Table, Target};
+use crate::commands::{
+    default_environment, enable, finish, finish_table, Options, Session, Table, Target,
+};
 use crate::config::config_dir;
 use crate::credential::ResourceName;
 use crate::definition::{self, Change, Saved};
@@ -48,6 +50,8 @@ pub enum FlowCommand {
     Diff(DiffArgs),
     #[command(about = "Turn a flow off, once its plan is approved")]
     Disable(ChangeArgs),
+    #[command(about = "Turn on one flow of your own, after showing a plan. It can run at once")]
+    Enable(EnableArgs),
     #[command(about = "Delete one flow that is off, after showing a plan and saving a copy")]
     Delete(DeleteArgs),
 }
@@ -133,6 +137,18 @@ pub struct ChangeArgs {
     target: Vec<String>,
     #[command(flatten)]
     pub approval: Approval,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct EnableArgs {
+    #[command(flatten)]
+    pub change: ChangeArgs,
+    #[arg(
+        long,
+        help = "Beside --yes: accept that a change at the last moment is not noticed, where the \
+                service cannot guard against it"
+    )]
+    pub accept_unconditional: bool,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -390,6 +406,23 @@ pub fn need_on_service(words: &[String], target: Target) -> Result<Need> {
     }
 }
 
+/// The same for a change: no default stands in for the environment.
+pub fn read_on_service(
+    words: &[String],
+    target: Target,
+) -> Result<(EnvironmentRef, FlowRef, Need)> {
+    let (place, flow) = read_flow(words, target, Target::typed)?;
+    let read = match need_of_one(&place, &flow, Some(Surface::Service))? {
+        Some(need) => need,
+        None => need(&place, Some(Surface::Service))?,
+    };
+    let need = match read {
+        Need::All(groups) => Need::Change(groups),
+        other => other,
+    };
+    Ok((place, flow, need))
+}
+
 /// What it takes to read the runs of a flow that `source` has a copy of.
 pub fn need_on_copy(words: &[String], target: Target, source: Surface) -> Result<Need> {
     let (place, flow) = read_flow(words, target, Target::place)?;
@@ -533,7 +566,9 @@ impl FlowCommand {
                     .flatten();
                 flow.need(target, source, false)
             }
-            Self::Disable(args) | Self::Delete(DeleteArgs { change: args, .. }) => {
+            Self::Disable(args)
+            | Self::Enable(EnableArgs { change: args, .. })
+            | Self::Delete(DeleteArgs { change: args, .. }) => {
                 need_to_change(&args.read(target)?, false)
             }
         }
@@ -553,6 +588,7 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
             crate::commands::connection::owners(env, options, args, false).await
         }
         FlowCommand::Disable(args) => disable(env, options, args, false).await,
+        FlowCommand::Enable(args) => enable::enable(env, options, args, false).await,
         FlowCommand::Delete(args) => delete(env, options, args, false, None).await,
     }
 }
@@ -705,11 +741,11 @@ pub async fn disable(
         let at = &subject.at;
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
-        let mut warnings = vec![
-            "paflow cannot turn it on again. Somebody who may edit the flow does that in Power \
-             Automate"
-                .to_owned(),
-        ];
+        let mut warnings = vec![match administrator {
+            true => "'paflow admin flow enable' turns it on again, and it can then run at once",
+            false => "'paflow flow enable' turns it on again, and it can then run at once",
+        }
+        .to_owned()];
         let request = match at.surface {
             Surface::Service => {
                 warnings.push(UNGUARDED.to_owned());
@@ -771,7 +807,7 @@ const SAVE_FIRST: &str =
                           delete it: paflow flow definition <environment> service:<flow> --out \
                           <file>, with the environment and the flow of this plan";
 
-fn state_unknown() -> PaflowError {
+pub fn state_unknown() -> PaflowError {
     PaflowError::NotSent(
         "the service did not say in words that this version knows whether the flow is on"
             .to_owned(),
@@ -861,10 +897,8 @@ pub async fn delete(
             State::Deleted | State::Unknown => return Err(state_unknown()),
         }
         let at = &subject.at;
-        let typed: String = at.id.chars().take(8).collect();
-        if typed.chars().count() < 8 {
-            return refused("the flow's id is too short to be typed as an approval");
-        }
+        let unguarded = at.surface == Surface::Service && !args.accept_unconditional;
+        let consequence = Consequence::of_flow(&at.id, unguarded)?;
         let cloud = session.transport.cloud();
         let resource = at.resource.clone();
         let mut warnings = vec![
@@ -927,10 +961,7 @@ pub async fn delete(
                 subject.title()
             )],
             warnings,
-            consequence: Consequence::Permanent {
-                typed,
-                unguarded: on_service && !args.accept_unconditional,
-            },
+            consequence,
             saved_definition: saved.map(|saved| saved.file),
         };
         let plan = WritePlan::new(&session, input);

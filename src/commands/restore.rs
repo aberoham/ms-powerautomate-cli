@@ -138,9 +138,7 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
             warnings: vec![
                 UNGUARDED.to_owned(),
                 "whoever owned the flow and may turn it on has it again".to_owned(),
-                "paflow cannot turn it on. Somebody who may edit the flow does that in Power \
-                 Automate"
-                    .to_owned(),
+                "'paflow admin flow enable' turns it on, and it can then run at once".to_owned(),
             ],
             consequence: Consequence::Reversible,
             saved_definition: None,

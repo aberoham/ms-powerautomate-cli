@@ -316,7 +316,12 @@ impl Subject {
         let kind = self.flow.modern_flow_type.as_deref();
         match (self.at.surface, kind) {
             (Surface::Service, None) | (_, Some("0")) => Ok(()),
-            (_, None) => Err(missing("what kind of flow it is")),
+            // Rows of simple flows were seen without it (Observed 2026-12-29).
+            (_, None) => Err(PaflowError::NotSent(
+                "the service did not say what kind of flow it is, and only an ordinary cloud flow is \
+                 changed. Whoever may edit the flow can do it in Power Automate"
+                    .to_owned(),
+            )),
             (_, Some(_)) => Err(PaflowError::NotSent(
                 "that is not an ordinary cloud flow but one of another kind, such as Copilot \
                  Studio's"
@@ -364,7 +369,7 @@ impl Subject {
 }
 
 /// The flow service names an owner beside the creator in some records only.
-fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
+pub fn owner(surface: Surface, flow: &Flow) -> Option<&Guid> {
     match surface {
         Surface::Service => flow
             .owner_in_entra

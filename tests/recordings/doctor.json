@@ -228,7 +228,7 @@
    "exit": 0,
    "stderr": "",
    "stdout": {
-    "count": 33,
+    "count": 36,
     "outcome": {
      "complete": true,
      "limited": false,
@@ -317,6 +317,12 @@
       "status": "missing"
      },
      {
+      "check": "flow enable",
+      "evidence": "needs the access level write, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
       "check": "flow delete",
       "evidence": "needs the access level write, and this sign-in has read",
       "section": "Commands",
@@ -345,6 +351,12 @@
       "evidence": "would use power-platform-api and flow-service",
       "section": "Commands",
       "status": "have"
+     },
+     {
+      "check": "run cancel",
+      "evidence": "needs the access level write, and this sign-in has read",
+      "section": "Commands",
+      "status": "missing"
      },
      {
       "check": "trigger list",
@@ -384,6 +396,12 @@
      },
      {
       "check": "admin flow disable",
+      "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
+      "section": "Commands",
+      "status": "missing"
+     },
+     {
+      "check": "admin flow enable",
       "evidence": "needs a new sign-in at the access level admin-write, and this one has read",
       "section": "Commands",
       "status": "missing"

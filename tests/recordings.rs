@@ -141,7 +141,7 @@ async fn mount(world: &World, index: usize, exchange: &Value, log: &Arc<Mutex<Ve
 async fn play(step: &Value, digest: &mut String) -> Result<(i32, Value, String), String> {
     let words = step["args"].as_array().unwrap();
     let changes = words.iter().any(|word| {
-        ["disable", "delete", "restore"]
+        ["disable", "enable", "delete", "restore", "cancel"]
             .map(Some)
             .contains(&word.as_str())
     });

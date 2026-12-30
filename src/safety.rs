@@ -22,6 +22,7 @@ use crate::commands::{Options, Session};
 use crate::credential::Credential;
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
+use crate::ids::RunId;
 use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
 use crate::redact::Redactor;
 use crate::routes::WriteRequest;
@@ -98,15 +99,45 @@ pub struct PlanInput {
 pub enum Consequence {
     /// It can be undone and starts nothing: `y`, or `--yes`.
     Reversible,
-    /// It cannot be undone: a person types which flow, and `--yes` counts only
-    /// for a digest that somebody has read.
-    Permanent {
-        /// What to type.
+    /// It can start work or cannot be undone: a person types which one, and
+    /// `--yes` counts only for a digest that somebody has read.
+    Typed {
+        /// What to type, and what that is.
         typed: String,
+        part: &'static str,
         /// Nothing guards it against a change at the last moment, and
         /// `--accept-unconditional` was not given.
         unguarded: bool,
     },
+}
+
+impl Consequence {
+    /// Eight characters, so that nobody approves by habit.
+    fn typed(typed: String, part: &'static str, unguarded: bool) -> Result<Self> {
+        if typed.chars().count() < 8 {
+            return Err(PaflowError::NotSent(
+                "the id is too short to be typed as an approval".to_owned(),
+            ));
+        }
+        Ok(Self::Typed {
+            typed,
+            part,
+            unguarded,
+        })
+    }
+
+    pub fn of_flow(id: &str, unguarded: bool) -> Result<Self> {
+        let typed = id.chars().take(8).collect();
+        Self::typed(typed, "the start of the flow's id", unguarded)
+    }
+
+    /// The runs of one flow differ at the end. The service refuses a run that
+    /// has ended, so nothing else has to guard the request.
+    pub fn of_run(id: &RunId) -> Result<Self> {
+        let id = id.as_str();
+        let from = id.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
+        Self::typed(id[from..].to_owned(), "the end of the run's id", false)
+    }
 }
 
 /// One change as it will be sent.
@@ -178,7 +209,7 @@ impl WritePlan {
             let mut found = self.target.iter().filter(|(name, _)| *name == wanted);
             found.next().map(|(_, value)| value.as_str())
         };
-        let id = of("flow").unwrap_or_default();
+        let id = of("run").or(of("flow")).unwrap_or_default();
         match of("name") {
             Some(name) => format!("{} of \"{name}\" ({id})", self.command),
             None => format!("{} of {id}", self.command),
@@ -351,7 +382,7 @@ impl NotSent {
                  run the command in a terminal without --no-input to be asked"
             }
             Self::DigestRequired => {
-                "nothing was changed, because this cannot be undone, and --yes counts only beside \
+                "nothing was changed, because this cannot be taken back, and --yes counts only beside \
                  --expect-digest with the digest of a plan that somebody has read. --dry-run shows \
                  it"
             }
@@ -528,7 +559,7 @@ pub async fn run<T>(
         return not_sent(env, options, &shown, NotSent::DigestMismatch, false, None);
     }
     if approval.yes {
-        if let Consequence::Permanent { unguarded, .. } = shown.consequence {
+        if let Consequence::Typed { unguarded, .. } = shown.consequence {
             let missing = match (&approval.expect_digest, unguarded) {
                 (None, _) => Some(NotSent::DigestRequired),
                 (Some(_), true) => Some(NotSent::UnconditionalNotAccepted),
@@ -637,9 +668,9 @@ async fn asked(env: &mut Env, plan: &WritePlan) -> Result<bool> {
     plan.write_text(&mut env.stderr, &redactor)?;
     match &plan.consequence {
         Consequence::Reversible => write!(env.stderr, "Apply? [y/N] ")?,
-        Consequence::Permanent { typed, .. } => write!(
+        Consequence::Typed { typed, part, .. } => write!(
             env.stderr,
-            "Type {}, the start of the flow's id, to go ahead: ",
+            "Type {}, {part}, to go ahead: ",
             sanitize(typed)
         )?,
     }
@@ -655,9 +686,7 @@ async fn asked(env: &mut Env, plan: &WritePlan) -> Result<bool> {
         Consequence::Reversible => ["y", "yes"]
             .iter()
             .any(|yes| answer.eq_ignore_ascii_case(yes)),
-        Consequence::Permanent { typed, .. } => {
-            !typed.is_empty() && answer.eq_ignore_ascii_case(typed)
-        }
+        Consequence::Typed { typed, .. } => !typed.is_empty() && answer.eq_ignore_ascii_case(typed),
     })
 }
 
@@ -702,20 +731,18 @@ fn not_sent(
     kept: Option<&Path>,
 ) -> Result<Outcome> {
     let message = match (&why, &plan.consequence) {
-        (NotSent::ConfirmationRequired, Consequence::Permanent { unguarded, .. }) => {
-            match unguarded {
-                true => {
-                    "nothing was changed, because nobody approved the plan. Run the command in a \
+        (NotSent::ConfirmationRequired, Consequence::Typed { unguarded, .. }) => match unguarded {
+            true => {
+                "nothing was changed, because nobody approved the plan. Run the command in a \
                      terminal without --no-input to be asked, or give --yes, \
                      --accept-unconditional, and --expect-digest with the digest of this plan"
-                }
-                false => {
-                    "nothing was changed, because nobody approved the plan. Run the command in a \
+            }
+            false => {
+                "nothing was changed, because nobody approved the plan. Run the command in a \
                      terminal without --no-input to be asked, or give --yes, and --expect-digest \
                      with the digest of this plan"
-                }
             }
-        }
+        },
         _ => why.message(),
     };
     if options.output.format == OutputFormat::Json {

@@ -612,6 +612,11 @@ impl<'a> Runs<'a> {
         })
     }
 
+    /// The environment and the flow, as they stand in every request.
+    pub fn at(&self) -> (&str, &str) {
+        (&self.environment, &self.flow)
+    }
+
     /// The same flow, whoever owns it. For the list alone.
     pub fn as_administrator(self) -> Self {
         Self {

@@ -93,7 +93,9 @@ CONNECTORS = {f"/providers/Microsoft.PowerApps/apis/{name}" for name in APIS}
 API_INPUTS = {
     "host": {"connectionName": APIS, "operationId": {"CurrentWeather"}, "apiId": CONNECTORS},
     "parameters": {"Location": {"Oslo"}, "units": {"C"}}, "authentication": "name"}
-SUMMARY = {"triggers": [{"type": {"Request", "Recurrence"}, "kind": {"Button"}}], "actions": [{"type": {"Compose", "Foreach", "If", "Scope", "Until", "OpenApiConnection"}, "swaggerOperationId": {"CurrentWeather"}}]}
+# What the action has that keeps a run going.
+WAIT_INPUTS = {"interval": {"count": "number", "unit": {"Minute"}}}
+SUMMARY = {"triggers": [{"type": {"Request", "Recurrence"}, "kind": {"Button"}}], "actions": [{"type": {"Compose", "Foreach", "If", "Scope", "Until", "OpenApiConnection", "Wait"}, "swaggerOperationId": {"CurrentWeather"}}]}
 # Only what the flows made for tests have. A name in it was chosen by whoever made the flow.
 DEFINITION = {
     "$schema": {"https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#"},
@@ -101,7 +103,7 @@ DEFINITION = {
     "parameters": {"*": {"type": {"Object", "SecureObject"}, "defaultValue": {}}},
     "triggers": {"*": {"type": {"Request"}, "kind": {"Button"}, "inputs": {"schema": {
         "type": {"object"}, "properties": {}, "required": []}}}},
-    "actions": {"*": {"type": {"Compose", "OpenApiConnection"}, "inputs": "inputs", "runAfter": {}}},
+    "actions": {"*": {"type": {"Compose", "OpenApiConnection", "Wait"}, "inputs": "inputs", "runAfter": {}}},
 }
 # The flow whose runs are recorded. It is public, so the names in it are kept, and the whole of it is left out.
 RUN_FLOW = json.loads((Path(__file__).resolve().parent / "run-flow.json").read_text(encoding="utf-8"))
@@ -144,7 +146,7 @@ FLOW = {
     },
 }
 # As an administrator gets it. What the service tells of a connector is Microsoft's own, long, and not used.
-SUMMARY_ACTION = {"type": {"Compose", "Foreach", "If", "Scope", "Until", "OpenApiConnection"}, "swaggerOperationId": {"CurrentWeather"},
+SUMMARY_ACTION = {"type": {"Compose", "Foreach", "If", "Scope", "Until", "OpenApiConnection", "Wait"}, "swaggerOperationId": {"CurrentWeather"},
                   "api": "left out"}
 ADMIN_FLOW = {**FLOW, "properties": {
     **FLOW["properties"],
@@ -317,6 +319,9 @@ ROUTES = [
     # Answers with nothing.
     Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/stop", {}),
     Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/stop", {}),
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", {}),
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", {}),
+    Route("flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", {}),
 ]
 
 
@@ -345,6 +350,11 @@ CHANGES = [
     Change("admin disable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/stop", None, None, False),
     Change("admin delete", "DELETE", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}", None, None, False),
     Change("admin restore", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/restore", None, None, False),
+    Change("enable", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"statecode": "number", "statuscode": "number"},
+           {"statecode": 1, "statuscode": 2}, True),
+    Change("enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", None, None, False),
+    Change("admin enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", None, None, False),
+    Change("cancel", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/runs/{run}/cancel", None, None, False),
 ]
 HOSTS = {"flow-service": "api.flow.microsoft.com", "power-platform-api": "api.powerplatform.com"}
 QUERY = {
@@ -418,11 +428,13 @@ WRITE = {
     "saved_copy": "saved",
     "answer": {"kind": {"accepted"}, "status": "number"},
     "plan": {
-        "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
+        "command": {"flow disable", "flow delete", "admin flow disable", "admin flow delete", "admin flow restore",
+                    "flow enable", "admin flow enable", "run cancel"}, "account": "address", "tenant": "id", "route": "told", "method": {"PATCH", "POST", "DELETE"},
         "url": "link", "body": CHANGES[0].body, "if_match": "etag", "fingerprint": "hash", "digest": "hash",
         "effects": ["told"], "warnings": ["told"],
         "target": {"environment": "id", "organisation": "id", "flow": "id", "name": "name", "owner": "id", "creator": "id",
-                   "managed": {"true", "false"}, "state": STATES, "changed on": "told", "last changed": "time"},
+                   "managed": {"true", "false"}, "state": STATES | {"running"}, "changed on": "told", "last changed": "time",
+                   "run": "run", "started": "time"},
     },
 }
 STATUSES = {"succeeded", "failed", "running", "cancelled", "skipped", "unknown"}
@@ -450,6 +462,9 @@ OUTPUT = {
     ("admin", "flow", "disable"): WRITE,
     ("admin", "flow", "delete"): WRITE,
     ("admin", "flow", "restore"): WRITE,
+    ("flow", "enable"): WRITE,
+    ("admin", "flow", "enable"): WRITE,
+    ("run", "cancel"): WRITE,
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("admin", "run", "list"): [ONE_RUN],

@@ -1307,7 +1307,7 @@
       "warnings": [
        "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
-       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+       "'paflow admin flow enable' turns it on, and it can then run at once"
       ]
      },
      "write": "planned"
@@ -1909,7 +1909,7 @@
       "warnings": [
        "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
-       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+       "'paflow admin flow enable' turns it on, and it can then run at once"
       ]
      },
      "write": "not_sent"
@@ -3169,7 +3169,7 @@
       "warnings": [
        "this request carries no precondition; a change made after the last read is not detected",
        "whoever owned the flow and may turn it on has it again",
-       "paflow cannot turn it on. Somebody who may edit the flow does that in Power Automate"
+       "'paflow admin flow enable' turns it on, and it can then run at once"
       ]
      },
      "read": "as-intended",

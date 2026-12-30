@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `paflow flow enable` and `paflow admin flow enable` turn a flow on. It can run at once, so the approval is that of a deletion.
+- `paflow run cancel` cancels one run of a flow of your own.
+- The refusal of a flow whose row does not state its kind says what to do instead.
 - `paflow admin flow delete --saved-definition <file>` names a definition that was saved before in the plan and the result, after checking that it
   is of this flow and has steps of the same kinds.
 - `paflow admin flow restore` brings back a deleted flow that has no row in Dataverse, turned off, by a plan that is approved. The plan of a
@@ -12,7 +15,6 @@
 - `--dry-run` works under `--no-write` and `PAFLOW_NO_WRITE=1`, which it did not. It sends no change.
 - New pages: a [command reference](docs/command-reference.md), [troubleshooting](docs/troubleshooting.md) and every
   [request that the tool can send](docs/routes.md).
-- The plan of `flow disable` and `admin flow disable` says that `paflow` cannot turn the flow on again.
 - `auth refresh` fails when the new token is about to end, where it said that all was well.
 - When two commands renew the same token at once, the one that lasts longer is kept.
 - Ctrl-C ends `flow diff` while it waits for a pipe.
