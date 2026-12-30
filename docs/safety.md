@@ -10,8 +10,7 @@ command and the change.
 1. **It looks first.** It reads the environment, finds out which service holds the flow, and reads everything
    stored of it.
 2. **It shows a plan:** the account, the flow with its owner and state, the exact request, and a digest. With
-   `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON. Once a request
-   was sent, standard output gets one line: the result, the command and the flow.
+   `--dry-run` it stops here. With `--yes` the plan is printed too, on standard error or in the JSON.
 3. **It asks.** To turn a flow off, answer `y`, or give `--yes` beforehand. A deletion asks for more: see below.
    Without an approval nothing is changed and the exit code is 3. It asks only in a terminal, so a `y` from a pipe
    approves nothing.
@@ -19,7 +18,7 @@ command and the change.
    fields that the service changes by itself: the address of the trigger, the licence data and the throttling data.
 5. **It sends one request, once,** whatever comes back.
 6. **It reads the flow again,** for up to 30 seconds, and reports what that shows. An "accepted" from the service is
-   not enough.
+   not enough. Without `--json`, standard output gets one line: the result, the command and the flow.
 
 ## What the result means
 

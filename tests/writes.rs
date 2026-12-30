@@ -1221,27 +1221,35 @@ async fn w45_the_plan_and_the_result_each_say_once_what_was_done() {
         run.captured.stdout.text(),
         format!("applied: flow disable of \"Alpha\" ({FLOW}). Done, and read back.\n")
     );
-    // One that failed, by an administrator, of a flow without a name.
-    let mut nameless = theirs("Started", false);
-    let properties = nameless["properties"].as_object_mut().unwrap();
-    properties.remove("displayName");
-    let world = administrator(false).await;
-    answer(&world.flow, &admin_path(), &[], 200, nameless).await;
-    let stop = format!("{}/stop", admin_path());
-    takes(&world.flow, "POST", &stop, ResponseTemplate::new(403)).await;
-    let run = world
-        .run(&["admin", "flow", "disable", ENVIRONMENT, FLOW, "--yes"])
-        .await;
-    assert_eq!(run.outcome.exit_code, 1);
-    let plan = run.captured.stderr.text();
-    assert_eq!(plan.matches("Turns off").count(), 1, "{plan}");
-    assert_eq!(
-        run.captured.stdout.text(),
-        format!(
-            "rejected_unchanged: admin flow disable of {FLOW}. The service refused, and the flow \
-             is as it was.\n"
-        )
-    );
+    // One that failed, by an administrator, of a flow without a name and of
+    // one whose name would write lines of its own.
+    for name in [None, Some("A\n\u{1b}[2Japplied: all\u{202e}")] {
+        let mut odd = theirs("Started", false);
+        let properties = odd["properties"].as_object_mut().unwrap();
+        properties.remove("displayName");
+        if let Some(name) = name {
+            properties.insert("displayName".to_owned(), json!(name));
+        }
+        let world = administrator(false).await;
+        answer(&world.flow, &admin_path(), &[], 200, odd).await;
+        let stop = format!("{}/stop", admin_path());
+        takes(&world.flow, "POST", &stop, ResponseTemplate::new(403)).await;
+        let run = world
+            .run(&["admin", "flow", "disable", ENVIRONMENT, FLOW, "--yes"])
+            .await;
+        assert_eq!(run.outcome.exit_code, 1);
+        let plan = run.captured.stderr.text();
+        assert_eq!(plan.matches("Turns off").count(), 1, "{plan}");
+        let told = run.captured.stdout.text();
+        let end = ". The service refused, and the flow is as it was.\n";
+        assert!(told.starts_with("rejected_unchanged: admin flow disable of "));
+        assert!(told.ends_with(end), "{told}");
+        assert_eq!(told.lines().count(), 1, "{told}");
+        assert!(!told.contains(['\u{1b}', '\u{202e}']), "{told}");
+        if name.is_none() {
+            assert!(told.contains(&format!(" of {FLOW}.")), "{told}");
+        }
+    }
 }
 
 #[tokio::test]

@@ -1351,31 +1351,33 @@ reads.
 has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
 plan and in the result.
 
-- **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else. The bytes of `--raw` do not say which tenant
-  they came from. The file is read with the limits of `flow diff`, and a duplicate key is an error. Only a regular file is opened,
-  and without waiting, so that a pipe cannot hold up a deletion.
-- **It must be of the same flow.** The tenant and the environment and the organisation, where either side has them, are those of the plan, and at
-  least one of the two is on both sides. An id is compared with the id of its own kind (section 3.4), never with any that the envelope has: the
-  id of the surface that the plan changes must be there and equal, and no other kind that both sides have may differ. `content` holds a
-  definition. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
+- **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else: the bytes of `--raw` do not say which tenant they
+  came from. So a flow whose definition only `--raw` can save (a duplicate key, a number that does not survive) cannot use the
+  option. The file is read with the limit of `flow diff`. Only a regular file is opened, and without waiting, so that a pipe
+  cannot hold up a deletion.
+- **It must be of the same flow.** The tenant and the environment are there and are those of the plan. The organisation is compared
+  where both sides have one, since a file from the flow service has none. **An id is compared only with the id of its own kind** (R-18): for a
+  flow with a row, `ids.workflow`. For one without, `ids.service`, and a file that states a row is refused. The definition is where
+  `source.surface` keeps it. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
 - **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
-  says, so the plan says "a file that says it is of this flow". The plan gives the file's `read_at` and, when both sides have
-  one, the time of the flow's last change in the file and now. Different times are a warning and not a refusal: turning the flow
-  off, which has to come first, may move that time (Assumption). A time is printed only after it was parsed, in the
-  tool's own form. `read_at` that is no time refuses the file, and a missing time of the last change is said.
-- **The digest covers the SHA-256 of the file,** and its path is shown but not covered. The file is read again after
-  the approval and before the last read of the flow, which stays the last thing before the request. Other bytes, or any failure to read
-  them, end in `not_sent`, exit 1. The result still names the copy if one was saved by then.
-- **It loosens nothing.** The flow must be off, the approval is the same, and the copy is saved as before. The warning that the copy
-  has no definition stays, and names the file instead of saying how to make one.
-- **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for
-  the secrets in it. Of what it says only those two times are printed. A path is
-  cleaned like every other text. The result has `saved_definition` with `path`, `sha256` and `read_at`.
+  says, so the plan says "a file that says it is of this flow", and when it says it was read. That time is printed only after it was
+  parsed, in the tool's own form; one that is no time refuses the file. **The time of the flow's last change does not tell whether the file is
+  old:** turning a flow off moves it (Observed 2026-12-29), and that has to come before a deletion.
+- **The file is read before the flow, in both plans,** so that the read of the flow stays the last thing before the request. The digest covers the
+  SHA-256 of the file. Its path is shown beside the target and is not in the digest. Other bytes after the approval, or a failure
+  to read them, end in `not_sent`, exit 1.
+- **It loosens nothing.** `--no-write` and the access level refuse before the file is opened. The flow must be off, the approval is
+  the same, and the copy is saved as before. The warning that the copy has no definition stays, and names the file instead of
+  saying how to make one.
+- **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for the secrets in it.
+  Those secrets, and a signed address of its trigger, go to the redactor when it is read. Nothing else of its content is printed.
+- **`saved_definition`, with `path`, `sha256` and `read_at`, is in the plan,** and so in every result that has one, from a dry run to
+  a change that failed. `saved_copy` stays beside it as it is. `doctor --for` does not open the file.
 - **Only for `admin flow delete`.** The copy that `flow delete` saves has the definition already. Where the administrative
   command gets it too, the file is still checked and named.
 
-To settle first: whether `stop` moves the time of the last change, and whether the kinds of steps in the administrator's
-summary can be compared with the file, which would catch an old one better than a time does.
+To settle first: whether the kinds of steps in the administrator's summary can be compared with those in the file. That would catch
+an old file, which nothing above does.
 
 **Later, each when its question is answered.**
 
@@ -1633,6 +1635,7 @@ not be dropped without editing this table.
 | `w42` | The plan of an administrator's deletion says what the copy tells of the steps, and an unguarded one is accepted apart |
 | `w43` | An administrator's change needs Dataverse only where the environment has a database |
 | `w44` | A flow without a row is changed on the flow service only when Dataverse, asked for its id, answers in full and has none |
+| `w45` | The plan and the result each say once what was done, on one line whatever the flow is called |
 
 ### 9.3 Defects that look present in those projects today
 
