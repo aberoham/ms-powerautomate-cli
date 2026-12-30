@@ -227,6 +227,7 @@ Delete one flow that is off, whoever owns it, after showing a plan and saving a 
 | `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 | `--accept-unconditional` | Beside --yes: accept that a change at the last moment is not noticed, where the service cannot guard against it |
 | `--backup-dir <DIR>` | Save the copy in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
+| `--saved-definition <FILE>` | Name in the plan a file that 'flow definition' saved of this flow, where the copy would have no definition. The file is checked, and only read |
 
 ## `paflow admin flow restore`
 

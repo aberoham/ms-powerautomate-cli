@@ -1363,20 +1363,20 @@ reads.
   a flow that is not deleted, with 409 `FlowNotInDeletedState`.
 - `applied` means that the flow is found again and off.
 
-**Proposed, not built: `admin flow delete --saved-definition <FILE>`.** An administrator who had the definition saved first
+**`admin flow delete --saved-definition <FILE>`.** Built 2026-12-29. An administrator who had the definition saved first
 has two files that nothing connects: that one, and the copy of the deletion, which has no definition. The option names the first one in the
 plan and in the result.
 
 - **It takes the envelope of section 4.9,** `paflow.definition/1`, and nothing else: the bytes of `--raw` do not say which tenant they
   came from. So a flow whose definition only `--raw` can save (a duplicate key, a number that does not survive) cannot use the
-  option. The file is read with the limit of `flow diff`. Only a regular file is opened, and without waiting, so that a pipe
-  cannot hold up a deletion.
+  option. The file is read with the limit of `flow diff`. A path that is not a regular file is refused before it is
+  opened, and checked again once it is open. A file that is swapped for a pipe in between can still make the command wait; nothing has been sent then.
 - **Only for `admin flow delete`, and only where its copy would have no definition,** so for a flow without a row. For any other flow
   the option is refused, because the copy has the definition as it is now.
 - **It must be of the same flow.** The file comes from the flow service. Its tenant, its environment and `ids.service` are there and are those of
   the plan. An id is compared only with the id of its own kind (R-18). A file that states a row is refused. **What `content` says of
-  the environment, the flow and a row must not differ from that,** so that a file put together from two flows is refused. `content.definition`
-  is there. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
+  the environment, of who made the flow and when, must be there and must not differ,** so that a file put together from two flows is refused.
+  `content.definition` is there. `content` has no id of the flow. Anything missing or different refuses the plan, exit 1. A name is not compared, since it can change.
 - **It shows that the file is about this flow, not that it is true or current.** Anyone who can change the file can change what it
   says, so the plan says "a file that says it is of this flow", and when it says it was read. That time is printed only after it was
   parsed, in the tool's own form; one that is no time refuses the file. **The time of the flow's last change does not tell whether the file is
@@ -1392,8 +1392,10 @@ plan and in the result.
 - **`saved_definition`, with `path`, `sha256` and `read_at`, is in the plan,** and so in every result that has one, from a dry run to
   a change that failed. `saved_copy` stays beside it as it is. `doctor --for` does not open the file.
 
-To settle first: whether the kinds of steps in the administrator's summary can be compared with those in the file. That would catch
-an old file, which nothing above does.
+- **The kinds of its steps must be those that the service lists now,** as many of each. The summary for an administrator has the type of each
+  trigger and action, those inside others too, without names or order, and follows a change at once. It agreed with the definition for every
+  flow of the test tenant, with loops, branches and connectors among them (Observed 2026-12-29). This catches an old file, and not every one: the plan says that what the
+  steps do was not compared. Where the service gives no summary, the plan says that nothing tells whether the file is old.
 
 **Later, each when its question is answered.**
 
@@ -1656,6 +1658,7 @@ not be dropped without editing this table.
 | `w44` | A flow without a row is changed on the flow service only when Dataverse, asked for its id, answers in full and has none |
 | `w45` | The plan and the result each say once what was done, on one line whatever the flow is called |
 | `w46` | A deleted flow is brought back by one request and read back, only when the service lists it once as deleted and without a row |
+| `w47` | The file of `--saved-definition` is named in the plan, the digest and the result, and refuses the plan when it is of anything else or old |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1857,7 +1860,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 
 ### Phase 7: deleting, and coming back from it
 
-- **7.1** `admin flow delete --saved-definition` (section 7.3). **7.2** Live: restoring a flow that `paflow` deleted, on each service.
+- **7.1** `admin flow delete --saved-definition` (section 7.3). Built, and run live 2026-12-29. **7.2** Live: restoring a flow that `paflow` deleted, on each service.
   Done 2026-12-29: one with a row cannot be restored. **7.3** `admin flow restore`. Built, and run live. **7.4** Live: deleting a flow while it
   runs, and an approval typed in a terminal. Done 2026-12-29: `y` and the name were declined, the start of the id was taken, and the run read `Cancelled` afterwards.
 

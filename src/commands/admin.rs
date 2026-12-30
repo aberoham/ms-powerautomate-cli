@@ -9,7 +9,7 @@ use crate::admin::{self, Details, User, Which};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::{
-    need_admin, open_admin, ChangeArgs, DeleteArgs, OnlyFlow, ENVIRONMENTS,
+    need_admin, open_admin, AdminDeleteArgs, ChangeArgs, OnlyFlow, ENVIRONMENTS,
 };
 use crate::commands::run::{self, Filter};
 use crate::commands::{
@@ -45,7 +45,7 @@ pub enum FlowCommand {
     #[command(
         about = "Delete one flow that is off, whoever owns it, after showing a plan and saving a copy"
     )]
-    Delete(DeleteArgs),
+    Delete(AdminDeleteArgs),
     #[command(
         about = "Bring back one deleted flow, turned off, once its plan is approved. Only a flow \
                  without a row in Dataverse"
@@ -146,7 +146,7 @@ pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Res
             flow::disable(env, options, args, true).await
         }
         AdminCommand::Flow(FlowCommand::Delete(args)) => {
-            flow::delete(env, options, args, true).await
+            flow::delete(env, options, args.delete, true, args.saved_definition).await
         }
         AdminCommand::Flow(FlowCommand::Restore(args)) => {
             restore::restore(env, options, args).await

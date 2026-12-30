@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
+use crate::commands::saved::{SavedDefinition, MAX_SAVED_BYTES};
 use crate::commands::{default_environment, finish, finish_table, Options, Session, Table, Target};
 use crate::config::config_dir;
 use crate::credential::ResourceName;
@@ -154,6 +155,19 @@ pub struct DeleteArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct AdminDeleteArgs {
+    #[command(flatten)]
+    pub delete: DeleteArgs,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Name in the plan a file that 'flow definition' saved of this flow, where the copy \
+                would have no definition. The file is checked, and only read"
+    )]
+    pub saved_definition: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct DiffArgs {
     #[arg(
         num_args = 2..=3,
@@ -266,10 +280,6 @@ fn need_of_one(
         (native, source) => need(place, native.or(source)).map(Some),
     }
 }
-
-/// The largest saved definition that is read. Indented, it is larger than the
-/// answer it came from.
-const MAX_SAVED_BYTES: u64 = 256 * 1024 * 1024;
 
 impl ListArgs {
     fn need(&self, place: &EnvironmentRef) -> Result<Need> {
@@ -543,7 +553,7 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
             crate::commands::connection::owners(env, options, args, false).await
         }
         FlowCommand::Disable(args) => disable(env, options, args, false).await,
-        FlowCommand::Delete(args) => delete(env, options, args, false).await,
+        FlowCommand::Delete(args) => delete(env, options, args, false, None).await,
     }
 }
 
@@ -729,6 +739,7 @@ pub async fn disable(
                 )],
                 warnings,
                 consequence: Consequence::Reversible,
+                saved_definition: None,
             },
         );
         Ok(Planned::Change(Box::new(plan), subject))
@@ -767,9 +778,9 @@ fn state_unknown() -> PaflowError {
     )
 }
 
-impl DeleteArgs {
+impl AdminDeleteArgs {
     pub fn need_as_administrator(&self, target: Target) -> Result<Need> {
-        self.change.need_as_administrator(target)
+        self.delete.change.need_as_administrator(target)
     }
 }
 
@@ -786,6 +797,7 @@ pub async fn delete(
     options: &Options,
     args: DeleteArgs,
     administrator: bool,
+    saved_definition: Option<PathBuf>,
 ) -> Result<Outcome> {
     let session = Session::open(env, options)?;
     safety::allowed(
@@ -805,6 +817,11 @@ pub async fn delete(
     // be the last thing before the change.
     let runs = tokio::sync::OnceCell::new();
     let plan = async || {
+        // Before the flow, so that the read of the flow stays the last one.
+        let saved = saved_definition
+            .as_deref()
+            .map(|path| SavedDefinition::read(&session, path))
+            .transpose()?;
         let subject = Subject::find(&session, &target, &reference, administrator).await?;
         subject.ordinary()?;
         subject.own()?;
@@ -858,15 +875,19 @@ pub async fn delete(
              whatever secrets the service's answer holds"
                 .to_owned(),
         ];
+        let keep = match &saved {
+            Some(saved) => saved.check(&session, &subject)?,
+            None => SAVE_FIRST.to_owned(),
+        };
         match subject.told {
             Told::Definition => {}
             Told::Summary => warnings.push(format!(
                 "the administrative route did not give the flow's definition, so the saved \
-                     copy says what kinds of steps it had and not what they did. {SAVE_FIRST}"
+                     copy says what kinds of steps it had and not what they did. {keep}"
             )),
             Told::Nothing => warnings.push(format!(
                 "the administrative route did not give the flow's definition, and no summary \
-                     of it, so the saved copy says nothing of its steps. {SAVE_FIRST}"
+                     of it, so the saved copy says nothing of its steps. {keep}"
             )),
         }
         let on_service = at.surface == Surface::Service;
@@ -910,6 +931,7 @@ pub async fn delete(
                 typed,
                 unguarded: on_service && !args.accept_unconditional,
             },
+            saved_definition: saved.map(|saved| saved.file),
         };
         let plan = WritePlan::new(&session, input);
         Ok(Planned::Change(Box::new(plan), subject))

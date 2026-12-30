@@ -219,6 +219,8 @@ one without it can read runs was not tried (Q1).
 - **A run in progress outlives `stop`,** and stays `Running`. Deleting the flow cancels it: after a restore it reads `Cancelled`.
 - `flows/<id>` takes the `workflowid`, the `workflowidunique` and the `resourceid`, and names the flow by the `resourceid`. Only for a flow
   that is off and has a row in Dataverse was the definition in it. For any other it has a summary, and the connections with what the service knows of each connector.
+- `definitionSummary` of one flow by itself has the `type` of each trigger and action, those inside others too, without names, and follows a
+  change at once.
 - `flows/<id>/permissions` and `flows/<id>/runs` answer as for the owner. The signed addresses in a run name port 443. **One run, its actions and
   the triggers have no administrative form:** 404, "No HTTP resource was found".
 - `POST flows/<id>/stop` answers 200, also for a flow that is off. `DELETE flows/<id>` answers 200, and 204 the second time. The next read

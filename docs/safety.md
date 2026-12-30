@@ -27,7 +27,7 @@ stands between typing such a command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | the flow was off already. Nothing was sent, or, for a restore, not deleted | 0 |
+| `not_needed` | the flow was off already, or, for a restore, not deleted. Nothing was sent | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |
@@ -89,7 +89,9 @@ Your role decides what the services let you change.
 
 **For a flow without a row in Dataverse, the copy saved before a deletion can lack the definition,** because the service gives an
 administrator a summary of the steps at most. The plan says what the copy will hold.
-**If you may want to know later what the flow did, save its definition before you delete it.** An owner or a co-owner of the flow can, with
+**If you may want to know later what the flow did, save its definition before you delete it,** and give the file to the deletion with
+`--saved-definition <file>`. `paflow` checks that the file is of this flow, and that its steps are of the same kinds as those that the service lists now, if it lists any.
+It names the file in the plan and the result. It does not check what the steps do. An owner or a co-owner of the flow can, with
 the command that the plan prints. If the owner has left, an administrator can first make somebody a co-owner, for example with
 `Set-AdminFlowOwnerRole` in PowerShell (Docs). **A co-owner can also change the flow and use the connections in it** (Docs), so choose
 who, and take it back if the flow stays. `paflow` does not do that for you. That a new co-owner can save the definition follows

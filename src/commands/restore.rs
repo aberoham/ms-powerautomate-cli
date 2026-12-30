@@ -143,6 +143,7 @@ pub async fn restore(env: &mut Env, options: &Options, args: ChangeArgs) -> Resu
                     .to_owned(),
             ],
             consequence: Consequence::Reversible,
+            saved_definition: None,
         };
         let plan = WritePlan::new(&session, input);
         Ok(Planned::Change(Box::new(plan), Before { place, id }))
