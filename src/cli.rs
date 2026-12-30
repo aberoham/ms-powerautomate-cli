@@ -389,6 +389,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ("trigger list", "contoso-dev contoso-flow"),
     ("trigger history", "contoso-dev contoso-flow manual"),
     ("admin flow list", "contoso-dev"),
+    ("admin flow overview", "contoso-dev --flow contoso-flow"),
     ("admin flow get", "contoso-dev contoso-flow"),
     ("admin flow owners", "contoso-dev contoso-flow"),
     (

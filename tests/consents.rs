@@ -21,13 +21,15 @@ const FLOW: &str = "00000000-0000-4000-8000-00000000004a";
 const ALL: [&str; 3] = ["flow-service", "power-platform-api", "dataverse"];
 /// What these show of one service is worth having without the other: the
 /// command, where the flow was named from, and the service that is missing.
-const IN_PART: [(&str, &str, &str); 6] = [
+const IN_PART: [(&str, &str, &str); 8] = [
     ("flow connections", "service", "power-platform-api"),
     ("flow connections", "workflow", "power-platform-api"),
     ("flow owners", "service", "dataverse"),
     ("flow owners", "workflow", "flow-service"),
     ("admin flow owners", "service", "dataverse"),
     ("admin flow owners", "workflow", "dataverse"),
+    ("admin flow overview", "service", "dataverse"),
+    ("admin flow overview", "workflow", "dataverse"),
 ];
 
 /// A world that knows one environment, with a database or without, and one
@@ -77,6 +79,8 @@ async fn with(services: &[&str], database: bool) -> World {
         answer(&world.flow, &at, &[], 200, shown.clone()).await;
         let owners = json!({"value": []});
         answer(&world.flow, &format!("{at}/permissions"), &[], 200, owners).await;
+        let runs = json!({"value": []});
+        answer(&world.flow, &format!("{at}/runs"), &[], 200, runs).await;
     }
     // Whatever else is asked for does not exist.
     for server in [&world.flow, &world.platform, &world.dataverse] {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `paflow admin flow overview` shows chosen flows with what starts each, its last run, how many of its newest ten runs failed, and whether its creator's
+  account is disabled.
+
 ## 0.1.0-rc.7
 
 - `paflow flow owners` and `paflow admin flow owners` name the people who have a flow without a row in Dataverse, and say whether each account is

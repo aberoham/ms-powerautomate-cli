@@ -122,6 +122,8 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
   read tells it beforehand, and whether a restore meets the same, was not tried. A co-owner with an ordinary account turned such flows on in Power
   Automate, and one of them read as off for some seconds after that (2026-12-30).
+- **The administrators' list of runs comes newest first,** with `$top` and without (2026-12-30, on the tenant made for tests, flows with up to five runs). So one
+  small page has the last run.
 - **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
   by the administrative route too.
 

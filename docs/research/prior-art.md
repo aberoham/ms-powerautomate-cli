@@ -597,6 +597,11 @@ All of it is the vendor's claim:
 `truncated` with a matched count; the display name typed back before delete. **Avoid:** a third
 party holding tenant tokens; unauthenticated download links for large run payloads.
 
+**What it says about cleaning up** (read 2026-12-30, `skills/power-automate-governance/SKILL.md`; nothing was copied). It keeps a store that a scan fills,
+with the last run and the rate of failures of each flow. For "archive candidates" it adds a point each for: created and modified at about the same time, a
+name like test, demo, temp or copy, older than twelve months, off, no owners, no recent runs, fewer than five actions. It finds orphans by comparing the
+owners with accounts that are disabled or deleted, and warns that some flows that look orphaned were made by the system.
+
 ### 3.9 rcb0727/powerplatform-mcp-docs (`powerautomate-mcp`)
 
 Documentation for a closed-source npm package, `powerautomate-mcp`, that runs locally over stdio or
@@ -970,6 +975,10 @@ Microsoft's marketplace with a free starter tier, and a browser extension. Price
 **Search**: archived on 2026-07-02; Microsoft's documentation says the kit is no longer maintained
 and that its core capabilities are now part of the Power Platform admin center. It was a set of
 solutions that inventoried flows into Dataverse tables by running flows, not a client.
+
+Its page on inactivity (Docs, dated 2026-12-19) says how far back to look, six months by default, and not by which time a flow is judged. The inventory
+that takes its place has no last run, no state and no word on whether an owner is still there for cloud flows, and its owner column shows the creator
+(Docs: power-platform/admin/inventory-schema, 2026-12-12, and power-platform-inventory, 2026-12-23).
 
 **Browser extensions for flow JSON.** **Search**, store listings only:
 

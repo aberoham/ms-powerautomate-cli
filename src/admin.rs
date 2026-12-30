@@ -284,14 +284,14 @@ pub async fn one(session: &Session, place: &Place, id: &str) -> Result<(Flow, Va
 }
 
 /// Marks what is not whole, and keeps an earlier reason.
-fn cut(source: &mut Source, why: &str) {
+pub(crate) fn cut(source: &mut Source, why: &str) {
     let before = source.reason.take().map(|before| format!("{before}; "));
     source.reason = Some(format!("{}{why}", before.unwrap_or_default()));
     source.status = SourceStatus::StoppedEarly;
 }
 
 /// How many times in a row a flow may fail to be read before the rest is left.
-const PATIENCE: usize = 5;
+pub(crate) const PATIENCE: usize = 5;
 
 /// `flows`, each with its details. One that could not be read has none, and the
 /// result is then not whole.

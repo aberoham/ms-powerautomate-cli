@@ -485,6 +485,7 @@ an admin form for some calls and not for others).
 | Command | Class | Surface | From |
 |---|---|---|---|
 | `admin flow list <env> [--deleted] [--details] [--limit N]` | read | F (v2) | 4 |
+| `admin flow overview <env> (--flow FLOW … \| --limit N)` | read | F, and D for the creators | 9 |
 | `admin flow get <env> <flow>` | read | F | 4 |
 | `admin flow owners <env> <flow>` | read | F and D | 4 |
 | `admin flow uses <env> --connector NAME` (which flows call a connector) | read | P | 4 |
@@ -1611,6 +1612,11 @@ someone else.
   `flow owners` needs both services, and is not complete with one. With `org:<host>`, or without a database, there is only one to ask. One principal is one row where both state the same Entra id.
   For a flow without a row in Dataverse, where the environment has a database, Dataverse is asked who the people are: their names, and whether each account is
   disabled. That adds to the list and is not needed for it to be whole, and it says for how many it does not know that.
+- **`admin flow overview`** is for the question what can go. For each chosen flow it has the state, what starts it, the last run, how many of the newest ten
+  failed (`failed` or `timed-out`), and whether the creator's account is disabled. It costs two requests a flow, so the flows are chosen: by id, or the first
+  N of the list. A name is refused, because each would cost a read of the whole list. It tells facts and gives no score: another tool adds points for age, a
+  name like "test" and few actions (`research/prior-art.md`), and those are guesses. A flow without a run in 30 days is not called unused. Runs that could
+  not be read are `null`, and the result is then not whole. The creator is not always the owner: `admin flow owners` shows those.
 - **The health of a connection** is `connected` when the service says `Connected` of every part, `not-connected` when it says another word of any part,
   `none` when there is no connection, `not-visible` when the whole list of this account lacks it, and otherwise `unknown`.
 - **A missing action status is "unknown".** `flowforger` reports a missing action as `Skipped` and
@@ -1976,7 +1982,7 @@ a variable, if a query is found that lists what depends on them.
 
 - **9.1** The open questions of section 12.2 that a tenant made for tests can answer. **9.2** Those that need size, age or other people, on a
   tenant that was not made for tests, with a published build and reads only. **9.3** What such use shows to be wrong: a test with
-  invented data, then the fix.
+  invented data, then the fix. **9.4** `admin flow overview`, which such use asked for. Built, and run live 2026-12-30.
 
 ### Asked for in use, and not planned
 
@@ -1985,7 +1991,6 @@ Each needs a decision before it is built:
 - **A plan for many flows,** which a person reads and a later command carries out one flow at a time. It must not become a way to approve
   what nobody read.
 - **Filters on the administrators' list,** by creator, state or name, applied after the read.
-- **One view of chosen flows** with state, trigger, the last run and its result, and whether the creator's account is disabled. It costs several requests a flow.
 
 ### 11.1 Live session A
 
