@@ -155,7 +155,8 @@ pub async fn bind(
             return Err(refused("the reference is not active"));
         }
         let connector = found.connector_name();
-        if connector.is_empty() || next.connector.as_deref() != Some(connector) {
+        let of = next.connector.as_deref().filter(|name| !name.is_empty());
+        if connector.is_empty() || !of.is_some_and(|name| name.eq_ignore_ascii_case(connector)) {
             return Err(refused(format!(
                 "the reference is for the connector {}, and the connection is one of {}",
                 if connector.is_empty() {
@@ -163,7 +164,7 @@ pub async fn bind(
                 } else {
                     connector
                 },
-                next.connector.as_deref().unwrap_or("(not stated)"),
+                of.unwrap_or("(not stated)"),
             )));
         }
         if next.health() == "not-connected" {

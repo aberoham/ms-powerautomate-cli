@@ -4171,6 +4171,26 @@ async fn w53_a_connection_that_does_not_fit_and_flows_of_others_are_refusals() {
         told.to_string().contains("what uses something else"),
         "{told}"
     );
+    // Nor is a flow whose version is not stated.
+    for tag in [Value::Null, json!(""), json!("*")] {
+        let mut flow = row(1, 3);
+        flow["@odata.etag"] = tag;
+        let world = bindable(
+            "write",
+            before(),
+            vec![good()],
+            ONE_USER,
+            vec![flow],
+            taken(),
+        )
+        .await;
+        let told = rebind(&world, false, &["--dry-run"], 1).await;
+        assert!(told.to_string().contains("which version"), "{told}");
+    }
+    // The two services need not write a connector in the same letters.
+    let other = mailbox(NEXT, "Shared_Office365", "Connected");
+    let world = bindable("write", before(), vec![other], ONE_USER, flows(), taken()).await;
+    rebind(&world, false, &["--dry-run"], 0).await;
     // An organisation alone has no connections to look at.
     let organisation = format!("org:{HOST}");
     let args = ["connref", "bind", &organisation, "contoso_mail"];

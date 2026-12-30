@@ -496,7 +496,7 @@ an admin form for some calls and not for others).
 | `admin flow add-co-owner <env> <flow> --user ID` | write | F, for a flow with a row; read back from D too | 8 |
 | `admin flow remove-co-owner <env> <flow> --user ID` | write | the same | 8 |
 | `admin envvar set <env> <variable> --value-file FILE [--show-values]` | write | D | 8 |
-| `admin connref bind <env> <reference> --connection ID` | write | the same | 8 |
+| `admin connref bind <env> <reference> --connection ID` | write | D, and P for the connection | 8 |
 
 The v2 admin list returns less than a maker's list: name, state, creator and times, and an empty summary for a flow that
 does have a trigger (Observed 2026-12-29). `admin flow list` says what it left out, and tells a trigger as unknown.
