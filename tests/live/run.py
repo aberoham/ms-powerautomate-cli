@@ -39,7 +39,13 @@ class Run:
                      "{flow}": settings.flow_id, "{flow_name}": settings.flow_name, "{person}": settings.user_id, "{solution}": settings.solution_name,
                      "{default_env}": f"Default-{settings.tenant_id}", "{bare_flow}": settings.bare_flow_id,
                      "{run_flow}": settings.run_flow_id, "{run}": settings.run_id, "{bound_flow}": settings.bound_flow_id, "{org}": f"org:{settings.org_host}",
-                     "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION)}
+                     "{out}": str(raw / SAVED_CONTENT), "{saved}": str(raw / SAVED_DEFINITION), "{changed}": str(raw / CHANGED_DEFINITION),
+                     "{variable}": settings.variable_name}
+        self.variable = settings.variable_id
+        for name, text in zip(("first", "second"), tables.VALUE_TEXTS):
+            file = raw / f"{name}.txt"
+            file.write_text(text, encoding="utf-8")
+            self.fill[f"{{{name}}}"] = str(file)
         self.steps, self.good = [], True
         # The commands whose plan was seen to be about a flow made for tests.
         self.checked = set()
@@ -64,12 +70,12 @@ class Run:
         if "{changed}" in args and not (self.raw / CHANGED_DEFINITION).exists():
             (self.raw / CHANGED_DEFINITION).write_text(another_text((self.raw / SAVED_DEFINITION).read_text(encoding="utf-8")), encoding="utf-8")
         # A run is named after its flow, and a definition after the file.
-        named = args[:2] == ("flow", "update") or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
+        named = args[:2] in (("flow", "update"), ("envvar", "set")) or args[2:3] in (("add-co-owner",), ("remove-co-owner",))
         whole = args[:6 + (args[0] == "admin") if named else 4 + (args[0] == "admin" or args[:2] == ("run", "cancel"))]
         command, reference = changed(args)
         if self.writes and "--yes" in args and expect == 0 and whole in self.checked:
             # A co-owner is a matter of the flow service, also for a flow with a row.
-            surface = "flow-service" if command.endswith("co-owner") else SURFACES[reference.partition(":")[0]]
+            surface = "flow-service" if command.endswith("co-owner") else "dataverse" if command == "set" else SURFACES[reference.partition(":")[0]]
             # A row is changed by the same request, whoever asks.
             admin = "admin " if args[0] == "admin" and surface == "flow-service" else ""
             if command == "update":
@@ -112,7 +118,11 @@ class Run:
         if self.undoing and "--dry-run" in args and expect == 0 and results.get("write") == "not_needed" and "plan" not in results:
             raise AsItWas
         if self.writes and "--dry-run" in args and expect == 0:
-            self.made_for_tests(shown, self.filled(reference).partition(":")[2])
+            if command == "set":
+                self.made_for_tests(shown, self.variable, "variable", "paflow_")
+                self.one_of_the_two_texts(number)
+            else:
+                self.made_for_tests(shown, self.filled(reference).partition(":")[2])
             if command.endswith("-co-owner"):
                 self.one_flow_in_both_services(number)
             if command == "update":
@@ -122,12 +132,12 @@ class Run:
             self.version = shown["results"]["plan"].get("if_match") or ""
         return shown
 
-    def made_for_tests(self, shown, flow):
-        """Stops unless a plan names this very flow, and it is one that this project made."""
+    def made_for_tests(self, shown, wanted, what="flow", prefix="paflow-"):
+        """Stops unless a plan names this very flow or variable, and it is one that this project made."""
         target = (shown or {}).get("results", {}).get("plan", {}).get("target", {})
-        named = str(target.get("flow", "")).lower() == flow.lower() != ""
-        if not named or not target.get("name", "").startswith("paflow-"):
-            print("  BAD the flow was not made for tests")
+        named = str(target.get(what, "")).lower() == wanted.lower() != ""
+        if not named or not target.get("name", "").startswith(prefix):
+            print(f"  BAD the {what} was not made for tests")
             self.good = False
             raise Stopped
 
@@ -147,6 +157,21 @@ class Run:
         if said and set(said) == {(self.service_id, self.fill["{flow}"])}:
             return
         print("  BAD the two ids of the flow are not of one flow")
+        self.good = False
+        raise Stopped
+
+    def one_of_the_two_texts(self, number):
+        """Stops when the variable held anything but a text of this project in this step: somebody else changed it since."""
+        held = []
+        for file in self.raw.glob(f"{number:03}-*.json"):
+            exchange = json.loads(file.read_text())
+            if exchange.get("target", "").partition("?")[0].endswith("/environmentvariablevalues"):
+                record = (exchange.get("response") or {}).get("json")
+                rows = record.get("value") if isinstance(record, dict) else None
+                held += [row.get("value") for row in rows] if rows else [None]
+        if held and all(text in tables.VALUE_TEXTS for text in held):
+            return
+        print("  BAD the variable has another value, so somebody else changed it")
         self.good = False
         raise Stopped
 
@@ -194,7 +219,7 @@ def put_back(scenario, run):
             pass
         print("  what the scenario changed is as it was")
     except Stopped:
-        print(f"  BAD look at the flow: it may not be as it was. What it had is in {run.fill['{saved}']}")
+        print(f"  BAD look at what the scenario changed: it may not be as it was. What a flow had is in {run.fill['{saved}']}")
 
 
 class AsItWas(Exception):

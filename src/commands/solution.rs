@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::capability::Need;
 use crate::cli::Outcome;
 use crate::commands::flow::need_dataverse;
+use crate::commands::variable::{self, SetArgs};
 use crate::commands::{default_environment, finish_table, Options, Session, Table, Target};
 use crate::env::Env;
 use crate::error::{PaflowError, Result};
@@ -34,6 +35,11 @@ pub enum ConnrefCommand {
 pub enum EnvvarCommand {
     #[command(about = "List the environment variables, without their values")]
     List(VariablesArgs),
+    #[command(
+        about = "Give an environment variable another value, once a plan that names the flows that \
+                 use it is approved. Only your own flows may use it"
+    )]
+    Set(SetArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -103,8 +109,10 @@ impl ConnrefCommand {
 
 impl EnvvarCommand {
     pub fn need(&self, target: Target) -> Result<Need> {
-        let Self::List(args) = self;
-        need_dataverse(args.place.environment.as_deref(), target)
+        match self {
+            Self::List(args) => need_dataverse(args.place.environment.as_deref(), target),
+            Self::Set(args) => args.need(target, false),
+        }
     }
 }
 
@@ -246,7 +254,10 @@ pub async fn connref(env: &mut Env, options: &Options, command: ConnrefCommand) 
 }
 
 pub async fn envvar(env: &mut Env, options: &Options, command: EnvvarCommand) -> Result<Outcome> {
-    let EnvvarCommand::List(args) = command;
+    let args = match command {
+        EnvvarCommand::List(args) => args,
+        EnvvarCommand::Set(args) => return variable::set(env, options, args, false).await,
+    };
     let headers: &[&str] = match args.show_values {
         true => &["NAME", "TITLE", "TYPE", "SET BY", "MANAGED", "VALUE"],
         false => &["NAME", "TITLE", "TYPE", "SET BY", "MANAGED"],

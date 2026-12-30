@@ -3514,3 +3514,385 @@ async fn w51_a_co_owner_needs_a_row_both_services_and_an_unchanged_flow() {
     assert_eq!(told["error"]["code"], "DigestMismatch");
     assert!(changes(&world.flow).await.is_empty());
 }
+
+const GREETING: &str = "00000000-0000-4000-8000-0000000000f1";
+const GREETING_HERE: &str = "00000000-0000-4000-8000-0000000000f2";
+const VALUES: &str = "/api/data/v9.2/environmentvariablevalues";
+
+/// What this environment has set for the variable: the value and its version.
+fn set_here(value: &str, version: u32) -> Value {
+    json!({"value": [{
+        "@odata.etag": format!("W/\"{version}\""), "environmentvariablevalueid": GREETING_HERE,
+        "_environmentvariabledefinitionid_value": GREETING, "value": value,
+    }]})
+}
+
+fn not_set() -> Value {
+    json!({ "value": [] })
+}
+
+/// A variable of one type, what is set for it at each read, what uses it, and
+/// the rows of those that this account may read.
+async fn variable(
+    access: &str,
+    kind: u32,
+    set: Vec<Value>,
+    uses: &[(u32, &str)],
+    flows: Vec<Value>,
+    response: ResponseTemplate,
+) -> World {
+    let world = match access {
+        "admin-write" => World::at_level_with_scope(&ALL, access, "User").await,
+        _ => World::at_level(&ALL, access).await,
+    };
+    environment(&world, true).await;
+    let definition = json!({"value": [{
+        "environmentvariabledefinitionid": GREETING, "schemaname": "contoso_greeting",
+        "displayname": "Greeting", "type": 100_000_000 + kind, "defaultvalue": "planted-default",
+        "ismanaged": false,
+    }]});
+    let definitions = "/api/data/v9.2/environmentvariabledefinitions";
+    let asked = [("$filter", "schemaname eq 'contoso_greeting'")];
+    answer(&world.dataverse, definitions, &asked, 200, definition).await;
+    reads(
+        &world.dataverse,
+        VALUES,
+        set.into_iter().map(Some).collect(),
+    )
+    .await;
+    let of = |(kind, id): &(u32, &str)| json!({"dependentcomponenttype": kind, "dependentcomponentobjectid": id});
+    let uses: Vec<Value> = uses.iter().map(of).collect();
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)",
+        &[("@id", GREETING), ("@type", "380")],
+        200,
+        json!({ "value": uses }),
+    )
+    .await;
+    let rows = json!({ "value": flows });
+    answer(&world.dataverse, "/api/data/v9.2/workflows", &[], 200, rows).await;
+    takes(&world.dataverse, "POST", VALUES, response.clone()).await;
+    let one = format!("{VALUES}({GREETING_HERE})");
+    takes(&world.dataverse, "PATCH", &one, response).await;
+    world
+}
+
+async fn give(world: &World, administrator: bool, value: &str, more: &[&str], code: i32) -> Value {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("value.txt");
+    std::fs::write(&file, format!("{value}\n")).unwrap();
+    let args = [
+        "envvar",
+        "set",
+        ENVIRONMENT,
+        "contoso_greeting",
+        "--value-file",
+        file.to_str().unwrap(),
+        "--json",
+    ];
+    let admin: &[&str] = if administrator { &["admin"] } else { &[] };
+    document(&world.run(&[admin, &args[..], more].concat()).await, code)
+}
+
+async fn approved_give(world: &World, administrator: bool, value: &str, code: i32) -> Value {
+    let plan = give(world, administrator, value, &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest];
+    give(world, administrator, value, &more, code).await
+}
+
+fn taken() -> ResponseTemplate {
+    ResponseTemplate::new(204)
+}
+
+/// The value itself is among its own dependents and is no user of it.
+const MINE: &[(u32, &str)] = &[(29, FLOW), (381, GREETING_HERE)];
+
+#[tokio::test]
+async fn w52_a_variable_gets_its_value_by_its_version_or_for_the_first_time() {
+    let old = || set_here("planted-old", 7);
+    let new = || set_here("planted-new", 8);
+    let flows = || vec![row(1, 3)];
+    let set = vec![old(), old(), old(), old(), new()];
+    let world = variable("write", 0, set, MINE, flows(), taken()).await;
+    let told = give(&world, false, "planted-new", &["--dry-run"], 0).await;
+    let plan = &told["results"]["plan"];
+    assert_eq!(
+        plan["effects"][1], "1 flow uses it: \"Alpha\" (on).",
+        "{plan}"
+    );
+    // Not even how long it is, since that would tell `yes` from `no`.
+    assert_eq!(plan["body"], json!({"withheld": true}));
+    // Neither value is shown unless somebody asks.
+    assert!(!told.to_string().contains("planted-"), "{told}");
+    let told = give(&world, false, "planted-new", &["--yes"], 3).await;
+    assert_eq!(told["error"]["code"], "DigestRequired");
+    assert!(changes(&world.dataverse).await.is_empty());
+
+    let set = vec![old(), old(), old(), new()];
+    let world = variable("write", 0, set, MINE, flows(), taken()).await;
+    let told = approved_give(&world, false, "planted-new", 0).await;
+    assert_eq!(told["results"]["write"], "applied", "{told}");
+    assert!(!told.to_string().contains("planted-"), "{told}");
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].method.as_str(), "PATCH");
+    assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    assert_eq!(body, json!({"value": "planted-new"}));
+
+    // The first one has no version, and the service refuses a second.
+    let set = vec![not_set(), not_set(), not_set(), new()];
+    let created = ResponseTemplate::new(201).set_body_json(json!({"value": "planted-new"}));
+    let world = variable("write", 0, set, MINE, flows(), created).await;
+    let told = approved_give(&world, false, "planted-new", 0).await;
+    assert_eq!(told["results"]["write"], "applied", "{told}");
+    assert_eq!(told["results"]["answer"]["kind"], "accepted", "{told}");
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].method.as_str(), "POST");
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    let of = format!("/environmentvariabledefinitions({GREETING})");
+    let bound = json!({"value": "planted-new", "EnvironmentVariableDefinitionId@odata.bind": of});
+    assert_eq!(body, bound);
+
+    let world = variable("write", 0, vec![new()], MINE, flows(), taken()).await;
+    let told = give(&world, false, "planted-new", &["--yes"], 0).await;
+    assert_eq!(told["results"]["write"], "not_needed");
+    let more = ["--dry-run", "--show-values"];
+    let told = give(&world, false, "planted-other", &more, 0).await;
+    let target = &told["results"]["plan"]["target"];
+    assert_eq!(target["value now"], "planted-new");
+    assert_eq!(target["new value"], "planted-other");
+    // Whoever looked at the values can approve without showing them again.
+    let digest = |told: &Value| told["results"]["plan"]["digest"].clone();
+    let masked = give(&world, false, "planted-other", &["--dry-run"], 0).await;
+    assert_eq!(digest(&told), digest(&masked));
+    let other = give(&world, false, "planted-third", &["--dry-run"], 0).await;
+    assert_ne!(digest(&other), digest(&masked));
+}
+
+#[tokio::test]
+async fn w52_what_flows_of_others_use_is_for_an_administrator() {
+    let mut strange = row(0, 3);
+    strange["_ownerid_value"] = json!(STRANGER);
+    let hidden: &[(u32, &str)] = &[(29, FLOW), (29, OTHER)];
+    let app: &[(u32, &str)] = &[(29, FLOW), (300, OTHER)];
+    let set = || vec![set_here("planted-old", 7)];
+    for (uses, flows, warned) in [
+        (MINE, vec![strange], "takes the new value"),
+        (hidden, vec![row(1, 3)], "may not read 1"),
+        (app, vec![row(1, 3)], "1 canvas apps"),
+    ] {
+        let world = variable("write", 0, set(), uses, flows.clone(), taken()).await;
+        let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+        assert_eq!(told["error"]["code"], "NotSent");
+        assert!(told.to_string().contains("other people"), "{told}");
+        let world = variable("admin-write", 0, set(), uses, flows, taken()).await;
+        let told = give(&world, true, "planted-new", &["--dry-run"], 0).await;
+        let plan = &told["results"]["plan"];
+        assert!(plan["effects"].to_string().contains("Alpha"), "{plan}");
+        assert!(plan["warnings"].to_string().contains(warned), "{plan}");
+    }
+    let world = variable("write", 0, set(), MINE, vec![row(1, 3)], taken()).await;
+    let told = give(&world, true, "planted-new", &["--dry-run"], 1).await;
+    assert_eq!(told["error"]["code"], "NotSent");
+}
+
+#[tokio::test]
+async fn w52_a_value_that_does_not_fit_or_a_list_in_part_is_a_refusal() {
+    let set = || vec![set_here("5", 7)];
+    let flows = || vec![row(1, 3)];
+    for (kind, value, why) in [
+        (1, "planted-word", "is a number"),
+        (2, "true", "is a boolean"),
+        (3, "{", "is JSON"),
+        (5, "x", "never tried"),
+        (9, "x", "what type it is"),
+        (0, "", "is empty"),
+    ] {
+        let world = variable("write", kind, set(), MINE, flows(), taken()).await;
+        let told = give(&world, false, value, &["--dry-run"], 1).await;
+        let message = told["error"]["message"].to_string();
+        assert!(message.contains(why), "{message}");
+        assert!(!message.contains("planted"), "{message}");
+    }
+    // Two pages of dependents, and the second does not come.
+    let world = variable("admin-write", 0, set(), MINE, flows(), taken()).await;
+    let at = "/api/data/v9.2/RetrieveDependentComponents(ObjectId=@id,ComponentType=@type)";
+    let part =
+        json!({"value": [], "@odata.nextLink": format!("https://{HOST}/api/data/v9.2/gone")});
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(part))
+        .with_priority(1)
+        .mount(&world.dataverse)
+        .await;
+    let told = give(&world, true, "planted-new", &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("in full what uses it"), "{told}");
+}
+
+#[tokio::test]
+async fn w52_what_became_of_a_value_is_what_is_read_back() {
+    let old = || set_here("planted-old", 7);
+    let stale = || {
+        let message = "planted-new is not what I wanted";
+        let body = json!({"error": {"code": "0x80060882", "message": message}});
+        ResponseTemplate::new(412).set_body_json(body)
+    };
+    for (after, response, code, verdict) in [
+        (old(), stale(), 1, "rejected_unchanged"),
+        (old(), taken(), 4, "not_applied"),
+        (set_here("planted-third", 9), stale(), 4, "changed_by_other"),
+        (set_here("planted-new", 9), stale(), 4, "changed_by_other"),
+        (not_set(), taken(), 4, "changed_by_other"),
+    ] {
+        let set = vec![old(), old(), old(), after];
+        let world = variable("write", 0, set, MINE, vec![row(1, 3)], response).await;
+        let told = approved_give(&world, false, "planted-new", code).await;
+        assert_eq!(told["results"]["write"], verdict, "{told}");
+        // The service can repeat the value where it refuses it.
+        assert!(!told.to_string().contains("planted-"), "{told}");
+        assert_eq!(changes(&world.dataverse).await.len(), 1);
+    }
+    // A flow that began to use it since is a part of what was approved.
+    let set = || vec![old()];
+    let world = variable("write", 0, set(), &[], vec![], taken()).await;
+    let plan = give(&world, false, "planted-new", &["--dry-run"], 0).await;
+    let effects = &plan["results"]["plan"]["effects"];
+    assert_eq!(effects[1], "No flow uses it.");
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let world = variable("write", 0, set(), MINE, vec![row(1, 3)], taken()).await;
+    let more = ["--yes", "--expect-digest", digest];
+    let told = give(&world, false, "planted-new", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch");
+    assert!(changes(&world.dataverse).await.is_empty());
+}
+
+#[tokio::test]
+async fn w52_the_value_is_read_from_a_file_and_the_old_one_is_kept() {
+    let old = || set_here("planted-old", 7);
+    let set = vec![old(), old(), old(), set_here("planted-new", 8)];
+    let world = variable("write", 0, set, MINE, vec![row(1, 3)], taken()).await;
+    let told = approved_give(&world, false, "planted-new", 0).await;
+    let copy = told["results"]["saved_copy"].as_str().unwrap();
+    let copy: Value = serde_json::from_slice(&std::fs::read(copy).unwrap()).unwrap();
+    assert_eq!(copy["format"], "paflow-variable-copy/1");
+    assert_eq!(copy["variable"], GREETING);
+    assert_eq!(copy["value"], "planted-old");
+
+    // Without a place for the copy, nothing is sent.
+    let world = variable("write", 0, vec![old()], MINE, vec![row(1, 3)], taken()).await;
+    let plan = give(&world, false, "planted-new", &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let nowhere = world.config_dir().join("nowhere");
+    let nowhere = nowhere.to_str().unwrap();
+    let more = ["--yes", "--expect-digest", digest, "--backup-dir", nowhere];
+    let told = give(&world, false, "planted-new", &more, 1).await;
+    assert_eq!(told["results"]["write"], "not_sent", "{told}");
+    assert!(changes(&world.dataverse).await.is_empty());
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("value.txt");
+    let run = async |bytes: &[u8], code: i32| {
+        std::fs::write(&file, bytes).unwrap();
+        let at = file.to_str().unwrap();
+        let args = ["envvar", "set", ENVIRONMENT, "contoso_greeting"];
+        let more = ["--value-file", at, "--dry-run", "--show-values", "--json"];
+        document(&world.run(&[&args[..], &more].concat()).await, code)
+    };
+    // One line end goes, and no more than one.
+    for (bytes, value) in [
+        (&b"one"[..], "one"),
+        (b"one\n", "one"),
+        (b"one\r\n", "one"),
+        (b" one \n\n", " one \n"),
+    ] {
+        let told = run(bytes, 0).await;
+        assert_eq!(told["results"]["plan"]["target"]["new value"], value);
+    }
+    let large = vec![b'a'; 20_000];
+    for (bytes, why) in [
+        (&b"\xff"[..], "UTF-8"),
+        (b"\xef\xbb\xbfone", "byte order mark"),
+        (b"\n", "is empty"),
+        (&large, "too large"),
+    ] {
+        let told = run(bytes, 1).await;
+        assert!(told["error"]["message"].to_string().contains(why), "{told}");
+    }
+}
+
+#[tokio::test]
+async fn w52_what_dataverse_says_in_two_ways_or_not_at_all_is_a_refusal() {
+    let with = |column: &str, value: Value| {
+        let mut set = set_here("planted-old", 7);
+        set["value"][0][column] = value;
+        set
+    };
+    let mut unsaid = set_here("planted-old", 7);
+    unsaid["value"][0].as_object_mut().unwrap().remove("value");
+    let mut two = set_here("planted-old", 7);
+    let again = two["value"][0].clone();
+    two["value"].as_array_mut().unwrap().push(again);
+    for set in [
+        with("value", json!(5)),
+        with("@odata.etag", json!("*")),
+        with("_environmentvariabledefinitionid_value", json!(OTHER)),
+        unsaid,
+        two,
+    ] {
+        let world = variable("write", 0, vec![set], MINE, vec![row(1, 3)], taken()).await;
+        let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+        assert!(told["results"]["plan"].is_null(), "{told}");
+        assert!(!told.to_string().contains("planted-"), "{told}");
+    }
+    // One flow twice, with two owners, and once without saying what it is.
+    let mut strange = row(1, 3);
+    strange["_ownerid_value"] = json!(STRANGER);
+    let mut vague = strange.clone();
+    vague.as_object_mut().unwrap().remove("category");
+    let set = || vec![set_here("planted-old", 7)];
+    for other in [strange, vague] {
+        let world = variable("write", 0, set(), MINE, vec![row(1, 3), other], taken()).await;
+        let told = give(&world, false, "planted-new", &["--dry-run"], 1).await;
+        assert!(told.to_string().contains("one row twice"), "{told}");
+    }
+    // A code that could be the value is not told either.
+    let body = json!({"error": {"code": "plantedcode", "message": "no"}});
+    let refusal = ResponseTemplate::new(400).set_body_json(body);
+    let world = variable("write", 0, set(), MINE, vec![row(1, 3)], refusal).await;
+    let told = approved_give(&world, false, "plantedcode", 1).await;
+    assert_eq!(told["results"]["write"], "rejected_unchanged", "{told}");
+    assert!(!told.to_string().contains("plantedcode"), "{told}");
+
+    // What could not be read, and is no flow once it can, is another plan.
+    let uses: &[(u32, &str)] = &[(29, OTHER)];
+    let mut classic = row(1, 3);
+    classic["workflowid"] = json!(OTHER);
+    classic["category"] = json!(0);
+    let world = variable("admin-write", 0, set(), uses, vec![], taken()).await;
+    let plan = give(&world, true, "planted-new", &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let world = variable("admin-write", 0, set(), uses, vec![classic], taken()).await;
+    let more = ["--yes", "--expect-digest", digest];
+    let told = give(&world, true, "planted-new", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+
+    // Nor may two of them change places.
+    let uses: &[(u32, &str)] = &[(29, FLOW), (29, OTHER)];
+    let classic = |id: &str| {
+        let mut row = row(1, 3);
+        row["workflowid"] = json!(id);
+        row["category"] = json!(0);
+        vec![row]
+    };
+    let world = variable("admin-write", 0, set(), uses, classic(FLOW), taken()).await;
+    let plan = give(&world, true, "planted-new", &["--dry-run"], 0).await;
+    let digest = plan["results"]["plan"]["digest"].as_str().unwrap();
+    let world = variable("admin-write", 0, set(), uses, classic(OTHER), taken()).await;
+    let more = ["--yes", "--expect-digest", digest];
+    let told = give(&world, true, "planted-new", &more, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch", "{told}");
+}

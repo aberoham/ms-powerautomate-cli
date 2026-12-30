@@ -100,6 +100,7 @@ fn arguments(line: &str, flow: &str, world: &World) -> Vec<String> {
             "contoso-flow" => flow.to_owned(),
             _ if is_out => folder.join("out.json").display().to_string(),
             "flow.json" => folder.join("saved.json").display().to_string(),
+            "value.txt" => folder.join("value.txt").display().to_string(),
             _ => word.to_owned(),
         }
     };
@@ -126,6 +127,7 @@ async fn run(line: &str, flow: &str, world: &World) -> Ran {
         "content": if of_service { content } else { json!({"properties": content}) },
     });
     std::fs::write(world.config_dir().join("saved.json"), saved.to_string()).unwrap();
+    std::fs::write(world.config_dir().join("value.txt"), "hello").unwrap();
     let args = arguments(line, flow, world);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let run = world.run(&args).await;

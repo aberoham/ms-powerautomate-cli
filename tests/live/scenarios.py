@@ -2,7 +2,7 @@
 
 A step is a whole `paflow` command, and the exit code that it should have. `run.py` fills in `{env}`, `{env_name}`,
 `{flow}`, `{flow_name}`, `{solution}`, `{default_env}`, `{bare_flow}`, `{run_flow}`, `{run}`, `{bound_flow}`, `{org}`, the organisation as `org:<host>`, `{digest}`, which is that of the last `--dry-run`, and `{unknown}`, an id that nothing has, `{person}`, the id in Entra of whoever is signed in, `{out}`, a file that is not there yet, `{saved}`, a file that
-stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. A command or an answer that is
+stays until the scenario ends, and `{changed}`, the definition in it with another text in its one `Compose` action: no value of a tenant is in this file. `{variable}` is the variable, and `{first}` and `{second}` are files with the two of `VALUE_TEXTS`. A command or an answer that is
 new here needs its fields in `tables.py` too.
 """
 
@@ -224,6 +224,22 @@ def admin_co_owner(paflow):
     person who is signed in becomes a co-owner of it, and is none afterwards."""
     co_owner(paflow, "add-co-owner")
     co_owner(paflow, "remove-co-owner")
+
+
+def set_to(paflow, file):
+    change = ("envvar", "set", "{env}", "{variable}", "--value-file", file)
+    paflow(*change, "--dry-run")
+    paflow(*change, "--yes", expect=3)
+    paflow(*change, "--yes", "--expect-digest", "{digest}", shows={"write": "applied"})
+    paflow(*change, "--yes", shows={"write": "not_needed"})
+
+
+@scenario(writes=True, undo=lambda paflow: set_to(paflow, "{first}"))
+def envvar_set(paflow):
+    """The variable holds the first of `VALUE_TEXTS`, and holds it again afterwards."""
+    paflow("envvar", "set", "{env}", "{variable}", "--value-file", "{first}", "--yes", shows={"write": "not_needed"})
+    set_to(paflow, "{second}")
+    set_to(paflow, "{first}")
 
 
 @scenario(writes=True)

@@ -1085,6 +1085,19 @@ pub(crate) fn save_copy(
     });
     let mut bytes = serde_json::to_vec_pretty(&copy)?;
     bytes.push(b'\n');
+    let saved = place_copy(env, &bytes, folder)?;
+    if !definition::secrets(&content, &env.redactor).is_empty() {
+        writeln!(
+            env.stderr,
+            "warning: the saved copy holds what looks like a secret"
+        )?;
+    }
+    Ok(saved)
+}
+
+/// Writes a copy under a name of its own and reads it back.
+pub(crate) fn place_copy(env: &Env, bytes: &[u8], folder: Option<PathBuf>) -> Result<PathBuf> {
+    let now = env.clock.now();
     let folder = match folder {
         Some(folder) => folder,
         None => {
@@ -1098,19 +1111,13 @@ pub(crate) fn save_copy(
     let chance: String = chance.iter().map(|byte| format!("{byte:02x}")).collect();
     let name = format!("{}-{chance}.json", now.strftime("%Y%m%dT%H%M%SZ"));
     let mut file = NewFile::create(&folder.join(name), Existing::Keep, LARGEST_COPY)?;
-    file.append(&bytes)?;
+    file.append(bytes)?;
     let saved = file.place()?;
     let whole = std::fs::read(&saved).is_ok_and(|found| found == bytes);
     if !whole {
         return Err(PaflowError::NotSent(
             "the saved copy could not be read back as it was written".to_owned(),
         ));
-    }
-    if !definition::secrets(&content, &env.redactor).is_empty() {
-        writeln!(
-            env.stderr,
-            "warning: the saved copy holds what looks like a secret"
-        )?;
     }
     Ok(saved)
 }

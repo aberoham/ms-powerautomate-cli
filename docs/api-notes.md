@@ -271,6 +271,18 @@ The same path under `scopes/admin` is a 404 that says that no such resource exis
   `XrmApplyUserFailed`, and the type `Team` 400 with `InvalidRequestContent`. `GrantAccess` in Dataverse with read and write alone shows as `CanEdit` too.
 - **What depends on a reference or a variable:** `RetrieveDependentComponents` in Dataverse listed exactly the flows of the test that use one, those
   that are off too. A variable has component type 380. That of a connection reference was looked up by its name in `solutioncomponentdefinitions`.
+- **What depends on one, further** (2026-12-30): the list follows a flow at once when it stops using a reference or starts again. **It is not
+  trimmed:** an application that could read no flow, and was refused the reference itself, still got every dependent, by type and id. The value
+  of a variable is among its dependents, as type 381. Whether canvas apps are listed was not tried.
+- **Setting a variable** (2026-12-30): `POST /environmentvariablevalues` gives a first value (204, or 201 where the row is asked for), and a second row for the same variable is
+  400 `0x80072013`. A `PATCH` with `If-Match` is 204, and 412 `0x80060882` for an old version.
+- **Dataverse does not check a value against the variable's type.** It took `abc` for a number, `maybe` for a boolean and `{` for JSON. Only the
+  length counts: 2000 characters are taken and 2001 are 400 `0x80044331`. An empty text is stored as none. Booleans have `yes` and `no` as defaults.
+  What a flow does with a value of the wrong type was not tried.
+- **A flow that is on takes the new value by itself, but later:** a run 8 seconds after the change still had the old value, and one within
+  about a minute had the new one. The version of the flow's row does not move.
+- **Rebinding a reference** (2026-12-30): `PATCH` of `connectionid` with a connection that does not exist is 400 `0x80040265`, and nothing
+  changes. `null` is 204 and is ignored. Rebinding to another connection that exists was not tried yet.
 - `permissions` gives an id, a type and a role, and no name.
 
 ## The routes for administrators (2026-12-29)

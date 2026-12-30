@@ -55,13 +55,14 @@ REGIONS = ["crm", *(f"crm{number}" for number in (4, 2, 3, 5, 6, 7, 8, 11, 12, 1
 ENVIRONMENT_NAME = "Contoso Dev"
 FLOW_NAME = "Contoso Flow"
 SOLUTION_NAME = "Contoso Solution"
+VARIABLE_NAME = "contoso_greeting"
 ACCOUNT = "alex@contoso.example"
 # Text that is made up, and is taken out before the search for what is left.
 STAND_INS = re.compile("|".join([
     re.escape(tables.CHANGED_TEXT),
     r"(?:(?<![\w+/=-])Default-|(?<=/)Default-)?" + re.escape(MADE_UP) + "[0-9a-f]{2}", re.escape(MADE_UP.replace("-", "")) + "[0-9a-f]{2}",
     r"(?:default)?" + re.escape(MADE_UP.replace("-", "")) + r"\.[0-9a-f]{2}\.environment\.api\.powerplatformusercontent\.com",
-    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
+    re.escape(ENVIRONMENT_NAME), re.escape(FLOW_NAME), re.escape(SOLUTION_NAME), re.escape(VARIABLE_NAME), re.escape(ACCOUNT), r"person\d+@contoso\.example",
     r"contoso(?:\.api)?\.crm\d*\.dynamics\.com", r"service-\d+\.contoso\.example", r"made-up-token-\d+", r"08580{22}\d{3}CU01",
     # What stands between the ids in the path of something below a flow.
     r"/(?:runs|actions|triggers|histories|repetitions|scopeRepetitions)(?=/)",
@@ -116,7 +117,8 @@ class Cleaner:
     def __init__(self, settings):
         self.ids = {settings.client_id: "01", settings.tenant_id: "02", settings.user_id: "11", settings.org_id: "21",
                     settings.env_id: "31", settings.flow_service_id: "36", settings.flow_id: "32", settings.bare_flow_id: "33",
-                    settings.run_flow_id: "34", settings.bound_flow_id: "35", settings.application_id: "13"}
+                    settings.run_flow_id: "34", settings.bound_flow_id: "35", settings.application_id: "13",
+                    settings.variable_id: "37", settings.variable_value_id: "38"}
         self.hosts = {settings.org_host: "crm"}
         self.numbers = {}
         # Each value that was replaced, folded, and what stands for it.
@@ -126,6 +128,7 @@ class Cleaner:
         self.sentences = []
         self.kind_run(settings.run_id, "")
         for real, new in ((settings.env_name, ENVIRONMENT_NAME), (settings.flow_name, FLOW_NAME), (settings.solution_name, SOLUTION_NAME),
+                          (settings.variable_name, VARIABLE_NAME),
                           (settings.account, ACCOUNT)):
             self.note(real, new)
         # Public, so it stands for itself.
@@ -283,6 +286,8 @@ class Cleaner:
 
     def kind_setting(self, text, at):
         """The value of a variable. One such as `no` is a word of every sentence, so it is replaced only here."""
+        if text in tables.VALUE_TEXTS:
+            return text
         return self.kind_name(text, at) if len(text) > 3 else f"value {self.number('setting', text)}"
 
     def kind_run(self, text, at):
@@ -525,6 +530,13 @@ class Cleaner:
         if found:
             made = self.kind_id(found[1], at)
             return made and f"componenttype eq 29 and _solutionid_value eq {made}"
+        found = re.fullmatch(r"schemaname eq '(\w+)'", text)
+        if found:
+            return f"schemaname eq '{self.kind_name(found[1], at)}'"
+        found = re.fullmatch(r"_environmentvariabledefinitionid_value eq (\S+)", text)
+        if found:
+            made = self.kind_id(found[1], at)
+            return made and f"_environmentvariabledefinitionid_value eq {made}"
         made = []
         for part in text.split(" or "):
             column, _, one = part.partition(" eq ")
@@ -548,7 +560,7 @@ class Cleaner:
             own = re.sub(r"(?<!\w)(?:" + "|".join(sorted(tables.CODES)) + r")(?!\w)", " ", own)
             self.sentences.append((at, own))
             # The only numbers that `paflow` says are a status, after `HTTP`, and how long runs are kept.
-            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b|\bin 1 place:", " ", own)
+            plain = re.sub(r"\bHTTP [1-5]\d\d\b|\blast 30 days\b|\bfor 30 days\b|\bin 1 place:|^1 flow uses it: ", " ", own)
             if re.search(r"\d", plain):
                 return self.stop(at, "a number that is not a status")
             if re.search(r"[^\w .,:;()'\"/<>=|_-]", plain):

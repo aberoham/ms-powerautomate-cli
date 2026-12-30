@@ -98,7 +98,12 @@ fn refused(what: &str) -> PaflowError {
     PaflowError::NotSent(format!("the file with the saved definition {what}"))
 }
 
-fn bytes(path: &Path) -> Result<Vec<u8>> {
+/// A file that a person named, up to a size. `refused` says which file it is.
+pub fn read_file(
+    path: &Path,
+    largest: u64,
+    refused: impl Fn(&str) -> PaflowError,
+) -> Result<Vec<u8>> {
     let unreadable = |error: std::io::Error| refused(&format!("could not be read: {error}"));
     // Before it is opened, because opening a pipe would wait.
     if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
@@ -109,17 +114,17 @@ fn bytes(path: &Path) -> Result<Vec<u8>> {
         return Err(refused("is not a file"));
     }
     let mut text = Vec::new();
-    let mut file = file.take(MAX_SAVED_BYTES + 1);
+    let mut file = file.take(largest + 1);
     file.read_to_end(&mut text).map_err(unreadable)?;
-    if text.len() as u64 > MAX_SAVED_BYTES {
-        return Err(refused("is too large to be a saved definition"));
+    if text.len() as u64 > largest {
+        return Err(refused("is too large"));
     }
     Ok(text)
 }
 
 impl SavedDefinition {
     pub fn read(session: &Session, path: &Path) -> Result<Self> {
-        let text = bytes(path)?;
+        let text = read_file(path, MAX_SAVED_BYTES, refused)?;
         let saved = Saved::parse(&text)
             .map_err(|error| refused(&format!("is not one that can be used: {error}")))?;
         // From here on, nothing that is secret in it is printed anywhere.

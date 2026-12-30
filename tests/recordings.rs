@@ -19,7 +19,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use world::{content_host, sent, World, ENVIRONMENT, HOST, OTHER_HOST};
 
 /// What `tests/live/clean.py` puts in the place of the tenant's values.
-const PLACEHOLDERS: [(&str, &str); 13] = [
+const PLACEHOLDERS: [(&str, &str); 14] = [
     ("{org}", "org:contoso.crm.dynamics.com"),
     ("{env}", ENVIRONMENT),
     ("{env_name}", "Contoso Dev"),
@@ -36,11 +36,17 @@ const PLACEHOLDERS: [(&str, &str); 13] = [
     ),
     ("{person}", "00000000-0000-4000-8000-000000000011"),
     ("{unknown}", "00000000-0000-4000-8000-0000000000ff"),
+    ("{variable}", "contoso_greeting"),
 ];
 /// Stands for the path of a saved copy.
 const SAVED: &str = "(saved copy)";
 /// Stands for when a definition was read.
 const READ_AT: &str = "(when it was read)";
+/// What `envvar_set` changes a variable from, and to.
+const VALUE_TEXTS: [(&str, &str); 2] = [
+    ("{first}", "paflow first text"),
+    ("{second}", "paflow second text"),
+];
 /// What `flow_update` puts into the one `Compose` action, as `tests/live/run.py` does.
 const CHANGED_TEXT: &str = "paflow put this here";
 /// The headers that a request must have as recorded, or not at all.
@@ -206,6 +212,7 @@ async fn play(
             "restore",
             "cancel",
             "update",
+            "set",
             "add-co-owner",
             "remove-co-owner",
         ]
@@ -239,9 +246,14 @@ async fn play(
         .map(|arg| {
             let arg = arg.as_str().unwrap().to_owned();
             let fill = |arg: String, (name, value): &(&str, &str)| arg.replace(name, value);
+            let texts = VALUE_TEXTS.iter().fold(arg, |arg, (name, text)| {
+                let path = files.0.path().join(name);
+                std::fs::write(&path, text).unwrap();
+                arg.replace(name, path.to_str().unwrap())
+            });
             PLACEHOLDERS
                 .iter()
-                .fold(arg, fill)
+                .fold(texts, fill)
                 .replace("{digest}", digest)
                 .replace("{out}", out.to_str().unwrap())
                 .replace("{saved}", saved.to_str().unwrap())

@@ -25,7 +25,7 @@ use crate::error::{PaflowError, Result};
 use crate::ids::RunId;
 use crate::output::{error_value, sanitize, Completeness, OutputFormat, OutputOptions, Reason};
 use crate::redact::Redactor;
-use crate::routes::WriteRequest;
+use crate::routes::{Shown, WriteRequest};
 
 /// In every digest, so that one of another version never fits.
 const FORMAT: &str = "paflow.plan/1";
@@ -131,6 +131,11 @@ impl Consequence {
         Self::typed(typed, "the start of the flow's id", unguarded)
     }
 
+    /// Something that several flows use, by its id.
+    pub fn of_shared(id: &str, part: &'static str) -> Result<Self> {
+        Self::typed(id.chars().take(8).collect(), part, false)
+    }
+
     /// The runs of one flow differ at the end. The service refuses a run that
     /// has ended, so nothing else has to guard the request.
     pub fn of_run(id: &RunId) -> Result<Self> {
@@ -199,17 +204,25 @@ impl WritePlan {
         }
     }
 
+    /// Shows more of the target than the digest covers. Only for what an
+    /// option hides or shows, and what the fingerprint or the body holds.
+    pub fn telling(mut self, more: impl IntoIterator<Item = (&'static str, String)>) -> Self {
+        self.target.extend(more);
+        self
+    }
+
     pub fn change(&self) -> &WriteRequest {
         &self.request
     }
 
-    /// The command and the flow, in a few words.
+    /// The command and what it changes, in a few words.
     fn subject(&self) -> String {
         let of = |wanted| {
             let mut found = self.target.iter().filter(|(name, _)| *name == wanted);
             found.next().map(|(_, value)| value.as_str())
         };
-        let id = of("run").or(of("flow")).unwrap_or_default();
+        let id = of("run").or(of("flow")).or(of("variable"));
+        let id = id.unwrap_or_default();
         match of("name") {
             Some(name) => format!("{} of \"{name}\" ({id})", self.command),
             None => format!("{} of {id}", self.command),
@@ -218,8 +231,10 @@ impl WritePlan {
 
     fn body(&self) -> Value {
         let body = &self.request.body;
-        if !self.request.withheld {
-            return serde_json::from_slice(body).unwrap_or_default();
+        match self.request.shown {
+            Shown::Whole => return serde_json::from_slice(body).unwrap_or_default(),
+            Shown::Sized => {}
+            Shown::Not => return json!({ "withheld": true }),
         }
         let hash = Sha256::digest(body);
         let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -276,9 +291,9 @@ impl WritePlan {
             format!("{} {}", request.route.method.as_str(), request.url()),
         ));
         if !request.body.is_empty() {
-            let body = match request.withheld {
-                true => self.body().to_string(),
-                false => String::from_utf8_lossy(&request.body).into_owned(),
+            let body = match request.shown {
+                Shown::Whole => String::from_utf8_lossy(&request.body).into_owned(),
+                _ => self.body().to_string(),
             };
             lines.push(("body", body));
         }
@@ -784,7 +799,11 @@ fn refused(
     kept: Option<&Path>,
 ) -> Result<Outcome> {
     let verdict = Verdict::NotSent;
-    let message = format!("nothing was changed: {error}");
+    let message = match error {
+        // It says so itself.
+        PaflowError::NotSent(_) => error.to_string(),
+        _ => format!("nothing was changed: {error}"),
+    };
     if options.output.format == OutputFormat::Json {
         let results = with_copy(json!({"write": verdict, "plan": plan.document()}), kept);
         let error = error_value(error, &message)["error"].take();

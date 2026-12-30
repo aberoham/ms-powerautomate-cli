@@ -408,11 +408,19 @@ const SAMPLES: &[(&str, &str)] = &[
         "contoso-dev contoso-flow --user 00000000-0000-4000-8000-000000000001",
     ),
     ("admin run list", "contoso-dev contoso-flow"),
+    (
+        "admin envvar set",
+        "contoso-dev contoso_greeting --value-file value.txt",
+    ),
     ("connection list", "contoso-dev"),
     ("solution list", "contoso-dev"),
     ("solution flows", "contoso-dev contoso_core"),
     ("connref list", "contoso-dev"),
     ("envvar list", "contoso-dev"),
+    (
+        "envvar set",
+        "contoso-dev contoso_greeting --value-file value.txt",
+    ),
 ];
 
 /// The same as whole commands, for the tests that take a service away.

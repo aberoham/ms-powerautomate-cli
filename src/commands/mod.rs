@@ -33,6 +33,7 @@ pub mod saved;
 pub mod solution;
 pub mod trigger;
 pub mod update;
+pub mod variable;
 
 /// The global options a command reads, once flags and variables are joined.
 #[derive(Debug, Clone)]

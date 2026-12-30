@@ -149,7 +149,7 @@ class Recorder:
 
     def made_for_tests(self, row):
         inner = row.get("properties") if isinstance(row.get("properties"), dict) else {}
-        names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), row.get("connectionreferencedisplayname"), inner.get("displayName")]
+        names = [row.get("name"), row.get("displayName"), row.get("friendlyname"), row.get("connectionreferencedisplayname"), row.get("displayname"), inner.get("displayName")]
         own = self.environment and self.environment in (str(row.get("id")).lower(), str(row.get("name")).lower())
         return bool(own) or any(isinstance(name, str) and name.startswith("paflow-") for name in names)
 
@@ -170,6 +170,9 @@ class Recorder:
             return
         # Who has a flow is the point of these, and `paflow` asks for one flow, or for people by their ids.
         if re.search(r"/flows/[^/]+/permissions$|/(systemusers|teams)$", path, re.I):
+            return
+        # What uses one variable, and the value of one. `run.py` lets nothing change that others use.
+        if "/RetrieveDependentComponents(" in urllib.parse.unquote(path) or "$filter=_environmentvariabledefinitionid_value eq " in urllib.parse.unquote_plus(query):
             return
         asked = sorted(pair for pair in query.split("&") if "token" not in pair.partition("=")[0].lower())
         seen = self.kinds.setdefault((step, path, *asked), set())
@@ -216,6 +219,8 @@ class Recorder:
         path = urllib.parse.unquote(flow.request.path.partition("?")[0]).lower()
         for change in clean.tables.CHANGES:
             host, ids = places[change.service]
+            if change.command == "set":
+                ids = [named("VARIABLE_VALUE_ID")]
             if change.has_row:
                 # The flow service shares a flow by its own id alone.
                 ids = [named("ENV_ID"), named("FLOW_SERVICE_ID")]

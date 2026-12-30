@@ -326,6 +326,20 @@ List the runs of a flow, whoever owns it. What a run did, only an owner can read
 | `--until <TIME>` | Only runs that started before then |
 | `--limit <N>` | Stop after this many |
 
+## `paflow admin envvar set`
+
+Give an environment variable another value, whoever's flows use it, once a plan that names them is approved
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <VARIABLE>` | The environment, which no default stands in for, and the variable by its name in 'envvar list' |
+| `--value-file <FILE>` | A file that holds the new value as UTF-8 text. One line end at its very end is not a part of the value |
+| `--backup-dir <DIR>` | Save the value that is replaced in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
+| `--show-values` | Show the value that is there and the new one in the plan. One can be a password that somebody put there |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
+
 ## `paflow connection list`
 
 List the connections that are yours or shared with you, and whether each works
@@ -366,6 +380,20 @@ List the environment variables, without their values
 |---|---|
 | `<ENVIRONMENT>` | The environment, by id or exact display name, or org:&lt;host> for a Dataverse organisation; --env and the default stand in for it |
 | `--show-values` | Print the values too. One can be a password that somebody put there |
+
+## `paflow envvar set`
+
+Give an environment variable another value, once a plan that names the flows that use it is approved. Only your own flows may use it
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT> <VARIABLE>` | The environment, which no default stands in for, and the variable by its name in 'envvar list' |
+| `--value-file <FILE>` | A file that holds the new value as UTF-8 text. One line end at its very end is not a part of the value |
+| `--backup-dir <DIR>` | Save the value that is replaced in this folder, which must exist. Without it, the copy goes to 'backups' in the configuration folder |
+| `--show-values` | Show the value that is there and the new one in the plan. One can be a password that somebody put there |
+| `--dry-run` | Show the plan and its digest, and change nothing |
+| `--yes` | Approve the plan without being asked |
+| `--expect-digest <HEX>` | Change something only if the plan is the one with this digest |
 
 ## `paflow doctor`
 

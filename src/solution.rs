@@ -1,7 +1,7 @@
 //! What Dataverse keeps around flows: solutions, connection references and
 //! environment variables. Columns and answers Observed 2026-12-29.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{json, Value};
 
@@ -11,16 +11,19 @@ use crate::error::{PaflowError, Result};
 use crate::flow::{self, Flow, Place, Surface};
 use crate::http::Listing;
 use crate::ids::{Guid, WorkflowId};
+use crate::odata::ODataLiteral;
 use crate::output::{Completeness, Source};
 use crate::routes::{
-    Request, Route, CONNECTION_REFERENCES, FLOW_SHARES, SOLUTIONS, SOLUTION_COMPONENTS, TEAMS,
-    USERS, VARIABLES, VARIABLE_VALUES,
+    is_one_version, Request, Route, CONNECTION_REFERENCES, DEPENDENTS, FLOW_SHARES, SOLUTIONS,
+    SOLUTION_COMPONENTS, TEAMS, USERS, VARIABLES, VARIABLE_VALUES,
 };
 use crate::run::Rows;
 use crate::token::Resource;
 
 /// A flow, a classic workflow or a business rule, as a part of a solution (Docs).
 const WORKFLOW: u32 = 29;
+const VARIABLE_COLUMNS: &str =
+    "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,ismanaged";
 /// So many ids are asked for in one address.
 const CHUNK: usize = 25;
 
@@ -201,6 +204,26 @@ impl Variable {
     }
 }
 
+/// The row that holds what an environment has set for a variable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetValue {
+    pub id: Guid,
+    /// Its version.
+    pub tag: String,
+}
+
+/// What uses a variable or a connection reference.
+#[derive(Debug)]
+pub struct Dependents {
+    pub flows: Vec<Flow>,
+    /// Rows that this account is not shown. They can be flows.
+    pub hidden: Vec<Guid>,
+    /// How many of each other type of component.
+    pub others: BTreeMap<u64, usize>,
+    /// The type and the id of each.
+    pub all: BTreeSet<(u64, String)>,
+}
+
 /// Who has a flow, or was given it, as Dataverse says.
 #[derive(Debug, Clone)]
 pub struct Principal {
@@ -223,7 +246,12 @@ pub struct Organisation<'a> {
 impl<'a> Organisation<'a> {
     pub async fn of(session: &'a Session, place: &Place) -> Result<Self> {
         let host = place.organisation(&session.transport).await?.host;
-        Ok(Self { session, host })
+        Ok(Self::at(session, host))
+    }
+
+    /// Where the organisation was looked up already.
+    pub fn at(session: &'a Session, host: OrgHost) -> Self {
+        Self { session, host }
     }
 
     /// Without what one page repeats of another (R-15).
@@ -330,8 +358,29 @@ impl<'a> Organisation<'a> {
         let mut seen = HashSet::new();
         let mut ids = parts.read(|record| id(record, "objectid"))?;
         ids.retain(|id| seen.insert(id.clone()));
+        let (rows, missing) = self.flows_of(&mut parts, &ids).await?;
+        let missing = missing.len();
+        let covers = "the flows that this solution has as its parts and that your security roles \
+                      let you read";
+        let mut outcome = Self::outcome(&parts, covers);
+        for source in outcome.sources.values_mut() {
+            source.items = Some(rows.len() as u64);
+        }
+        if missing > 0 {
+            // Which of them are flows, nobody can tell from here.
+            outcome = outcome.unresolved(missing as u64);
+            outcome.complete = false;
+        }
+        Ok(Rows { rows, outcome })
+    }
+
+    /// The flows among these rows of the `workflow` table, by name, and which
+    /// of the ids this account was shown nothing for. What was not read to its
+    /// end is told in `parts`, and is in neither.
+    async fn flows_of(&self, parts: &mut Listing, ids: &[Guid]) -> Result<(Vec<Flow>, Vec<Guid>)> {
         let transport = &self.session.transport;
         let mut found = HashSet::new();
+        let (mut seen, mut twice) = (HashSet::new(), false);
         let mut rows = Vec::new();
         let mut asked: Vec<&Guid> = Vec::new();
         for chunk in ids.chunks(CHUNK) {
@@ -341,7 +390,7 @@ impl<'a> Organisation<'a> {
                 .collect();
             let filter = each.join(" or ");
             let listing = flow::workflows(transport, self.host.clone(), &filter, None).await;
-            let mut listing = Self::or_stopped(&mut parts, listing)?;
+            let mut listing = Self::or_stopped(parts, listing)?;
             let read = listing.read(|record| {
                 let id = id(record, "workflowid")?;
                 if !chunk.contains(&id) {
@@ -361,6 +410,8 @@ impl<'a> Organisation<'a> {
                 parts.stopped.clone_from(&listing.stopped);
             }
             for (id, has_kind, flow) in read {
+                // Two need not agree, on who owns it for one.
+                twice |= !seen.insert(id.clone());
                 if has_kind && found.insert(id) {
                     rows.extend(flow);
                 }
@@ -371,19 +422,129 @@ impl<'a> Organisation<'a> {
             }
         }
         rows.sort_by(|one, other| one.name.cmp(&other.name));
-        let missing = asked.iter().filter(|id| !found.contains(**id)).count();
-        let covers = "the flows that this solution has as its parts and that your security roles \
-                      let you read";
-        let mut outcome = Self::outcome(&parts, covers);
-        for source in outcome.sources.values_mut() {
-            source.items = Some(rows.len() as u64);
+        let missing = asked.into_iter().filter(|id| !found.contains(*id));
+        let missing = missing.cloned().collect();
+        if twice && parts.stopped.is_none() {
+            parts.stopped = Some("Dataverse gave one row twice".to_owned());
         }
-        if missing > 0 {
-            // Which of them are flows, nobody can tell from here.
-            outcome = outcome.unresolved(missing as u64);
-            outcome.complete = false;
+        Ok((rows, missing))
+    }
+
+    /// What uses a variable or a connection reference. `kind` is its type as a
+    /// part of a solution, and `own` that of its own value, which does not count.
+    pub async fn dependents(&self, of: &Guid, kind: u32, own: Option<u64>) -> Result<Dependents> {
+        let incomplete = |why: &str| {
+            PaflowError::NotSent(format!("Dataverse did not say in full what uses it: {why}"))
+        };
+        let kind = kind.to_string();
+        let query = [("@id", of.as_str()), ("@type", &*kind)];
+        let mut listing = self.all(&DEPENDENTS, &query).await?;
+        let rows = listing.read(|record| {
+            let kind = record["dependentcomponenttype"].as_u64();
+            let kind = kind.ok_or_else(|| {
+                PaflowError::message("Dataverse did not say what kind of thing uses it")
+            })?;
+            Ok((kind, id(record, "dependentcomponentobjectid")?))
+        })?;
+        if let Some(why) = &listing.stopped {
+            return Err(incomplete(why));
         }
-        Ok(Rows { rows, outcome })
+        let rows: BTreeSet<(u64, String)> = rows
+            .into_iter()
+            .filter(|(kind, _)| Some(*kind) != own)
+            .map(|(kind, id)| (kind, id.as_str().to_owned()))
+            .collect();
+        let is_flow = |kind: u64| kind == u64::from(WORKFLOW);
+        let ids: Vec<Guid> = rows
+            .iter()
+            .filter(|(kind, _)| is_flow(*kind))
+            .filter_map(|(_, id)| Guid::parse(id))
+            .collect();
+        let mut parts = Listing::default();
+        let (flows, hidden) = self.flows_of(&mut parts, &ids).await?;
+        if let Some(why) = &parts.stopped {
+            return Err(incomplete(why));
+        }
+        let mut others = BTreeMap::new();
+        // Classic workflows are in the table of the flows.
+        let classic = ids.len() - flows.len() - hidden.len();
+        if classic > 0 {
+            others.insert(u64::from(WORKFLOW), classic);
+        }
+        for (kind, _) in rows.iter().filter(|(kind, _)| !is_flow(*kind)) {
+            *others.entry(*kind).or_default() += 1;
+        }
+        Ok(Dependents {
+            flows,
+            hidden,
+            others,
+            all: rows,
+        })
+    }
+
+    /// One variable, by its name, and the row that holds what this environment
+    /// has set for it.
+    pub async fn variable(&self, name: &str) -> Result<(Variable, Option<SetValue>)> {
+        let several = |what: &str| {
+            Err(PaflowError::NotSent(format!(
+                "Dataverse did not give {what} in a way that is certain"
+            )))
+        };
+        let filter = format!("schemaname eq {}", ODataLiteral::new(name));
+        let query = [("$select", VARIABLE_COLUMNS), ("$filter", &*filter)];
+        let mut listing = self.all(&VARIABLES, &query).await?;
+        let rows = listing.read(Variable::read)?;
+        if listing.stopped.is_some() || rows.len() > 1 {
+            return several("one variable of that name");
+        }
+        let Some(mut variable) = rows.into_iter().next() else {
+            return Err(PaflowError::NotSent(format!(
+                "no environment variable named \"{name}\" is there that this account may read. \
+                 'paflow envvar list' shows the names"
+            )));
+        };
+        if !variable.name.eq_ignore_ascii_case(name) {
+            return several("the variable of that name");
+        }
+        let of = "_environmentvariabledefinitionid_value";
+        let select = format!("environmentvariablevalueid,value,{of}");
+        let filter = format!("{of} eq {}", variable.id.as_str());
+        let query = [("$select", &*select), ("$filter", &*filter)];
+        let mut listing = self.all(&VARIABLE_VALUES, &query).await?;
+        let rows = listing.read(|record| {
+            if id(record, of)? != variable.id {
+                return Err(PaflowError::message(
+                    "Dataverse answered with the value of another variable",
+                ));
+            }
+            let tag = text(record, "@odata.etag");
+            let tag = tag.ok_or_else(|| {
+                PaflowError::message("Dataverse did not say which version of the value it holds")
+            })?;
+            if !is_one_version(&tag) {
+                return Err(PaflowError::message(
+                    "Dataverse gave a version of the value that names no single one",
+                ));
+            }
+            let value = match record.get("value") {
+                Some(Value::Null) => None,
+                Some(Value::String(value)) => Some(value.clone()),
+                _ => {
+                    return Err(PaflowError::message(
+                        "Dataverse did not say what the value of the variable is",
+                    ))
+                }
+            };
+            Ok((id(record, "environmentvariablevalueid")?, tag, value))
+        })?;
+        if listing.stopped.is_some() || rows.len() > 1 {
+            return several("the value of the variable");
+        }
+        let set = rows.into_iter().next().map(|(id, tag, value)| {
+            variable.value = value;
+            SetValue { id, tag }
+        });
+        Ok((variable, set))
     }
 
     /// The owner of a flow and whomever it is shared with. A name that cannot be
@@ -580,14 +741,7 @@ impl<'a> Organisation<'a> {
 
     /// The definitions, each with what this environment set for it.
     pub async fn variables(&self) -> Result<Rows<Variable>> {
-        let query = [
-            (
-                "$select",
-                "environmentvariabledefinitionid,schemaname,displayname,type,defaultvalue,\
-                 ismanaged",
-            ),
-            ("$orderby", "schemaname"),
-        ];
+        let query = [("$select", VARIABLE_COLUMNS), ("$orderby", "schemaname")];
         let mut listing = self.all(&VARIABLES, &query).await?;
         let mut rows = Self::once(listing.read(Variable::read)?, |row| &row.id);
         let query = [("$select", "value,_environmentvariabledefinitionid_value")];

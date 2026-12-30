@@ -35,7 +35,7 @@ use crate::output::{sanitize, Source, SourceStatus};
 use crate::paging::{Next, Pager};
 use crate::redact::{message_for_people, Redactor};
 use crate::routes::{
-    Form, Method, Paging, Request, Route, Service, SizeParameter, WriteRequest, RUN_CONTENT,
+    Form, Method, Paging, Request, Route, Service, Shown, SizeParameter, WriteRequest, RUN_CONTENT,
 };
 use crate::safety::{Answer, ApprovedWrite, WritePlan};
 use crate::token::{AccessToken, Caller, Resource, TokenProvider};
@@ -632,7 +632,20 @@ impl Transport {
                         body.is_object() && body.get("error").is_none_or(Value::is_null)
                     });
                 let refusal = || {
-                    let refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+                    let mut refusal = self.refusal(route, &host, &reply, Duration::ZERO);
+                    if request.shown == Shown::Not {
+                        // One of Dataverse's own numbers, and nothing that
+                        // could be the value.
+                        let number = refusal.code.strip_prefix("0x");
+                        if !number.is_some_and(|number| {
+                            number.len() == 8 && number.bytes().all(|b| b.is_ascii_hexdigit())
+                        }) {
+                            refusal.code.clear();
+                        }
+                        refusal.message =
+                            "its words are left out, because they could repeat the value"
+                                .to_owned();
+                    }
                     PaflowError::Api(Box::new(refusal))
                 };
                 match reply.status {
