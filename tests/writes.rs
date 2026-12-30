@@ -2600,3 +2600,231 @@ async fn w49_only_a_run_that_is_going_of_the_callers_own_flow_is_cancelled() {
     cancel(&world, &["--yes", "--no-write"], 1).await;
     assert!(changes(&world.flow).await.is_empty());
 }
+
+/// A row whose definition has a connection and something that looks like a
+/// secret, with one more step for each `extra`.
+fn stored(version: u32, extra: &str) -> (Value, Value) {
+    let mut actions = json!({"Say": {"type": "Compose", "runAfter": {}, "inputs": "one"}});
+    if !extra.is_empty() {
+        actions[extra] = json!({"type": "Compose", "runAfter": {}, "inputs": "made-up-value-9"});
+    }
+    let content = json!({"schemaVersion": "1.0.0.0", "properties": {
+        "definition": {"triggers": {}, "actions": actions},
+        "connectionReferences": {"shared_office365": {
+            "api": {"name": "shared_office365"},
+            "connection": {"connectionReferenceLogicalName": "contoso_mail"}}}}});
+    let mut row = row(1, version);
+    row["clientdata"] = json!(content.to_string());
+    (row, content)
+}
+
+/// A file that `flow definition --source dataverse` could have saved.
+fn saved_row(world: &World, content: &Value, change: impl Fn(&mut Value)) -> String {
+    let mut envelope = json!({
+        "format": "paflow.definition/1", "read_at": "2026-01-03T00:00:00Z", "tenant": TENANT,
+        "environment": ENVIRONMENT, "organisation": ORGANISATION,
+        "source": {"surface": "dataverse", "route": "dataverse.workflow"},
+        "ids": {"workflow": FLOW}, "name": "Alpha", "state": "on", "content": content,
+    });
+    change(&mut envelope);
+    let at = world.config_dir().join("edited.json");
+    std::fs::write(&at, envelope.to_string()).unwrap();
+    at.to_str().unwrap().to_owned()
+}
+
+async fn updates(plans: usize, after: Vec<Value>, response: ResponseTemplate) -> World {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut all = vec![Some(stored(7, "").0); 2 * plans];
+    all.extend(after.into_iter().map(Some));
+    reads(&world.dataverse, &row_path(), all).await;
+    takes(&world.dataverse, "PATCH", &row_path(), response).await;
+    world
+}
+
+async fn update(world: &World, file: &str, more: &[&str], code: i32) -> Value {
+    let args = [
+        "flow",
+        "update",
+        ENVIRONMENT,
+        FLOW,
+        "--definition",
+        file,
+        "--json",
+    ];
+    document(&world.run(&[&args[..], more].concat()).await, code)
+}
+
+/// The whole of what is stored is replaced by its version, and what was there is
+/// saved before.
+#[tokio::test]
+async fn w50_a_definition_is_replaced_by_the_version_that_the_plan_was_made_from() {
+    let wanted = stored(8, "More");
+    let world = updates(4, vec![wanted.0.clone()], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &wanted.1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 0).await;
+    let plan = &told["results"]["plan"];
+    let effects = plan["effects"].to_string();
+    assert!(effects.contains("differs in 1 place:"), "{effects}");
+    assert!(
+        effects.contains("adds $.properties.definition.actions.More"),
+        "{effects}"
+    );
+    assert_eq!(
+        plan["target"]["connections"],
+        "shared_office365 (contoso_mail)"
+    );
+    assert!(
+        plan["warnings"].to_string().contains("the flow is on"),
+        "{plan}"
+    );
+    // A definition can hold a secret that nobody recognised.
+    assert_eq!(plan["body"]["withheld"], true);
+    assert!(!told.to_string().contains("made-up-value-9"), "{told}");
+    let told = update(&world, &file, &["--yes"], 3).await;
+    assert_eq!(told["error"]["code"], "DigestRequired");
+    assert!(changes(&world.dataverse).await.is_empty());
+    let approved = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+    let told = update(&world, &file, &approved, 0).await;
+    assert_eq!(told["results"]["write"], "applied");
+    let made = changes(&world.dataverse).await;
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].headers["if-match"], "W/\"7\"");
+    let body: Value = serde_json::from_slice(&made[0].body).unwrap();
+    assert_eq!(
+        body.as_object().unwrap().len(),
+        1,
+        "state and content are separate"
+    );
+    let sent: Value = serde_json::from_str(body["clientdata"].as_str().unwrap()).unwrap();
+    assert_eq!(sent, wanted.1);
+    let kept = copies(&world);
+    assert_eq!(kept.len(), 1);
+    let kept: Value = serde_json::from_slice(&std::fs::read(&kept[0]).unwrap()).unwrap();
+    assert_eq!(kept["definition"]["content"], stored(7, "").1);
+}
+
+/// A plan for a person withholds it too.
+#[tokio::test]
+async fn w50_the_text_of_the_plan_does_not_show_the_definition() {
+    let wanted = stored(8, "More");
+    let world = updates(1, vec![], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &wanted.1, |_| {});
+    let args = [
+        "flow",
+        "update",
+        ENVIRONMENT,
+        FLOW,
+        "--definition",
+        &file,
+        "--dry-run",
+    ];
+    let ran = world.run(&args).await;
+    let ran = format!(
+        "{}{}",
+        ran.captured.stdout.text(),
+        ran.captured.stderr.text()
+    );
+    assert!(ran.contains("withheld"), "{ran}");
+    assert!(!ran.contains("made-up-value-9"), "{ran}");
+}
+
+/// Another version, and a definition that the service finds invalid, both leave
+/// the row as it was (Observed 2026-12-29).
+#[tokio::test]
+async fn w50_a_refused_definition_is_told_apart_from_somebody_elses_change() {
+    let wanted = stored(8, "More").1;
+    let refusal = |status, code| {
+        let body = json!({"error": {"code": code, "message": "no"}});
+        ResponseTemplate::new(status).set_body_json(body)
+    };
+    for (response, after, write) in [
+        (
+            refusal(400, "0x80060467"),
+            stored(7, "").0,
+            "rejected_unchanged",
+        ),
+        (
+            refusal(412, "0x80060882"),
+            stored(9, "Theirs").0,
+            "changed_by_other",
+        ),
+        (
+            ResponseTemplate::new(204),
+            stored(9, "Theirs").0,
+            "changed_by_other",
+        ),
+    ] {
+        let world = updates(3, vec![after], response).await;
+        let file = saved_row(&world, &wanted, |_| {});
+        let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+        let whole = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+        let code = if write == "changed_by_other" { 4 } else { 1 };
+        let told = update(&world, &file, &whole, code).await;
+        assert_eq!(told["results"]["write"], write, "{told}");
+        assert_eq!(changes(&world.dataverse).await.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn w50_only_a_file_of_this_flow_that_keeps_its_connections_is_put_there() {
+    type Change = fn(&mut Value);
+    let uses = "/content/properties/connectionReferences";
+    assert!(stored(7, "").1.pointer(&uses["/content".len()..]).is_some());
+    let cases: [(&str, Change); 7] = [
+        ("another flow", |file| {
+            file["ids"]["workflow"] = json!(OTHER)
+        }),
+        ("another tenant", |file| file["tenant"] = json!(OTHER)),
+        ("another environment", |file| {
+            file["environment"] = json!(OTHER)
+        }),
+        ("--source dataverse", |file| {
+            file["source"]["surface"] = json!("flow-service")
+        }),
+        ("shared_office365", |file| {
+            file["content"]["properties"]["connectionReferences"] = json!({})
+        }),
+        ("shared_office365", |file| {
+            file["content"]["properties"]["connectionReferences"]["shared_office365"]
+                ["connection"]["connectionReferenceLogicalName"] = json!("contoso_other")
+        }),
+        ("no definition", |file| {
+            file["content"]["properties"]["definition"] = Value::Null
+        }),
+    ];
+    for (why, change) in cases {
+        let world = updates(1, vec![], ResponseTemplate::new(204)).await;
+        let file = saved_row(&world, &stored(7, "More").1, change);
+        let told = update(&world, &file, &["--dry-run"], 1).await;
+        let message = told["error"]["message"].as_str().unwrap();
+        assert!(message.contains(why), "{why}: {message}");
+    }
+    // The same definition is no change.
+    let world = updates(1, vec![], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &stored(7, "").1, |_| {});
+    assert_eq!(
+        update(&world, &file, &["--yes"], 0).await["results"]["write"],
+        "not_needed"
+    );
+    // Nothing guards a flow without a row.
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, false).await;
+    reads(&world.flow, &flow_path(), vec![Some(record("Started"))]).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("no row in Dataverse"), "{told}");
+}
+
+/// A managed flow is changed where its solution is made.
+#[tokio::test]
+async fn w50_a_managed_flow_keeps_its_definition() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut managed = stored(7, "").0;
+    managed["ismanaged"] = json!(true);
+    reads(&world.dataverse, &row_path(), vec![Some(managed)]).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("managed"), "{told}");
+}

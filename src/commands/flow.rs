@@ -11,7 +11,8 @@ use crate::cli::Outcome;
 use crate::cloud::PUBLIC;
 use crate::commands::saved::{SavedDefinition, MAX_SAVED_BYTES};
 use crate::commands::{
-    default_environment, enable, finish, finish_table, Options, Session, Table, Target,
+    default_environment, enable, finish, finish_table, update, update::UpdateArgs, Options,
+    Session, Table, Target,
 };
 use crate::config::config_dir;
 use crate::credential::ResourceName;
@@ -52,6 +53,10 @@ pub enum FlowCommand {
     Disable(ChangeArgs),
     #[command(about = "Turn on one flow of your own, after showing a plan. It can run at once")]
     Enable(EnableArgs),
+    #[command(
+        about = "Replace the definition of one flow of your own with a saved one, after showing a plan"
+    )]
+    Update(UpdateArgs),
     #[command(about = "Delete one flow that is off, after showing a plan and saving a copy")]
     Delete(DeleteArgs),
 }
@@ -575,6 +580,7 @@ impl FlowCommand {
             }
             Self::Disable(args)
             | Self::Enable(EnableArgs { change: args, .. })
+            | Self::Update(UpdateArgs { change: args, .. })
             | Self::Delete(DeleteArgs { change: args, .. }) => {
                 need_to_change(&args.read(target)?, false)
             }
@@ -596,6 +602,7 @@ pub async fn run(env: &mut Env, options: &Options, command: FlowCommand) -> Resu
         }
         FlowCommand::Disable(args) => disable(env, options, args, false).await,
         FlowCommand::Enable(args) => enable::enable(env, options, args, false).await,
+        FlowCommand::Update(args) => update::update(env, options, args).await,
         FlowCommand::Delete(args) => delete(env, options, args, false, None).await,
     }
 }
@@ -1030,7 +1037,7 @@ const LARGEST_COPY: u64 = 256 * 1024 * 1024;
 
 /// Writes what is about to be deleted to a new file that only this person can
 /// read, and reads that back. Its name holds nothing of the service.
-fn save_copy(
+pub(crate) fn save_copy(
     env: &mut Env,
     subject: &Subject,
     tenant: Guid,

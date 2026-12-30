@@ -91,11 +91,11 @@ fn listed(steps: &Value) -> Result<Option<Kinds>> {
 
 pub struct SavedDefinition {
     pub file: SavedFile,
-    saved: Saved,
+    pub saved: Saved,
 }
 
 fn refused(what: &str) -> PaflowError {
-    PaflowError::NotSent(format!("the file of --saved-definition {what}"))
+    PaflowError::NotSent(format!("the file with the saved definition {what}"))
 }
 
 fn bytes(path: &Path) -> Result<Vec<u8>> {

@@ -373,6 +373,10 @@ const SAMPLES: &[(&str, &str)] = &[
     ("flow diff", "contoso-dev contoso-flow flow.json"),
     ("flow disable", "contoso-dev contoso-flow"),
     ("flow enable", "contoso-dev contoso-flow"),
+    (
+        "flow update",
+        "contoso-dev contoso-flow --definition flow.json",
+    ),
     ("flow delete", "contoso-dev contoso-flow"),
     ("run list", "contoso-dev contoso-flow"),
     ("run get", "contoso-dev contoso-flow run-1"),
