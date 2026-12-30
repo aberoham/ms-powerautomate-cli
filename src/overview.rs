@@ -38,7 +38,7 @@ pub enum Chosen {
 pub struct Recent {
     pub last: Option<Run>,
     /// Whether others started together with the last one, and not all of them are
-    /// known to have ended as it did.
+    /// known to have ended as it did. One that was not read can even be the last.
     pub mixed: bool,
     pub read: usize,
     /// Those that failed or took too long.
@@ -144,18 +144,20 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
         return Err(PaflowError::message("the list of its runs broke off"));
     }
     let last = last_of(&found.rows)?;
+    let status = |run: &Run| run.course.status;
     let mixed = last.is_some_and(|last| {
-        let with_it = |run: &&Run| {
+        let before = |run: &Run| {
             let both = last.course.start().zip(run.course.start());
-            both.is_some_and(|(last, one)| last.duration_since(one) < TOGETHER)
+            both.map(|(last, one)| last.duration_since(one))
         };
-        let together: Vec<&Run> = found.rows.iter().filter(with_it).collect();
-        // Where all that was read started together, there can be more of them, and
-        // a later one.
-        let cut = found.outcome.limited && together.len() == found.rows.len();
-        cut || together
-            .iter()
-            .any(|run| run.course.status != last.course.status)
+        // One that was not read can have started almost this much after the earliest
+        // that was, and so together with the last one or after it.
+        let cut = found.outcome.limited
+            && found.rows.iter().filter_map(before).max() < Some(TOGETHER * 2);
+        let together = |run: &&Run| before(run).is_some_and(|time| time < TOGETHER);
+        let together: Vec<Status> = found.rows.iter().filter(together).map(status).collect();
+        let alike = |one: &Status| *one == last.course.status && *one != Status::Unknown;
+        cut || together.len() > 1 && !together.iter().all(alike)
     });
     let last = last.cloned();
     let unknown = |run: &&Run| run.course.status == Status::Unknown;

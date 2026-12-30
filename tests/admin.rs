@@ -847,8 +847,11 @@ async fn runs_that_started_together_come_in_any_order() {
     let world = with_runs(200, runs(&[("09.1", good), ("09", "Contoso")])).await;
     let shown = run(&world, &args, 0).await;
     assert_eq!(column(&shown, "recent_runs")[0]["mixed"], true);
+    let world = with_runs(200, runs(&[("09.1", "Contoso"), ("09", "Other")])).await;
+    let shown = run(&world, &args, 0).await;
+    assert_eq!(column(&shown, "recent_runs")[0]["mixed"], true);
     // Eleven at once: the one that was not read can be the last, and have failed.
-    for (oldest, mixed) in [("09", true), ("07", false)] {
+    for (oldest, mixed) in [("09", true), ("08.4", true), ("07", false)] {
         let mut eleven = vec![("09.5", good); 9];
         eleven.extend([(oldest, good), (oldest, failed)]);
         let world = with_runs(200, runs(&eleven)).await;
