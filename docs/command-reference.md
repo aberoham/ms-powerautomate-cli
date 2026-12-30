@@ -33,8 +33,8 @@ List the flows of an environment, as one service or two show them
 | Option | |
 |---|---|
 | `<ENVIRONMENT>` | The environment, by id or exact display name, or org:&lt;host> for a Dataverse organisation; --env and the default stand in for it |
-| `--source <SOURCE>` | Who is asked; by default the first of the three that the sign-in has. all is the flow service and Dataverse, joined |
-| `--state <STATE>` | Only flows in this state, and those whose state is not known |
+| `--source <SOURCE>` | Who is asked; by default the first of the three that the sign-in has. all is the flow service and Dataverse, joined. One of: `service`, `dataverse`, `ppapi`, `all` |
+| `--state <STATE>` | Only flows in this state, and those whose state is not known. One of: `on`, `off`, `suspended` |
 | `--limit <N>` | Stop after this many |
 
 ## `paflow flow get`
@@ -44,7 +44,7 @@ Show one flow: its state, its ids, its owner and what starts it
 | Option | |
 |---|---|
 | `<ENVIRONMENT> <FLOW>` | The environment, which can be left out, and the flow: its exact name, an id, service:&lt;id>, workflow:&lt;id>, unique:&lt;id>, resource:&lt;id>, or its address in the portal |
-| `--source <SOURCE>` | Who is asked |
+| `--source <SOURCE>` | Who is asked. One of: `service`, `dataverse` |
 
 ## `paflow flow definition`
 
@@ -53,7 +53,7 @@ Save the definition of a flow to a file
 | Option | |
 |---|---|
 | `<ENVIRONMENT> <FLOW>` | The environment, which can be left out, and the flow: its exact name, an id, service:&lt;id>, workflow:&lt;id>, unique:&lt;id>, resource:&lt;id>, or its address in the portal |
-| `--source <SOURCE>` | Who is asked |
+| `--source <SOURCE>` | Who is asked. One of: `service`, `dataverse` |
 | `--out <FILE>` | Where to save it. What a maker typed into an action is in it, secrets too |
 | `--force` | Replace the file if it exists |
 | `--raw` | Save the service's answer byte for byte. 'flow diff' does not read that |
@@ -114,11 +114,11 @@ List the runs of a flow, newest first
 | Option | |
 |---|---|
 | `<ENVIRONMENT> <FLOW>` | The environment, which can be left out, and the flow as in 'flow get' |
-| `--status <STATUS>` | Only runs that ended, or stand, like this |
+| `--status <STATUS>` | Only runs that ended, or stand, like this. One of: `succeeded`, `failed`, `running`, `cancelled`, `timed-out`, `waiting`, `suspended`, `aborted`, `skipped` |
 | `--since <TIME>` | Only runs that started then or later: 2026-12-29, 2026-12-29T10:00:00Z, 12h or 7d |
 | `--until <TIME>` | Only runs that started before then |
 | `--limit <N>` | Stop after this many |
-| `--source <SOURCE>` | Who is asked. dataverse and ppapi have a copy that can lack runs, so a list from there exits 4 |
+| `--source <SOURCE>` | Who is asked. dataverse and ppapi have a copy that can lack runs, so a list from there exits 4. One of: `service`, `dataverse`, `ppapi`. Default: `service` |
 | `--accept-lossy` | With a copy: do not exit 4 merely because it can lack runs |
 
 ## `paflow run get`
@@ -235,7 +235,7 @@ List the runs of a flow, whoever owns it. What a run did, only an owner can read
 | Option | |
 |---|---|
 | `<ENVIRONMENT> <FLOW>` | The environment, which can be left out, and the flow as in 'flow get' |
-| `--status <STATUS>` | Only runs that ended, or stand, like this |
+| `--status <STATUS>` | Only runs that ended, or stand, like this. One of: `succeeded`, `failed`, `running`, `cancelled`, `timed-out`, `waiting`, `suspended`, `aborted`, `skipped` |
 | `--since <TIME>` | Only runs that started then or later: 2026-12-29, 2026-12-29T10:00:00Z, 12h or 7d |
 | `--until <TIME>` | Only runs that started before then |
 | `--limit <N>` | Stop after this many |
@@ -288,7 +288,7 @@ Show what this sign-in can do, and how that is known; --env looks at one environ
 | Option | |
 |---|---|
 | `--for <COMMAND>` | Check one command, given in quotes as you would type it, without running it |
-| `--probe <PROBE>` | Read one fixed set of things in an environment and print the shape of the answers, with no name, id or count of yours in it |
+| `--probe <PROBE>` | Read one fixed set of things in an environment and print the shape of the answers, with no name, id or count of yours in it. One of: `flow-list-variants`, `flow-link-fields`, `workflow-kinds`, `workflow-etag`, `clientdata-shape`, `ppapi-flows`, `environment-record`, `run-shape`, `action-shape`, `content-link-hosts`, `flowrun-shape`, `ppapi-runs` |
 | `--flow <FLOW>` | The flow that a probe looks at, named as in 'flow get' |
 | `--run <RUN>` | The run that a probe looks at, by its id from 'run list' |
 
@@ -300,10 +300,10 @@ Sign in, through an app registration of your organisation
 |---|---|
 | `--client-id <ID>` | The application (client) id |
 | `--tenant-id <ID>` | The directory (tenant) id |
-| `--resources <LIST>` | The services to sign in to; all of them by default |
-| `--access <ACCESS>` | What the tool may do |
+| `--resources <LIST>` | The services to sign in to; all of them by default. One of: `flow-service`, `power-platform-api`, `dataverse` |
+| `--access <ACCESS>` | What the tool may do. One of: `read`, `admin-read`, `write`, `admin-write`. Default: `read` |
 | `--certificate <FILE>` | Sign in as the application itself, to read one Dataverse organisation. The PEM file holds its certificate and its private key |
-| `--cloud <CLOUD>` | The cloud |
+| `--cloud <CLOUD>` | The cloud. Default: `public` |
 | `--browser` | Sign in with the browser of this computer, not with a device code |
 | `--dataverse-org <URL>` | The Dataverse organisation to sign in to, such as https://contoso.crm.dynamics.com |
 
@@ -313,7 +313,7 @@ Add a service to a sign-in; this may ask you to sign in again
 
 | Option | |
 |---|---|
-| `<NAME>` | The service |
+| `<NAME>` | The service. One of: `flow-service`, `power-platform-api`, `dataverse` |
 | `--browser` | Sign in with the browser of this computer, not with a device code |
 | `--dataverse-org <URL>` | The Dataverse organisation to sign in to, such as https://contoso.crm.dynamics.com |
 

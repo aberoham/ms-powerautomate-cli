@@ -399,19 +399,20 @@ const SAMPLES: &[(&str, &str)] = &[
     ("envvar list", "contoso-dev"),
 ];
 
-/// The same with what each needs, for the tests that take a service away.
+/// The same as whole commands, for the tests that take a service away.
 #[doc(hidden)]
-pub fn samples() -> Vec<(String, Need)> {
-    let needs = needs(false).into_iter();
-    needs
-        .map(|(name, need)| {
-            let rest = SAMPLES.iter().find(|sample| sample.0 == name);
-            (
-                format!("{name} {}", rest.map_or("", |sample| sample.1)),
-                need,
-            )
-        })
-        .collect()
+pub fn samples() -> Vec<String> {
+    let lines = SAMPLES.iter().map(|(name, rest)| format!("{name} {rest}"));
+    lines.map(|line| line.trim_end().to_owned()).collect()
+}
+
+/// What a whole command needs, for the same tests.
+#[doc(hidden)]
+pub fn needed_by(line: &str) -> Result<Need> {
+    let words = std::iter::once("paflow").chain(line.split(' '));
+    let cli =
+        Cli::try_parse_from(words).map_err(|error| PaflowError::message(error.to_string()))?;
+    cli.command.need(Target::default())
 }
 
 /// `application` is for a sign-in that can name no environment. A command that

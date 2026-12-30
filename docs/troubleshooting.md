@@ -2,11 +2,11 @@
 
 Start with `paflow doctor --env <environment>`. It says what this sign-in can do there, and how that is known. `--verbose` shows which
 service was asked what, with no address, name or content. With `--json`, an error is
-`{"error": {"code": …, "status": …, "message": …}}`, and one that a service gave has `route` and `request_ids` too.
+`{"error": {"code": …, "status": …, "message": …}}`, and one that Power Automate or Dataverse gave has `route` and, when there are any, `request_ids` too.
 
 ## Signing in
 
-The number is in the message.
+The number is usually in the message.
 
 | In the message | Meaning | What to do |
 |---|---|---|
@@ -32,26 +32,26 @@ The number is in the message.
 | `ConsentRequired` | Nobody has agreed to the permission | Send [the request](admin-request.md) |
 | `ResourceNotOnRegistration`, `ResourceNotInTenant` | The registration does not ask for the service, or the tenant does not have it | See the table above |
 | `ClaimsChallenge` | Conditional Access wants a new sign-in | `paflow auth login` |
-| `Unauthorized` | The service refused the token, and a new one too | Sign in again. For Dataverse, ask whether you are a user of the environment |
+| `Unauthorized` | The service refused the token. A read was tried again with a new one, a change was not | Sign in again. For Dataverse, ask whether you are a user of the environment |
 | `CallerNotAccepted` | That request needs a signed-in person, or an application | Use the other kind of sign-in |
 | `NotFoundOrHidden` | It does not exist, it is hidden from you, or it is on the other service | Check the id and the environment. `paflow flow list <environment> --source all` asks both services |
 | `EnvironmentNotFound` | No such environment, or it is hidden from you | `paflow env list` |
 | `NoDataverse` | The environment has no Dataverse, so it has no solutions either | `paflow env get <environment>` shows it |
 | `OtherOrganisation` | The address answered as another Dataverse organisation | Check the environment. Please report it if it stays |
 | `NoFlowAccess` | There is no such flow, or you are not an owner of it or cannot use its connections | Ask its owner. An administrator has `paflow admin flow get` |
-| `AccessDenied` | Refused. The message lists the causes that fit | `paflow doctor --env <environment>` |
-| `PrivilegeDenied` | Your security roles in Dataverse lack a privilege, which the message names | Ask an administrator of the environment |
+| `AccessDenied` | Refused. The message has what the service said, if it said anything | `paflow doctor --env <environment>` |
+| `PrivilegeDenied` | Your security roles in Dataverse lack a privilege. The message names it when the service did | Ask an administrator of the environment |
 | `Throttled` | Too many requests | Wait, and run fewer commands at once |
 | `SolutionBusy` | Another solution operation is running in the environment | Wait and try again |
 | `EndpointWithdrawn` | Microsoft may have withdrawn the route. The flow service is not supported for others | Look for a newer version of `paflow`, and please report it |
 | `Unreachable` | No connection | Check the network. See the note on proxies below |
 | `NotJson` | Something other than data came back, usually a page of a proxy | See the note on proxies below |
 | `ForeignOrigin` | An answer pointed to another host. It was not followed | Please report it, without the address |
-| `TooLarge` | The answer is larger than `paflow` reads | Ask for less, with `--limit` or a filter |
+| `TooLarge` | The contents of a run, or a file that `paflow` writes, passed the limit that the message gives | Look at it in the portal |
 | `TargetExists` | The file exists | Choose another name, or add `--force` |
 | `CredentialLockBusy`, `CredentialLockFailed` | Another `paflow` holds the lock on the sign-in, or the lock could not be made | Try again. Check that you may write to the folder that the message names |
 | `Interrupted` | Ctrl-C | If a change had been sent, look whether it was made |
-| `Unknown` | The service gave a code that `paflow` does not know. `service_code` has it | Please report the code |
+| `Unknown` | The service failed, or answered in a way that `paflow` does not know. `service_code` has its code, if it gave one | Try again later. If it stays, please report the code and the status |
 | `CommandFailed` | Anything else, such as a wrong argument | Read the message |
 
 Of a change ([safety.md](safety.md)):
@@ -67,8 +67,9 @@ Of a change ([safety.md](safety.md)):
 
 ## Exit codes
 
-**4** means that the command finished and its answer is not whole. The answer is printed, and `outcome.reasons` says what is missing. After a
-change it means that reading it back did not show what was asked for. Look before you repeat the command.
+**4** means that the command finished and its answer is not whole. `outcome.reasons` says what is missing. After a
+change, look at `write`, `answer` and `read` in the result: what was sent, what the service said, and what reading it back showed. Without a
+result, for example when it could not be printed, look at the flow. Do not repeat the command before that.
 
 **3** means that nobody approved a change, so nothing was changed.
 
@@ -81,7 +82,7 @@ Dataverse shows. An administrator has `paflow admin flow list`.
 something else.
 
 **There are no runs.** The flow service keeps them for 30 days. Dataverse keeps a copy for some flows, for as long as the environment is set
-to: `paflow run list --source dataverse`.
+to: `paflow run list <environment> <flow> --source dataverse`.
 
 **Behind a proxy that inspects traffic,** give its certificate with `--ca-bundle <file>` or `PAFLOW_CA_BUNDLE`.
 

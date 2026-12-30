@@ -68,4 +68,4 @@ Every request that `paflow` can send to a service, apart from signing in. Made f
 
 | Route | Request | Version | Callers | Pages | Supported | Evidence |
 |---|---|---|---|---|---|---|
-| `run-content.content` | GET `/{signed}` | in the path | person | no | no | Observed 2026-12-29 |
+| `run-content.content` | GET `/{signed}` | none | person | no | no | Observed 2026-12-29 |

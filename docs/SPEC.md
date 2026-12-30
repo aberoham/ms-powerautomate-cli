@@ -1674,7 +1674,8 @@ is a decision for the maintainer (D5).
   expected answers 418 **and fails the test even if the code swallows the 418**. Exact addresses
   are mounted, query included. Tests never use the real credential store.
 - **Consents and personas.** `tests/consents.rs` runs each command that needs a service with each service that it needs missing in
-  turn. It refuses with `SignInNeeded`, or answers in part and exits 4. An administrator's commands are tested in
+  turn, and then with no service that it does not name. It refuses with `SignInNeeded` and names the one that is missing, or answers in
+  part and exits 4. An administrator's commands are tested in
   `tests/admin.rs`, and an application's in `tests/application.rs`. There is no suite that runs each command as each persona, as was
   planned: what a role may see is decided by the service, so such a suite would test its own fixtures. Recordings and live
   sessions show that instead.
