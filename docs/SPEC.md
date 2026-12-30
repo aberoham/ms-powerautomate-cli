@@ -1822,8 +1822,8 @@ person beforehand. That it works was the first thing W.2's live step showed (Q1,
 
 ### After phase 5
 
-The numbers go on from phase 5. "Version 1" is a matter of the reads and the clean-up writes being used on a tenant that was
-not made for tests (section 10). The steps below do not wait for it, and until then every version is a pre-release.
+The numbers go on from phase 5. The steps below do not wait for version 1, and version 1 does not wait for them. Until the reads
+have been used on a tenant that was not made for tests, every version is a pre-release (section 10).
 
 ### Phase 6: finishing what there is
 

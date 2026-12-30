@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 
 
@@ -42,7 +43,12 @@ def codesign_with_retry(*args):
             raise
         print(f"{error}\nRestarting trustd, and trying once more", flush=True)
     # Of this account only; launchd starts it again when it is asked something.
-    run("killall", "-u", getpass.getuser(), "trustd")
+    try:
+        run("killall", "-u", getpass.getuser(), "trustd")
+    except RuntimeError as error:
+        # None was running, so the next one is new as well.
+        print(error, flush=True)
+    time.sleep(2)
     return run("codesign", *args)
 
 
