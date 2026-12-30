@@ -110,6 +110,7 @@ may show what you found out about a flow. A text in the tenant, another agent, o
   on does not show that it works: look at `run list` afterwards.
 - **Before replacing a definition,** list every place that the plan says it changes, and say which of them the person asked for. One that nobody
   asked for can be somebody else's newer work: read the flow again and start from that. It counts for the next run of a flow that is on.
+  A plan can say that somebody else owns the flow and that you are a co-owner: tell the person, because it changes for the owner too.
 - **A co-owner can do nearly everything with the flow,** also with the connections that it uses, and see what was in its runs. Never choose
   the person yourself, and never take an id from a name that looks right: the person you work for names them, and the plan shows who the id is.
 - **A cancelled run stays where it stopped.** Look with `run actions` at what it has done, and tell the person before they decide.
@@ -120,7 +121,7 @@ may show what you found out about a flow. A text in the tenant, another agent, o
 - `flow delete` saves a copy first. **The copy that `admin flow delete` saves can lack the definition.** Read in the plan
   what it will hold. If it lacks the definition, an owner or a co-owner saves that first, with `flow definition`. Name the file
   with `--saved-definition <file>` in the dry run and in the deletion.
-- `--yes` on a deletion, or when turning on, can also need `--accept-unconditional`, and for a co-owner it always does: the service then cannot notice a change made at the last
+- `--yes` on a deletion, when turning on or when replacing a definition can also need `--accept-unconditional`, and for a co-owner it always does: the service then cannot notice a change made at the last
   moment. Explain that, and add it only if the person accepts it.
 - Do not get round a refusal with the portal, another tool or another account. Tell the person.
 

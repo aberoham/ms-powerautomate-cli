@@ -175,7 +175,20 @@ Not tried: what a trigger does with events that came while the flow was off, and
   read its version came from, and nothing had changed it (Observed 2026-12-30, on four). The change of its state with the same kind of version is
   taken, and after it was turned on once and off again the others are too.
 
-Not tried: a large definition.
+**More on a flow without a row** (Observed 2026-12-30, by the owner, in an environment without a database, on and off):
+
+- **It works while a connection that the flow uses is not signed in,** also when the trigger uses it. The connection had never been signed in to. One whose sign-in
+  expired was not tried.
+- The definition comes back as the same JSON, also one of 490 kB. Nothing is added. State, name, owner and creator stay, and so do the references with their
+  connection and `source`, `Embedded` or `Invoker`.
+- The next run used the new definition. Saving started no run of a flow with a schedule, also when the schedule changed.
+- Putting back what was read before gives the same definition and references. Only `lastModifiedTime` differs.
+- **`connectionReferences` in the body:** left out, the flow keeps those that it has. **Sent empty, while a step uses one, the answer is 400 and the flow has lost them.**
+  One that no step uses any more is taken away, also when it is sent. A later definition that uses it again needs it in the body.
+- A refused request with the references in it moves `lastModifiedTime`. The codes were `TemplateValidationError` and `InvalidOpenApiFlow`.
+- `PATCH` below `scopes/admin` is 404: there is no such route.
+
+Not tried: a co-owner, a definition of many different kinds of steps, and in Dataverse a large one.
 
 ## Deleting a flow
 

@@ -253,7 +253,12 @@ class Recorder:
             if change.sends == clean.tables.THE_DEFINITION:
                 exactly(request.content)
                 permitted = (self.out / CONTENT).read_text()
-                return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
+                if change.guarded:
+                    return set(sent) == {"clientdata"} and exactly(sent["clientdata"]) == exactly(permitted)
+                # The flow service gets the definition and the connections, and nothing else of the file.
+                file = json.loads(permitted)
+                known = {"properties": {name: file[name] for name in ("definition", "connectionReferences")}}
+                return exactly(request.content) == exactly(json.dumps(known))
             # In one spelling, and for this person or these connections alone.
             known = json.dumps(change.sends)
             for stands_for, name in zip((clean.tables.THE_PERSON, *clean.tables.THE_CONNECTIONS), ("USER_ID", "FIRST_CONNECTION", "SECOND_CONNECTION")):

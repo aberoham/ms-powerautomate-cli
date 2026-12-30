@@ -372,7 +372,7 @@ the phase in section 11.
 | `run list <env> <flow> [--source service\|dataverse\|ppapi] [--status S] [--since T] [--until T] [--accept-lossy]` | read | F, D, P | 2 |
 | `run get <env> <flow> <run>` | read | F | 2 |
 | `run cancel <env> <flow> <run>` | write | F | 8 |
-| `flow update <env> <flow> --definition FILE` | write | D | 8 |
+| `flow update <env> <flow> --definition FILE` | write | D or F | 8 |
 | `run actions <env> <flow> <run> [--repetitions ACTION]` | read | F | 2 |
 | `run content <env> <flow> <run> <action> [--repetition NAME] --input\|--output --out FILE [--force]` | read | F, C | 2 |
 | `trigger list <env> <flow>`, `trigger history <env> <flow> <trigger>` | read | F | 2 |
@@ -1231,8 +1231,10 @@ otherwise (D3). The contract below is what makes that decision safe enough.
 - **412 is two things.** `0x80060882` is a changed row; `0x80040237` is a duplicate (Docs).
   FlowAgent also guards against a 412 where the tag turns out unchanged. All three are read again
   and none is retried.
-- **No unconditional replacement.** The flow service documents no `If-Match`. A route there that
-  replaces content is not offered until a precondition is shown to work.
+- **An unconditional replacement, for `flow update` alone.** The flow service documents no `If-Match`, and one that named no version of
+  the flow was ignored (Observed 2026-12-29). This rule used to rule the replacement out. It was changed on 2026-12-30: a flow without a row has
+  no other surface, the portal's editor can refuse to save one until unrelated connections are repaired (reported from use, not seen here), and a copy that restores the
+  definition is saved first (Observed). It follows the next rule: a last read, the sentence in the plan, and `--accept-unconditional`.
 - **An unconditional delete, stop or start is offered, and says what it is.** A flow without a row in Dataverse
   exists on the flow service alone, and much of the clean-up is there. For those operations
   the tool reads the flow again as the last thing before sending and stops if the fingerprint
@@ -1241,7 +1243,7 @@ otherwise (D3). The contract below is what makes that decision safe enough.
   for a delete or a start the approval must acknowledge that sentence (`--accept-unconditional` beside
   `--yes`). A stop could turn off a flow someone had just turned on again; a delete could remove
   an edit newer than the saved copy.
-- **Only the caller's own flow.** The owner of the row must be the user that `WhoAmI` names. On the flow service it
+- **Only the caller's own flow,** and for `flow update` also one without a row that the flow service names them a co-owner of. The owner of the row must be the user that `WhoAmI` names. On the flow service it
   is the owner that the record names or, without one, its creator. Someone else's flow, a team's included, is
   changed only by the commands below `admin`, at the access level `admin-write`.
 - **The fingerprint** covers the flow's identifiers, the surface and the evidence that chose it,
@@ -1429,11 +1431,23 @@ plan and in the result.
 
 **`flow update <env> <flow> --definition <file>`** replaces the definition of the caller's own flow. Built 2026-12-29, and run live 2026-12-30.
 
-- **Only a flow with a row,** by a conditional `PATCH` of `clientdata`. It applies at once in both services, also while the flow is on, and the next
+- **A flow with a row is changed there,** by a conditional `PATCH` of `clientdata`. It applies at once in both services, also while the flow is on, and the next
   run uses it. An old version gets 412 with `0x80060882`, and an invalid definition 400 with `0x80060467`, with nothing changed (Observed 2026-12-29).
-- **Not on the flow service.** Its `PATCH` applied with an `If-Match` that named no version of the flow (Observed 2026-12-29), so section 7.2 rules it out.
-- The file is an envelope of section 4.9 from Dataverse, of the same tenant, place and flow. Its `content` is sent whole. The name and the state in it are not.
-- A connection reference that is there must be in the file unchanged. One may be added, and the plan names all that the flow will use.
+- The file is an envelope of section 4.9 from the service that is changed, of the same tenant, place and flow. For Dataverse its `content` is sent whole.
+  The name and the state in it are not.
+- A connection reference that is there must be in the file unchanged. In Dataverse one may be added, and the plan names all that the flow will use.
+- **A flow without a row is changed on the flow service,** by a `PATCH` that nothing guards (section 7.2), with `--accept-unconditional`. Built, and run live 2026-12-30.
+  - The body is the definition of the file and the connection references **as they are in the flow.** They are always sent: a request without them that the service
+    refused with 400 took them from the flow all the same (Observed 2026-12-30).
+  - The file must have the same references, but for how a connection looks. A file in which no step uses one of them any more is refused, because the service then
+    takes it away, also when it is sent (Observed 2026-12-30).
+  - `applied` needs a read with exactly the definition that was sent, and the references, state, name, owner and creator as before. With the definition
+    and another of these it is `partially_applied`. A refused request can move the time of the last change and nothing else (Observed 2026-12-30), and
+    that is `rejected_unchanged`.
+  - **A co-owner may do it** when the flow service's `permissions` name that person with `CanEdit`. The plan says that somebody else owns the flow. A share with a
+    group does not count, because the answer does not tell who is in it. That a co-owner's request is taken is an Assumption: the tenant made for tests has nobody
+    else to own a flow.
+  - **No form for an administrator:** the administrative route answers 404 to a `PATCH` (Observed 2026-12-30).
 - **The plan withholds the body.** It names up to 40 places that change, says how many there are, and gives the size and the SHA-256 of the body.
   The digest covers the body itself.
 - `applied` needs a read with another version and exactly the content that was sent. Dataverse gives the same JSON back (Observed 2026-12-30, for
@@ -1769,6 +1783,7 @@ not be dropped without editing this table.
 | `w51` | A person is made a co-owner, or no longer, by one request that both services are read before and after; somebody who is not plainly known, an answer in part, and a share of another kind are refused |
 | `w52` | A variable is set by its version, or for the first time; the plan names who uses it, and flows of others are for an administrator; a value of the wrong type, a list in part and a missing copy are refusals; no value is shown unasked |
 | `w53` | A reference is bound by its version to a connection that the caller has, that works and is of the same connector; the plan names who uses it, and flows of others are for an administrator |
+| `w54` | A flow without a row gets a definition with the references that it has, only when it was accepted that nothing guards it; a reference lost, a change before the last read, and other references in the file are told or refused; a co-owner may, if the service names them |
 
 ### 9.3 Defects that look present in those projects today
 
@@ -1977,7 +1992,7 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 8: the later writes
 
 Those of section 7.3, one at a time, each when its question is answered: **8.1** `run cancel`. Built. **8.2** `flow enable`, and its form for an
-administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and run live. **8.4** A definition update. Built, and run live. **8.5** Rebinding a reference and setting
+administrator, which undoes `admin flow disable`. Built. **8.3** Co-owners, by an administrator. Built, and run live. **8.4** A definition update. Built, and run live, since 2026-12-30 also for a flow without a row. **8.5** Rebinding a reference and setting
 a variable, if a query is found that lists what depends on them.
 
 ### Phase 9: what is still not known

@@ -388,6 +388,8 @@ CHANGES = [
     Change("enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}/start", None, None, False),
     Change("admin enable", "POST", "flow-service", "/providers/Microsoft.ProcessSimple/scopes/admin/environments/{id}/flows/{id}/start", None, None, False),
     Change("update", "PATCH", "dataverse", "/api/data/v9.2/workflows({id})", {"clientdata": ROW["clientdata"]}, THE_DEFINITION, True),
+    Change("update", "PATCH", "flow-service", "/providers/Microsoft.ProcessSimple/environments/{id}/flows/{id}",
+           {"properties": {"definition": DEFINITION, "connectionReferences": {api: USED_ON_SERVICE for api in APIS}}}, THE_DEFINITION, False),
     *(Change("set", "PATCH", "dataverse", "/api/data/v9.2/environmentvariablevalues({id})", {"value": "setting"}, {"value": text}, True)
       for text in VALUE_TEXTS),
     *(Change("bind", "PATCH", "dataverse", "/api/data/v9.2/connectionreferences({id})", {"connectionid": "connection"}, {"connectionid": one}, True)
@@ -513,9 +515,9 @@ OUTPUT = {
     ("run", "cancel"): WRITE,
     ("flow", "update"): WRITE,
     ("flow", "definition"): {
-        "file": "out", "bytes": "size", "format": {"paflow.definition/1"}, "source": {"dataverse"}, "reference": "reference",
+        "file": "out", "bytes": "size", "format": {"paflow.definition/1"}, "source": {"dataverse", "flow-service"}, "reference": "reference",
         "name": "name", "state": STATES, "possible_secrets": []},
-    ("flow", "diff"): {"same": "flag", "source": {"dataverse"}, "state": "never", "name": "never",
+    ("flow", "diff"): {"same": "flag", "source": {"dataverse", "flow-service"}, "state": "never", "name": "never",
                        "content": [{"path": "place", "change": {"changed"}}]},
     ("flow", "list"): [ONE_FLOW],
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},

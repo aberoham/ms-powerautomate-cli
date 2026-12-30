@@ -623,6 +623,34 @@ class Recording(Folder):
                 addon.Recorder(self.folder, True).request(request)
                 self.assertEqual(passes, not self.killed, body)
 
+    def test_an_update_without_a_row_sends_the_definition_and_the_connections_of_its_file_alone(self):
+        named = {"PAFLOW_LIVE_ORG_HOST": HOST, "PAFLOW_LIVE_FLOW_ID": SETTINGS.flow_id, "PAFLOW_LIVE_TENANT_ID": SETTINGS.tenant_id,
+                 "PAFLOW_LIVE_BARE_FLOW_ID": SETTINGS.bare_flow_id}
+        there = {"definition": {"actions": {"Note": {"type": "Compose", "inputs": "a"}}}, "connectionReferences": {}, "state": "Stopped"}
+        sent = {name: there[name] for name in ("definition", "connectionReferences")}
+        path = "/providers/Microsoft.ProcessSimple/environments/Default-{}/flows/{}".format
+        own = path(SETTINGS.tenant_id, SETTINGS.bare_flow_id)
+        other = {**sent, "definition": {"actions": {}}}
+        with mock.patch.dict(os.environ, named):
+            for body, to, tag, passes in [
+                    ({"properties": sent}, own, "", True),
+                    ({"properties": sent}, own, 'W/"7"', False),
+                    ({"properties": sent}, path(SETTINGS.tenant_id, SETTINGS.flow_id), "", False),
+                    ({"properties": sent}, path(SETTINGS.env_id, SETTINGS.bare_flow_id), "", False),
+                    ({"properties": other}, own, "", False),
+                    ({"properties": {"definition": sent["definition"]}}, own, "", False),
+                    ({"properties": there}, own, "", False),
+                    ({"properties": sent, "name": "x"}, own, "", False)]:
+                (self.folder / addon.CONTENT).write_text(json.dumps(there))
+                (self.folder / addon.PERMIT).write_text(addon.permit_text("update", "flow-service", ""))
+                request = self.flow(tables.HOSTS["flow-service"], "PATCH")
+                request.request.path, request.request.content = to + "?api-version=2016-11-01", json.dumps(body).encode()
+                if tag:
+                    request.request.headers["if-match"] = tag
+                self.killed.clear()
+                addon.Recorder(self.folder, True).request(request)
+                self.assertEqual(passes, not self.killed, (body, to, tag))
+
     def test_an_update_is_permitted_for_the_file_of_its_plan_alone(self):
         seen = []
 

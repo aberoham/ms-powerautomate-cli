@@ -1039,6 +1039,29 @@ pub static STOP_FLOW: WriteRoute = WriteRoute {
     scope: Some("Flows.Manage.All"),
 };
 
+/// Replaces the definition of a flow that no database holds. An `If-Match` is
+/// ignored. A connection reference that is left out is taken from the flow, also
+/// when the request is refused (Observed 2026-12-30).
+pub static CHANGE_FLOW: WriteRoute = WriteRoute {
+    method: Method::Patch,
+    at: Route {
+        name: "flow-service.flow-change",
+        service: Service::FlowService,
+        path: "/providers/Microsoft.ProcessSimple/environments/{env}/flows/{flow}",
+        api_version: Some("2016-11-01"),
+        form: Form::Maker,
+        callers: &[Caller::Delegated],
+        paging: Paging::Single,
+        page_size: None,
+        no_content_is_empty: false,
+        largest_answer: MAX_DEFINITION_BYTES,
+        support: Support::Unsupported,
+        evidence: Evidence::Observed("2026-12-30"),
+    },
+    accepts: &[200],
+    scope: Some("Flows.Manage.All"),
+};
+
 /// Deletes the row of a flow, and the flow with it.
 pub static DELETE_WORKFLOW: WriteRoute = WriteRoute {
     method: Method::Delete,
@@ -1242,6 +1265,7 @@ pub static CANCEL_RUN: WriteRoute = WriteRoute {
 /// Every change that the tool can send.
 pub static ALL_WRITES: &[&WriteRoute] = &[
     &CHANGE_WORKFLOW,
+    &CHANGE_FLOW,
     &SET_VARIABLE,
     &CHANGE_VARIABLE,
     &BIND_REFERENCE,

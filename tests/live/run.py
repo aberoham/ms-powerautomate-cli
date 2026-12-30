@@ -201,7 +201,8 @@ class Run:
 def another_text(saved):
     """A saved definition with `CHANGED_TEXT` in its one `Compose` action."""
     envelope = json.loads(saved)
-    actions = envelope["content"]["properties"]["definition"]["actions"].values()
+    # The flow service has it one level higher.
+    actions = envelope["content"].get("properties", envelope["content"])["definition"]["actions"].values()
     texts = [action for action in actions if action["type"] == "Compose" and isinstance(action["inputs"], str)]
     if len(texts) != 1 or texts[0]["inputs"].casefold() == tables.CHANGED_TEXT.casefold():
         print("  BAD the flow does not have one Compose action with a text of its own")
