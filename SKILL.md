@@ -12,7 +12,7 @@ Nine change something in the tenant: `flow disable`, `flow enable`, `flow update
 ## Start
 
 1. Set these three:
-   - `PAFLOW_NO_WRITE=1` refuses the eight commands above. Their `--dry-run` still works.
+   - `PAFLOW_NO_WRITE=1` refuses the nine commands above. Their `--dry-run` still works.
    - `PAFLOW_NO_INPUT=1` makes a command fail where it would ask.
    - `PAFLOW_WRAP_UNTRUSTED=1` marks, in JSON, the text that somebody else may have written.
 2. `paflow auth list --json`. If `count` is 0, ask the person to run `paflow auth login`. Signing in needs them, and

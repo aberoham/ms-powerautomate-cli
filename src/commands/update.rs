@@ -11,7 +11,7 @@ use clap::Args;
 use serde_json::{json, Map, Value};
 
 use crate::cli::Outcome;
-use crate::commands::flow::{need_to_change, save_copy, state_unknown, ChangeArgs};
+use crate::commands::flow::{need_to_update, save_copy, state_unknown, ChangeArgs};
 use crate::commands::saved::SavedDefinition;
 use crate::commands::{Options, Session};
 use crate::connection;
@@ -83,7 +83,7 @@ pub async fn update(env: &mut Env, options: &Options, args: UpdateArgs) -> Resul
     let approval = &args.change.approval;
     safety::allowed(options, &session.credential, false, approval.dry_run())?;
     let typed = args.change.read(options.target(None))?;
-    need_to_change(&typed, false)?;
+    need_to_update(&typed)?;
     let (target, reference) = typed;
     let tenant = session.credential.tenant_id.clone();
     let plan =

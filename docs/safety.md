@@ -30,7 +30,7 @@ stands between typing such a command and the change.
 | Result | Meaning | Exit |
 |---|---|---|
 | `planned` | `--dry-run`: nothing was changed | 0 |
-| `not_needed` | it was as asked already: off, on, cancelled or, for a restore, not deleted. Nothing was sent | 0 |
+| `not_needed` | it was as asked already: off, on, cancelled, with that definition or, for a restore, not deleted. Nothing was sent | 0 |
 | `applied` | done, and seen in the read afterwards | 0 |
 | `not_sent` | nobody approved it | 3 |
 | `not_sent` | refused before anything was sent, such as for another digest | 1 |

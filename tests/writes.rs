@@ -2905,3 +2905,53 @@ async fn w50_a_flow_that_turns_out_to_be_on_needs_another_approval() {
     }
     assert_ne!(digests[0], digests[1]);
 }
+
+/// Dataverse is no choice here, and `doctor` knows.
+#[tokio::test]
+async fn w50_doctor_says_that_an_update_needs_dataverse() {
+    for (services, status) in [
+        (&ALL[..], "have"),
+        (&["flow-service", "power-platform-api"][..], "missing"),
+    ] {
+        let world = World::at_level(services, "write").await;
+        for flow in [
+            "Alpha".to_owned(),
+            format!("service:{FLOW}"),
+            format!("workflow:{FLOW}"),
+        ] {
+            let whole = format!("flow update Dev {flow} --definition flow.json");
+            let told = document(&world.run(&["doctor", "--for", &whole, "--json"]).await, 0);
+            assert_eq!(told["results"][0]["status"], status, "{told}");
+        }
+    }
+}
+
+/// Another file under the same name is another plan, and so is another content
+/// of it: the digest that was read is not that of what would be sent.
+#[tokio::test]
+async fn w50_a_file_that_changed_after_the_plan_is_not_sent() {
+    let world = updates(3, vec![], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let plan = update(&world, &file, &["--dry-run"], 0).await["results"]["plan"].clone();
+    saved_row(&world, &stored(7, "Other").1, |_| {});
+    let whole = ["--yes", "--expect-digest", plan["digest"].as_str().unwrap()];
+    let told = update(&world, &file, &whole, 1).await;
+    assert_eq!(told["error"]["code"], "DigestMismatch");
+    assert!(changes(&world.dataverse).await.is_empty());
+}
+
+#[tokio::test]
+async fn w50_somebody_elses_flow_and_no_write_are_refused() {
+    let world = World::at_level(&ALL, "write").await;
+    environment(&world, true).await;
+    let mut theirs = stored(7, "").0;
+    theirs["_ownerid_value"] = json!(STRANGER);
+    reads(&world.dataverse, &row_path(), vec![Some(theirs)]).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    let told = update(&world, &file, &["--dry-run"], 1).await;
+    assert!(told.to_string().contains("somebody else"), "{told}");
+    let world = updates(1, vec![], ResponseTemplate::new(204)).await;
+    let file = saved_row(&world, &stored(7, "More").1, |_| {});
+    update(&world, &file, &["--yes", "--no-write"], 1).await;
+    assert!(changes(&world.dataverse).await.is_empty());
+}

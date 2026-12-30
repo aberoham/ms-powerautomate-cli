@@ -578,9 +578,9 @@ impl FlowCommand {
                     .flatten();
                 flow.need(target, source, false)
             }
+            Self::Update(args) => need_to_update(&args.change.read(target)?),
             Self::Disable(args)
             | Self::Enable(EnableArgs { change: args, .. })
-            | Self::Update(UpdateArgs { change: args, .. })
             | Self::Delete(DeleteArgs { change: args, .. }) => {
                 need_to_change(&args.read(target)?, false)
             }
@@ -712,6 +712,21 @@ pub fn need_to_change(
         ENVIRONMENTS,
         &[ResourceName::Dataverse, ResourceName::FlowService],
     ]))
+}
+
+/// A definition is replaced in Dataverse alone, however the flow is named.
+pub fn need_to_update((place, flow): &(EnvironmentRef, FlowRef)) -> Result<Need> {
+    if let EnvironmentRef::Organisation(_) = place {
+        return need_to_change(&(place.clone(), flow.clone()), false);
+    }
+    Ok(Need::Change(match flow::native(flow) {
+        Some(Surface::Service) => &[
+            ENVIRONMENTS,
+            &[ResourceName::FlowService],
+            &[ResourceName::Dataverse],
+        ],
+        _ => &[ENVIRONMENTS, &[ResourceName::Dataverse]],
+    }))
 }
 
 /// `administrator` for the command that takes a flow of anybody.
