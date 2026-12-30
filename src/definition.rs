@@ -362,7 +362,7 @@ fn below(path: &str, name: &str) -> String {
 }
 
 /// As in a JSON string, but for the quotes.
-fn in_a_path(name: &str) -> String {
+pub fn in_a_path(name: &str) -> String {
     let text = Value::from(name).to_string();
     let inside = text[1..text.len() - 1].replace("\\\"", "\"");
     inside.replace('\'', "\\'")

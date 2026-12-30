@@ -223,7 +223,13 @@ pub fn named_in(surface: Surface, raw: &[u8]) -> Option<Vec<String>> {
         let found = Use::read(key, one, surface);
         let connector = found
             .connector
-            .unwrap_or_else(|| format!("{key}, whose connector is not named"));
+            // In the form in which a key that is a secret is known to the redactor.
+            .unwrap_or_else(|| {
+                format!(
+                    "{}, whose connector is not named",
+                    definition::in_a_path(key)
+                )
+            });
         let by: Vec<String> = [found.reference, found.connection]
             .into_iter()
             .flatten()

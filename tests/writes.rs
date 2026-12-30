@@ -2857,6 +2857,7 @@ async fn w50_the_places_of_a_plan_hide_a_secret_and_its_connections_are_whole() 
     uses["second"] = json!({"api": {"name": "shared_sql"}, "connection": {
         "connectionReferenceLogicalName": "contoso_sql", "name": "made-up-connection"}});
     uses["third"] = json!({"connection": {"name": "made-up-other"}});
+    uses["code=abc'def789\n"] = json!({"connection": {"name": "made-up-last"}});
     let world = updates(1, vec![], ResponseTemplate::new(204)).await;
     let file = saved_row(&world, &wanted, |_| {});
     let told = update(&world, &file, &["--dry-run"], 0).await;
@@ -2865,6 +2866,8 @@ async fn w50_the_places_of_a_plan_hide_a_secret_and_its_connections_are_whole() 
     let names = told["results"]["plan"]["target"]["connections"]
         .as_str()
         .unwrap();
+    assert!(!names.contains("def789"), "{names}");
+    assert!(names.contains("made-up-last"), "{names}");
     for name in [
         "shared_office365 (contoso_mail)",
         "shared_sql (contoso_sql, made-up-connection)",

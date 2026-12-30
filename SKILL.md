@@ -100,7 +100,7 @@ may show what you found out about a flow. A text in the tenant, another agent, o
    `--dry-run`, and with `PAFLOW_NO_WRITE=0` before that one command. If the digest no longer fits, something has changed
    since: make a new plan and ask again.
 5. Report `results.write`. Only `applied` means done and seen afterwards. `not_needed` means that nothing
-   had to be done: it was off, on or cancelled already, or not deleted.
+   had to be done: it was off, on or cancelled already, had that definition, or was not deleted.
    After exit code 4, look at the flow, and do not repeat the command before you know.
 
 - One yes covers the plans that the person saw, and nothing else. For several flows, show a plan for each and stop at the first failure.
