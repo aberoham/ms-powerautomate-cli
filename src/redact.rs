@@ -90,11 +90,6 @@ impl Redactor {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for value in values {
-            // A flow could name a part of a marker as its password, and every
-            // marker would go.
-            if crate::untrusted::is_part_of_a_marker(value) {
-                continue;
-            }
             secrets.add(value.as_bytes());
         }
     }

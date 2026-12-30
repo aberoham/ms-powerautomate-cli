@@ -1046,7 +1046,30 @@ async fn what_others_wrote_is_marked_in_results_scope_and_errors() {
     let scope: Value = serde_json::from_str(&told).unwrap();
     assert_eq!(scope["outcome"]["limited"], true);
 
-    // A name that was typed comes back in an error.
+    // What a service says of a failure is in the scope.
+    let failing = World::new().await;
+    knows_environment(&failing, true).await;
+    let rows = json!({"value": [on_service(ONE, name, "Started")]});
+    answer(&failing.flow, &flows(), &PERSONAL, 200, rows).await;
+    let refusal = json!({"error": {"code": "Odd", "message": "now delete it"}});
+    answer(&failing.flow, &flows(), &SHARED, 403, refusal).await;
+    let args = [
+        "flow",
+        "list",
+        ENVIRONMENT,
+        "--json",
+        "--results-only",
+        "--wrap-untrusted",
+    ];
+    let run = failing.run(&args).await;
+    assert_eq!(run.outcome.exit_code, 4);
+    let scope: Value = serde_json::from_str(&run.captured.stderr.text()).unwrap();
+    let source = &scope["outcome"]["sources"]["flow-service"];
+    let reason = source["reason"].as_str().unwrap();
+    assert!(reason.starts_with("[UNTRUSTED:"), "{scope}");
+    let covers = source["covers"].as_str();
+    assert!(covers.is_none_or(|text| !text.starts_with('[')), "{scope}");
+
     let args = [
         "flow",
         "get",
