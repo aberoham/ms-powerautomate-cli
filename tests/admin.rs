@@ -761,7 +761,17 @@ async fn runs_that_cannot_be_relied_on_are_not_told_as_none_or_as_good() {
     let older_first = json!({"value": [run_of(1, 1, good()), run_of(2, 2, good())]});
     let cut = json!({"value": [run_of(1, 2, good())], "nextLink": "https://foreign.contoso.example/more"});
     let args = [&LOOK[..], &["--flow", OTHER, "--flow", THIRD]].concat();
-    for (status, runs) in [(403, json!({})), (200, older_first), (200, cut)] {
+    let mut undated = json!({"value": [run_of(1, 2, good()), run_of(2, 1, good())]});
+    undated["value"][0]["properties"]["startTime"] = Value::Null;
+    let mut malformed = json!({"value": [run_of(1, 2, good()), run_of(2, 1, good())]});
+    malformed["value"][1]["properties"]["startTime"] = json!("contoso");
+    for (status, runs) in [
+        (403, json!({})),
+        (200, older_first),
+        (200, cut),
+        (200, undated),
+        (200, malformed),
+    ] {
         let world = with_runs(status, runs).await;
         let shown = run(&world, &args, 4).await;
         // The flow itself was read.
@@ -821,4 +831,40 @@ async fn a_flow_that_is_named_twice_is_one_row() {
     let judged = "admin flow overview contoso --flow Example";
     let refused = run(&world, &["doctor", "--for", judged], 1).await;
     assert!(refused.to_string().contains("service:<id>"), "{refused}");
+}
+
+#[tokio::test]
+async fn what_the_list_said_of_a_suspended_flow_stays_when_its_record_does_not_say_it() {
+    let world = world("admin-read", false).await;
+    let mut listed = flow(OTHER, None, "Contoso Other", "Suspended");
+    listed["properties"]["flowSuspensionReason"] = json!("Contoso policy");
+    let rows = json!({"value": [listed]});
+    answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await;
+    let one = flow(OTHER, None, "Contoso Other", "Suspended");
+    answer(&world.flow, &at(&format!("/flows/{OTHER}")), &[], 200, one).await;
+    let path = at(&format!("/flows/{OTHER}/runs"));
+    answer(&world.flow, &path, &[], 200, json!({"value": []})).await;
+    let shown = run(&world, &[&LOOK[..], &["--limit", "1"]].concat(), 0).await;
+    assert_eq!(column(&shown, "suspension_reason"), ["Contoso policy"]);
+}
+
+/// Of a list of people that broke off nobody is told, for the rest could name them again.
+#[tokio::test]
+async fn people_from_a_list_that_broke_off_are_not_told() {
+    let world = to_look_over(true).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let users = json!({
+        "value": [{"systemuserid": FLOW, "fullname": "Sam Example", "isdisabled": true,
+            "azureactivedirectoryobjectid": GONE}],
+        "@odata.nextLink": "https://foreign.contoso.example/more",
+    });
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &[], 200, users).await;
+    let shown = run(&world, &[&LOOK[..], &["--flow", OTHER]].concat(), 4).await;
+    let creator = &column(&shown, "creator")[0];
+    assert_eq!(creator, &json!({"name": null, "disabled": null}));
+    let people = &shown["outcome"]["sources"]["dataverse"]["status"];
+    assert_eq!(people, "stopped-early");
+    assert_eq!(column(&shown, "recent_runs")[0]["read"], 10);
 }

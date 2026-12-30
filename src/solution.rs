@@ -749,50 +749,58 @@ impl<'a> Organisation<'a> {
     /// whether the account is disabled. Whom Dataverse does not know, or knows
     /// twice, is left out. With it comes why the reading broke off, if it did.
     pub async fn people(&self, ids: &[Guid]) -> Result<(HashMap<String, Known>, Option<String>)> {
-        let mut stopped = None;
+        let mut known = HashMap::new();
+        for (at, chunk) in ids.chunks(CHUNK).enumerate() {
+            match self.some_people(chunk).await {
+                Ok(Ok(some)) => known.extend(some),
+                Ok(Err(why)) => return Ok((known, Some(why))),
+                Err(error) if at > 0 && error.metadata().0 != "Interrupted" => {
+                    return Ok((known, Some(error.to_string())));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok((known, None))
+    }
+
+    /// Of a list that broke off nobody is told: the rest could have named somebody
+    /// twice. Then there is only why it did.
+    async fn some_people(
+        &self,
+        ids: &[Guid],
+    ) -> Result<std::result::Result<HashMap<String, Known>, String>> {
+        let each: Vec<String> = ids
+            .iter()
+            .map(|id| format!("azureactivedirectoryobjectid eq {}", id.as_str()))
+            .collect();
+        let filter = each.join(" or ");
+        let columns = "systemuserid,fullname,isdisabled,azureactivedirectoryobjectid";
+        let query = [("$select", columns), ("$filter", &*filter)];
+        let listing = self.all(&USERS, &query).await?;
+        if let Some(why) = listing.stopped {
+            return Ok(Err(why));
+        }
         let mut found: HashMap<String, Option<Known>> = HashMap::new();
         // One page can repeat a row of another (R-15).
         let mut seen = HashSet::new();
-        for chunk in ids.chunks(CHUNK) {
-            let each: Vec<String> = chunk
-                .iter()
-                .map(|id| format!("azureactivedirectoryobjectid eq {}", id.as_str()))
-                .collect();
-            let filter = each.join(" or ");
-            let columns = "systemuserid,fullname,isdisabled,azureactivedirectoryobjectid";
-            let query = [("$select", columns), ("$filter", &*filter)];
-            let listing = match self.all(&USERS, &query).await {
-                Ok(listing) => listing,
-                // What was read before stays.
-                Err(error) if !seen.is_empty() && error.metadata().0 != "Interrupted" => {
-                    stopped = Some(error.to_string());
-                    break;
-                }
-                Err(error) => return Err(error),
+        for record in &listing.rows {
+            let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
+                continue;
             };
-            for record in &listing.rows {
-                let Some(entra) = text(record, "azureactivedirectoryobjectid") else {
-                    continue;
-                };
-                if !seen.insert(id(record, "systemuserid")?) {
-                    continue;
-                }
-                let known = Known {
-                    name: text(record, "fullname"),
-                    disabled: record["isdisabled"].as_bool(),
-                };
-                found
-                    .entry(entra.to_ascii_lowercase())
-                    .and_modify(|twice| *twice = None)
-                    .or_insert(Some(known));
+            if !seen.insert(id(record, "systemuserid")?) {
+                continue;
             }
-            if listing.stopped.is_some() {
-                stopped = listing.stopped;
-                break;
-            }
+            let known = Known {
+                name: text(record, "fullname"),
+                disabled: record["isdisabled"].as_bool(),
+            };
+            found
+                .entry(entra.to_ascii_lowercase())
+                .and_modify(|twice| *twice = None)
+                .or_insert(Some(known));
         }
         let once = |(id, known): (String, Option<Known>)| Some((id, known?));
-        Ok((found.into_iter().filter_map(once).collect(), stopped))
+        Ok(Ok(found.into_iter().filter_map(once).collect()))
     }
 
     /// The person whom Entra gives this id, as this organisation knows them.

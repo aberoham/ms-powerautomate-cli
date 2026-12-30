@@ -10,7 +10,7 @@ use crate::admin::{self, cut, Details, Which, PATIENCE};
 use crate::commands::Session;
 use crate::environment::Database;
 use crate::error::{PaflowError, Result};
-use crate::flow::{self, Flow, Place, Surface};
+use crate::flow::{self, Flow, Place, State, Surface};
 use crate::ids::{FlowRef, Guid};
 use crate::inventory::unread;
 use crate::output::{Completeness, Source, SourceStatus};
@@ -64,6 +64,8 @@ pub struct Row {
     /// `None` when they could not be read, which is not the same as no run.
     pub recent: Option<Recent>,
     pub creator: Option<Known>,
+    /// Why it was not read, or not with its runs.
+    pub why: Option<String>,
 }
 
 impl Row {
@@ -107,14 +109,14 @@ async fn recent(session: &Session, place: &Place, flow: &Flow, now: Timestamp) -
     }
     // The newest came first with up to five runs (Observed 2026-12-30). That they always do is an
     // Assumption, and without it the first is not the last.
-    let starts: Vec<Timestamp> = found
-        .rows
-        .iter()
-        .filter_map(|run| run.course.start())
-        .collect();
-    if starts.windows(2).any(|pair| pair[0] < pair[1]) {
+    let starts: Vec<Option<Timestamp>> = found.rows.iter().map(|run| run.course.start()).collect();
+    let in_order = |pair: &[Option<Timestamp>]| {
+        let both = pair[0].zip(pair[1]);
+        both.is_some_and(|(newer, older)| newer >= older)
+    };
+    if !starts.windows(2).all(in_order) {
         return Err(PaflowError::message(
-            "the service did not send the newest runs first, so the last one is not known",
+            "the service did not show that it sent the newest runs first, so the last one is not known",
         ));
     }
     let unknown = |run: &&Run| run.course.status == Status::Unknown;
@@ -146,9 +148,13 @@ async fn fill(
         }
         (None, None) => return Err(PaflowError::FlowNotFound),
     };
-    let (found, details) = admin::find(session, place, reference).await?;
+    let (mut found, details) = admin::find(session, place, reference).await?;
     row.reference = found.reference();
     row.details = Some(details);
+    // What only the list says is not lost.
+    if found.state == State::Suspended && found.reason.is_none() {
+        found.reason = row.flow.take().and_then(|listed| listed.reason);
+    }
     let flow = row.flow.insert(found);
     row.recent = Some(recent(session, place, flow, now).await?);
     Ok(())
@@ -166,6 +172,7 @@ pub async fn read(
         details: None,
         recent: None,
         creator: None,
+        why: None,
     };
     let (mut rows, asked, mut service, limited) = match chosen {
         Chosen::First(count) => {
@@ -217,6 +224,7 @@ pub async fn read(
             Err(error) if error.metadata().0 == "Interrupted" => return Err(error),
             Err(error) => {
                 in_a_row += 1;
+                row.why = Some(error.to_string());
                 failed.get_or_insert(error);
             }
         }
@@ -229,7 +237,9 @@ pub async fn read(
         let missing = rows.iter().filter(|row| row.recent.is_none()).count();
         // A flow named in two ways can have failed once and been read once.
         if missing > 0 {
-            let why = format!("{missing} flows were not read, or not with their runs: {error}");
+            let why = rows.iter().find_map(|row| row.why.clone());
+            let why = why.unwrap_or_else(|| error.to_string());
+            let why = format!("{missing} flows were not read, or not with their runs: {why}");
             cut(&mut service, &why);
         }
     }
@@ -349,6 +359,7 @@ mod tests {
             details: None,
             recent: None,
             creator: None,
+            why: None,
         };
         assert_eq!(row.document()["suspension_reason"], "Contoso policy");
         assert!(row.document()["recent_runs"].is_null());
@@ -370,6 +381,7 @@ mod tests {
                 more: false,
             }),
             creator: None,
+            why: None,
         };
         for rows in [vec![row(false), row(true)], vec![row(true), row(false)]] {
             let kept = once(rows);
