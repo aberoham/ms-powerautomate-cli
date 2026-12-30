@@ -20,9 +20,11 @@ use crate::commands::{
 };
 use crate::credential::ResourceName;
 use crate::env::Env;
-use crate::error::Result;
+use crate::error::{PaflowError, Result};
 use crate::flow::{Place, Surface};
+use crate::ids::FlowRef;
 use crate::output::OutputFormat;
+use crate::overview::{self, Chosen, Recent, KEPT_DAYS, RECENT};
 use crate::run::{Rows, Runs};
 
 #[derive(Debug, Clone, Subcommand)]
@@ -65,6 +67,11 @@ pub enum VariableCommand {
 pub enum FlowCommand {
     #[command(about = "List every flow of an environment, whoever owns it")]
     List(ListArgs),
+    #[command(
+        about = "Show chosen flows with what starts each, its newest runs, and whether Dataverse \
+                 has its creator as disabled"
+    )]
+    Overview(OverviewArgs),
     #[command(about = "Show one flow, whoever owns it")]
     Get(OnlyFlow),
     #[command(about = "List who has a flow, whoever owns it")]
@@ -125,6 +132,45 @@ pub struct ListArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+#[command(group = clap::ArgGroup::new("chosen").required(true).args(["flow", "limit"]))]
+pub struct OverviewArgs {
+    #[arg(
+        help = "The environment, by id or exact display name; --env and the default stand in for it"
+    )]
+    environment: Option<String>,
+    #[arg(
+        long,
+        value_name = "FLOW",
+        help = "One flow, by service:<id>, workflow:<id> or its address in the portal, and not by \
+                name. Can be given many times"
+    )]
+    flow: Vec<String>,
+    #[arg(long, value_name = "N", help = "The first N flows, in the order of 'admin flow list'",
+          value_parser = clap::value_parser!(u32).range(1..))]
+    limit: Option<u32>,
+}
+
+impl OverviewArgs {
+    fn chosen(&self) -> Result<Chosen> {
+        if let Some(limit) = self.limit {
+            return Ok(Chosen::First(limit as usize));
+        }
+        let read = |typed: &String| {
+            match FlowRef::parse(&crate::cloud::PUBLIC, typed)? {
+            // Each name would cost a read of the whole list.
+            FlowRef::Name(_) => Err(PaflowError::message(
+                "here a flow is named by service:<id> or workflow:<id>, as 'paflow admin flow list' \
+                 shows it",
+            )),
+            flow => Ok(flow),
+        }
+        };
+        let these: Result<Vec<_>> = self.flow.iter().map(read).collect();
+        these.map(Chosen::These)
+    }
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct UsesArgs {
     #[arg(
         help = "The environment, by id or exact display name; --env and the default stand in for it"
@@ -153,6 +199,15 @@ impl AdminCommand {
         let place = |environment: &Option<String>| target.choose(environment.as_deref());
         match self {
             Self::Flow(FlowCommand::List(args)) => place(&args.environment).map(|_| SERVICE),
+            Self::Flow(FlowCommand::Overview(args)) => {
+                args.chosen()?;
+                place(&args.environment)?;
+                Ok(Need::Admin(&[
+                    ENVIRONMENTS,
+                    &[ResourceName::FlowService],
+                    &[ResourceName::Dataverse],
+                ]))
+            }
             Self::Flow(FlowCommand::Uses(args)) => {
                 admin::connector(&args.connector)?;
                 place(&args.environment)?;
@@ -184,6 +239,7 @@ impl AdminCommand {
 pub async fn run(env: &mut Env, options: &Options, command: AdminCommand) -> Result<Outcome> {
     match command {
         AdminCommand::Flow(FlowCommand::List(args)) => list(env, options, args).await,
+        AdminCommand::Flow(FlowCommand::Overview(args)) => overview(env, options, args).await,
         AdminCommand::Connref(ReferenceCommand::Bind(args)) => {
             bind::bind(env, options, args, true).await
         }
@@ -327,6 +383,96 @@ async fn list(env: &mut Env, options: &Options, args: ListArgs) -> Result<Outcom
         &json!(results),
         &flows.outcome,
     )
+}
+
+/// The time of the last run, how it ended, and how many of the newest failed.
+fn told(recent: Option<&Recent>) -> [String; 3] {
+    let Some(recent) = recent else {
+        return ["unknown"; 3].map(str::to_owned);
+    };
+    let Some(last) = &recent.last else {
+        return [&*format!("none in {KEPT_DAYS} days"), "", ""].map(str::to_owned);
+    };
+    [
+        last.course.started.clone().unwrap_or_default(),
+        last.course.status.as_str().to_owned(),
+        match recent.unknown {
+            0 => format!("{} of {}", recent.failed, recent.read),
+            unknown => format!("{} of {}, {unknown} unknown", recent.failed, recent.read),
+        },
+    ]
+}
+
+async fn overview(env: &mut Env, options: &Options, args: OverviewArgs) -> Result<Outcome> {
+    let now = env.clock.now();
+    let chosen = args.chosen()?;
+    let mut table = Table::new(
+        options,
+        &[
+            "NAME",
+            "STATE",
+            "TRIGGER",
+            "LAST RUN",
+            "RESULT",
+            "FAILED",
+            "CREATOR",
+            "IN DATAVERSE",
+            "FLOW",
+        ],
+    )?;
+    let (session, place) =
+        open(env, options, args.environment.as_deref(), Surface::Service).await?;
+    let human = options.output.format == OutputFormat::Human;
+    if human {
+        let count = match &chosen {
+            Chosen::These(these) => these.len(),
+            Chosen::First(count) => *count,
+        };
+        writeln!(
+            env.stderr,
+            "note: reading up to {count} flows, two requests each"
+        )?;
+    }
+    let (rows, outcome) = overview::read(&session, &place, chosen, now).await?;
+    for row in &rows {
+        let [last, ended, failed] = told(row.recent.as_ref());
+        let flow = row.flow.as_ref();
+        let state = flow.map_or("unknown", |flow| flow.state.as_str());
+        let triggers = row.details.as_ref().and_then(|told| told.triggers.clone());
+        let id = flow.and_then(|flow| flow.creator_in_entra.as_ref());
+        let name = row.creator.as_ref().and_then(|one| one.name.clone());
+        let account = match row.creator.as_ref().and_then(|one| one.disabled) {
+            Some(true) => "disabled",
+            Some(false) => "enabled",
+            None => "unknown",
+        };
+        table.push(vec![
+            flow.and_then(|flow| flow.name.clone()).unwrap_or_default(),
+            state.to_owned(),
+            triggers.unwrap_or_default().join(", "),
+            last,
+            ended,
+            failed,
+            name.or(id.map(|id| id.as_str().to_owned()))
+                .unwrap_or_default(),
+            account.to_owned(),
+            row.reference.clone(),
+        ]);
+    }
+    if human {
+        writeln!(
+            env.stderr,
+            "note: FAILED counts the newest {RECENT} runs at most. The flow service keeps runs for \
+             {KEPT_DAYS} days, so a flow without one can still be needed, such as once a year"
+        )?;
+    }
+    let results: Vec<Value> = rows.iter().map(overview::Row::document).collect();
+    let title = format!(
+        "{} flows in {}, as an administrator sees them",
+        rows.len(),
+        place.title()
+    );
+    finish_table(env, options, &title, &table, &json!(results), &outcome)
 }
 
 async fn get(env: &mut Env, options: &Options, args: OnlyFlow) -> Result<Outcome> {

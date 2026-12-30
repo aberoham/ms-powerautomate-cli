@@ -13,7 +13,7 @@ specification. No name, address, id or count of the tenant is here.
   so whether a user can consent alone is still open.
 - **Q1, without `Activity.Read.All`** (2026-12-30, an administrator on flows of their own, with a registration made for it). A token with `Flows.Read.All`
   alone read the flows, one flow, its runs, one run, its actions and the history of its trigger. With `Flows.Manage.All` it cancelled a run, and with
-  `User` it read the administrators' lists of flows and runs. The repetitions of a loop were not tried. So `paflow` no longer asks for it.
+  `User` it read the administrators' lists of flows and runs. The repetitions of a loop came with `Flows.Read.All` alone too. So `paflow` no longer asks for it.
 - **What is asked for and not consented to costs the renewal:** a refresh for both, of an account with consent to `Flows.Read.All` alone, was 400 `invalid_grant`,
   `AADSTS65001`. An interactive sign-in that asked for both ended with consent to both, though the registration names one.
 - **Q2, "Allow public client flows" off** (2026-12-30): the browser sign-in and its renewal work.
@@ -122,6 +122,8 @@ An ordinary user's reads, and an administrator turning one flow off and on, with
   `NoActiveEntitlements`: the user has no active entitlements. The flow stayed off. That a licence is what was missing is an assumption. Whether a
   read tells it beforehand, and whether a restore meets the same, was not tried. A co-owner with an ordinary account turned such flows on in Power
   Automate, and one of them read as off for some seconds after that (2026-12-30).
+- **The administrators' list of runs comes newest first,** with `$top` and without (2026-12-30, on the tenant made for tests, flows with up to five runs). That it does
+  so for more, and so that one small page has the last run, is an Assumption, and `admin flow overview` checks the order of what it gets.
 - **Whose connection a run uses** (on the tenant made for tests): `runtimeSource` in Dataverse is `embedded` or `invoker`, and `source` on the flow service `Embedded` or `Invoker`,
   by the administrative route too.
 

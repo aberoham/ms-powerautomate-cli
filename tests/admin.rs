@@ -59,8 +59,9 @@ fn column(listed: &Value, name: &str) -> Vec<Value> {
     rows.iter().map(|row| row[name].clone()).collect()
 }
 
-const COMMANDS: [&[&str]; 5] = [
+const COMMANDS: [&[&str]; 6] = [
     &["admin", "flow", "list", ENVIRONMENT],
+    &["admin", "flow", "overview", ENVIRONMENT, "--limit", "1"],
     &["admin", "flow", "get", ENVIRONMENT, "x"],
     &["admin", "flow", "owners", ENVIRONMENT, "x"],
     &["admin", "flow", "uses", ENVIRONMENT, "--connector", "x"],
@@ -574,4 +575,310 @@ async fn doctor_tells_an_older_administrative_sign_in_to_sign_in_again() {
         all["evidence"].to_string().contains("Sign in again"),
         "{all}"
     );
+}
+
+/// Three flows: one that only fails and whose creator left, one that did not
+/// run, and one that cannot be read.
+async fn to_look_over(database: bool) -> World {
+    let world = world("admin-read", database).await;
+    let one = |id: &str, title: &str, creator: &str| {
+        let mut one = whole(id, None, title);
+        one["properties"]["creator"]["objectId"] = json!(creator);
+        one
+    };
+    let run = |number: u32, status: &str| {
+        json!({"name": format!("0858400000000000000000000{number:04}CU00"), "properties": {
+            "status": status, "startTime": format!("2026-01-01T00:00:{:02}.1234567Z", 59 - number),
+        }})
+    };
+    let mut runs: Vec<Value> = (0..11).map(|number| run(number, "Failed")).collect();
+    runs[1] = run(1, "TimedOut");
+    runs[2] = run(2, "Succeeded");
+    for (id, title, creator, runs) in [
+        (OTHER, "Contoso Other", GONE, runs),
+        (THIRD, "Contoso Third", PERSON, Vec::new()),
+    ] {
+        let flow = one(id, title, creator);
+        answer(&world.flow, &at(&format!("/flows/{id}")), &[], 200, flow).await;
+        let (path, ten) = (at(&format!("/flows/{id}/runs")), [("$top", "10")]);
+        answer(&world.flow, &path, &ten, 200, json!({"value": runs})).await;
+    }
+    answer(
+        &world.flow,
+        &at(&format!("/flows/{NAME}")),
+        &[],
+        404,
+        json!({}),
+    )
+    .await;
+    world
+}
+
+async fn who_they_are(world: &World) {
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let users = json!({"value": [{"systemuserid": FLOW, "fullname": "Sam Example",
+        "isdisabled": true, "azureactivedirectoryobjectid": GONE}]});
+    let mut ids = [GONE, PERSON];
+    ids.sort_unstable();
+    let ids = ids.map(|id| format!("azureactivedirectoryobjectid eq {id}"));
+    let query = [("$filter", &*ids.join(" or "))];
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &query, 200, users).await;
+}
+
+const LOOK: [&str; 4] = ["admin", "flow", "overview", ENVIRONMENT];
+
+#[tokio::test]
+async fn an_overview_tells_the_newest_runs_and_whether_the_creator_is_disabled() {
+    let world = to_look_over(true).await;
+    who_they_are(&world).await;
+    let [other, third] = [OTHER, THIRD].map(|id| format!("service:{id}"));
+    // The same flow twice is one row.
+    let args = [
+        &LOOK[..],
+        &["--flow", &other, "--flow", &third, "--flow", OTHER],
+    ]
+    .concat();
+    let shown = run(&world, &args, 0).await;
+    assert_eq!(column(&shown, "name"), ["Contoso Other", "Contoso Third"]);
+    let runs = column(&shown, "recent_runs");
+    assert_eq!(runs[0]["last"]["status"], "failed");
+    assert_eq!(
+        (&runs[0]["read"], &runs[0]["failed"]),
+        (&json!(10), &json!(9))
+    );
+    assert_eq!(runs[0]["more"], true);
+    assert_eq!(
+        runs[1],
+        json!({"last": null, "read": 0, "failed": 0, "unknown": 0, "more": false, "kept_days": 30})
+    );
+    assert_eq!(column(&shown, "state"), ["on", "on"]);
+    assert_eq!(column(&shown, "triggers")[0], json!(["Recurrence"]));
+    let creators = column(&shown, "creator");
+    assert_eq!(
+        creators[0],
+        json!({"name": "Sam Example", "disabled": true})
+    );
+    assert_eq!(creators[1], json!({"name": null, "disabled": null}));
+    assert_eq!(shown["outcome"]["complete"], true);
+    let reason = shown["outcome"]["sources"]["dataverse"]["reason"].to_string();
+    assert!(reason.contains("of 1 flows"), "{reason}");
+
+    let text = world.run(&args).await.captured;
+    let (table, notes) = (text.stdout.text(), text.stderr.text());
+    for told in [
+        "2026-01-01T00:00:59Z",
+        "9 of 10",
+        "none in 30 days",
+        "Sam Example",
+        "disabled",
+    ] {
+        assert!(table.contains(told), "{told}: {table}");
+    }
+    assert!(notes.contains("can still be needed"), "{notes}");
+}
+
+#[tokio::test]
+async fn an_overview_keeps_what_it_read_and_tells_what_it_did_not() {
+    let [other, missing] = [OTHER, NAME].map(|id| format!("service:{id}"));
+    let world = to_look_over(false).await;
+    let args = [&LOOK[..], &["--flow", &other, "--flow", &missing]].concat();
+    let shown = run(&world, &args, 4).await;
+    assert_eq!(column(&shown, "reference"), [&*other, &*missing]);
+    assert_eq!(column(&shown, "recent_runs")[1], Value::Null);
+    let reason = shown["outcome"]["sources"]["flow-service"]["reason"].to_string();
+    assert!(reason.contains("1 flows were not read"), "{reason}");
+    // Without a database nobody can say who the creators are.
+    let people = &shown["outcome"]["sources"]["dataverse"]["status"];
+    assert_eq!(people, "not-applicable");
+
+    // Where nothing at all was read, that is an error and no table.
+    run(&world, &[&LOOK[..], &["--flow", &missing]].concat(), 1).await;
+
+    // The creators are a part of the view, so it is not whole without them.
+    let world = to_look_over(true).await;
+    answer(
+        &world.dataverse,
+        "/api/data/v9.2/WhoAmI",
+        &[],
+        403,
+        json!({}),
+    )
+    .await;
+    let shown = run(&world, &[&LOOK[..], &["--flow", &other]].concat(), 4).await;
+    assert_eq!(column(&shown, "name"), ["Contoso Other"]);
+}
+
+#[tokio::test]
+async fn an_overview_needs_a_choice_and_takes_no_name() {
+    let world = to_look_over(false).await;
+    let named = run(
+        &world,
+        &[&LOOK[..], &["--flow", "Contoso Other"]].concat(),
+        1,
+    )
+    .await;
+    assert!(named.to_string().contains("admin flow list"), "{named}");
+    let both = [&LOOK[..], &["--flow", OTHER, "--limit", "1"]].concat();
+    for args in [&LOOK[..], &both] {
+        assert_eq!(world.run(args).await.outcome.exit_code, 1);
+    }
+    assert!(sent(&world.flow).await.is_empty());
+
+    let rows = json!({"value": [
+        flow(OTHER, None, "Contoso Other", "Started"), flow(THIRD, None, "Contoso Third", "Started"),
+    ]});
+    answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await;
+    let shown = run(&world, &[&LOOK[..], &["--limit", "1"]].concat(), 0).await;
+    assert_eq!(column(&shown, "name"), ["Contoso Other"]);
+    assert_eq!(shown["outcome"]["limited"], true);
+    // The list, the flow and its runs.
+    assert_eq!(sent(&world.flow).await.len(), 3);
+}
+
+/// One flow whose runs are answered like this.
+async fn with_runs(status: u16, runs: Value) -> World {
+    let world = world("admin-read", false).await;
+    for id in [OTHER, THIRD] {
+        let one = whole(id, None, "Contoso Other");
+        answer(&world.flow, &at(&format!("/flows/{id}")), &[], 200, one).await;
+    }
+    let path = |id: &str| at(&format!("/flows/{id}/runs"));
+    answer(&world.flow, &path(OTHER), &[], status, runs).await;
+    answer(&world.flow, &path(THIRD), &[], 200, json!({"value": []})).await;
+    world
+}
+
+#[tokio::test]
+async fn runs_that_cannot_be_relied_on_are_not_told_as_none_or_as_good() {
+    let run_of = |number: u32, second: u32, status: Value| {
+        json!({"name": format!("0858400000000000000000000{number:04}CU00"), "properties": {
+            "status": status, "startTime": format!("2026-01-01T00:00:{second:02}Z"),
+        }})
+    };
+    let good = || json!("Succeeded");
+    let older_first = json!({"value": [run_of(1, 1, good()), run_of(2, 2, good())]});
+    let cut = json!({"value": [run_of(1, 2, good())], "nextLink": "https://foreign.contoso.example/more"});
+    let args = [&LOOK[..], &["--flow", OTHER, "--flow", THIRD]].concat();
+    let mut undated = json!({"value": [run_of(1, 2, good()), run_of(2, 1, good())]});
+    undated["value"][0]["properties"]["startTime"] = Value::Null;
+    let mut malformed = json!({"value": [run_of(1, 2, good()), run_of(2, 1, good())]});
+    malformed["value"][1]["properties"]["startTime"] = json!("contoso");
+    for (status, runs) in [
+        (403, json!({})),
+        (200, older_first),
+        (200, cut),
+        (200, undated),
+        (200, malformed),
+    ] {
+        let world = with_runs(status, runs).await;
+        let shown = run(&world, &args, 4).await;
+        // The flow itself was read.
+        assert_eq!(column(&shown, "state"), ["on", "on"]);
+        assert_eq!(column(&shown, "recent_runs")[0], Value::Null);
+        assert_eq!(column(&shown, "recent_runs")[1]["read"], 0);
+        let table = world.run(&args).await.captured.stdout.text();
+        assert_eq!(table.matches("none in 30 days").count(), 1, "{table}");
+    }
+    for word in [Value::Null, json!("Contoso")] {
+        let runs = json!({"value": [run_of(2, 2, good()), run_of(1, 1, word)]});
+        let world = with_runs(200, runs).await;
+        let shown = run(&world, &args, 0).await;
+        assert_eq!(column(&shown, "recent_runs")[0]["unknown"], 1);
+        let table = world.run(&args).await.captured.stdout.text();
+        assert!(table.contains("0 of 2, 1 unknown"), "{table}");
+    }
+}
+
+#[tokio::test]
+async fn an_address_from_the_portal_is_of_this_environment_and_is_not_repeated() {
+    let world = to_look_over(false).await;
+    let address = |environment: &str, flow: &str| {
+        let host = "https://make.powerautomate.com";
+        format!("{host}/environments/{environment}/flows/{flow}/details?code=contoso-private")
+    };
+    // Nothing is read for a list that has a flow of somewhere else.
+    let elsewhere = address(THIRD, OTHER);
+    let args = [&LOOK[..], &["--flow", OTHER, "--flow", &elsewhere]].concat();
+    let refused = run(&world, &args, 1).await;
+    assert!(
+        refused.to_string().contains("another environment"),
+        "{refused}"
+    );
+    assert!(sent(&world.flow).await.is_empty());
+
+    // The one that fails is named without the rest of its address.
+    let missing = address(ENVIRONMENT, NAME);
+    let args = [&LOOK[..], &["--flow", &missing, "--flow", OTHER]].concat();
+    let shown = run(&world, &args, 4).await;
+    assert!(!shown.to_string().contains("contoso-private"), "{shown}");
+    assert_eq!(column(&shown, "reference")[0], NAME);
+}
+
+/// One flow under two of its names is one row, and `doctor` refuses what the command does.
+#[tokio::test]
+async fn a_flow_that_is_named_twice_is_one_row() {
+    let world = world("admin-read", false).await;
+    let one = whole(OTHER, Some(FLOW), "Contoso Other");
+    answer(&world.flow, &at(&format!("/flows/{FLOW}")), &[], 200, one).await;
+    let path = at(&format!("/flows/{FLOW}/runs"));
+    answer(&world.flow, &path, &[], 200, json!({"value": []})).await;
+    let [service, workflow] = [format!("service:{FLOW}"), format!("workflow:{FLOW}")];
+    let args = [&LOOK[..], &["--flow", &service, "--flow", &workflow]].concat();
+    let shown = run(&world, &args, 0).await;
+    assert_eq!(column(&shown, "name"), ["Contoso Other"]);
+    let judged = "admin flow overview contoso --flow Example";
+    let refused = run(&world, &["doctor", "--for", judged], 1).await;
+    assert!(refused.to_string().contains("service:<id>"), "{refused}");
+}
+
+#[tokio::test]
+async fn what_the_list_said_of_a_suspended_flow_stays_when_its_record_does_not_say_it() {
+    let world = world("admin-read", false).await;
+    let mut listed = flow(OTHER, None, "Contoso Other", "Suspended");
+    listed["properties"]["flowSuspensionReason"] = json!("Contoso policy");
+    let rows = json!({"value": [listed]});
+    answer(&world.flow, &at("/v2/flows"), &[], 200, rows).await;
+    let one = flow(OTHER, None, "Contoso Other", "Suspended");
+    answer(&world.flow, &at(&format!("/flows/{OTHER}")), &[], 200, one).await;
+    let path = at(&format!("/flows/{OTHER}/runs"));
+    answer(&world.flow, &path, &[], 200, json!({"value": []})).await;
+    let shown = run(&world, &[&LOOK[..], &["--limit", "1"]].concat(), 0).await;
+    assert_eq!(column(&shown, "suspension_reason"), ["Contoso policy"]);
+}
+
+/// Of a list of people that broke off nobody is told, for the rest could name them again.
+#[tokio::test]
+async fn people_from_a_list_that_broke_off_are_not_told() {
+    let world = to_look_over(true).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let users = json!({
+        "value": [{"systemuserid": FLOW, "fullname": "Sam Example", "isdisabled": true,
+            "azureactivedirectoryobjectid": GONE}],
+        "@odata.nextLink": "https://foreign.contoso.example/more",
+    });
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &[], 200, users).await;
+    let shown = run(&world, &[&LOOK[..], &["--flow", OTHER]].concat(), 4).await;
+    let creator = &column(&shown, "creator")[0];
+    assert_eq!(creator, &json!({"name": null, "disabled": null}));
+    let people = &shown["outcome"]["sources"]["dataverse"]["status"];
+    assert_eq!(people, "stopped-early");
+    assert_eq!(column(&shown, "recent_runs")[0]["read"], 10);
+}
+
+#[tokio::test]
+async fn somebody_who_was_not_asked_for_is_not_believed() {
+    let world = to_look_over(true).await;
+    let caller = json!({"OrganizationId": ORGANISATION, "UserId": PERSON});
+    answer(&world.dataverse, "/api/data/v9.2/WhoAmI", &[], 200, caller).await;
+    let users = json!({"value": [{"systemuserid": FLOW, "fullname": "Sam Example",
+        "isdisabled": true, "azureactivedirectoryobjectid": STRANGER}]});
+    let path = "/api/data/v9.2/systemusers";
+    answer(&world.dataverse, path, &[], 200, users).await;
+    let shown = run(&world, &[&LOOK[..], &["--flow", OTHER]].concat(), 4).await;
+    let reason = shown["outcome"]["sources"]["dataverse"]["reason"].to_string();
+    assert!(reason.contains("not asked for"), "{reason}");
 }

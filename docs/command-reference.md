@@ -215,6 +215,16 @@ List every flow of an environment, whoever owns it
 | `--details` | Read each flow by itself too, for what starts it and which connectors it uses |
 | `--limit <N>` | Stop after this many |
 
+## `paflow admin flow overview`
+
+Show chosen flows with what starts each, its newest runs, and whether Dataverse has its creator as disabled
+
+| Option | |
+|---|---|
+| `<ENVIRONMENT>` | The environment, by id or exact display name; --env and the default stand in for it |
+| `--flow <FLOW>` | One flow, by service:&lt;id>, workflow:&lt;id> or its address in the portal, and not by name. Can be given many times |
+| `--limit <N>` | The first N flows, in the order of 'admin flow list' |
+
 ## `paflow admin flow get`
 
 Show one flow, whoever owns it

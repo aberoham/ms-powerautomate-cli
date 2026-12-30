@@ -43,6 +43,7 @@ Add `--json` to each. `<env>` is an id or an exact display name.
 | Which references have no connection? | `paflow connref list <env>` |
 | Which environment variables are there? | `paflow envvar list <env>`, which leaves out the values |
 | Which flows are there, whoever owns them? | `paflow admin flow list <env> [--details]`. `--deleted` lists deleted ones |
+| What could go? | `paflow admin flow overview <env> --flow <flow> [--flow <flow> …]`, or `--limit 20`. No run in 30 days does not prove that a flow is unused |
 | Somebody else's flow, its owners, its runs | `paflow admin flow get`, `paflow admin flow owners`, `paflow admin run list`, each with `<env> <flow>` |
 | Which flows call a connector? | `paflow admin flow uses <env> --connector shared_office365` |
 

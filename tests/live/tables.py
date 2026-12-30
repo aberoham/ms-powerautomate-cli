@@ -170,7 +170,7 @@ ROW = {
 PLATFORM_FLOW = {
     "name": "name", "description": "name", "createdOn": "time", "modifiedOn": "time", "workflowId": "id",
     "resourceId": "id", "stateCode": {"Published", "Draft"}, "statusCode": {"Published", "Draft"},
-    "modernFlowType": {"PowerAutomateFlow"}, "definition": "definition", "createdBy": "id", "modifiedBy": "id",
+    "modernFlowType": {"PowerAutomateFlow"}, "definition": "definition", "createdBy": "id", "modifiedBy": "id", "modifiedOnBehalfBy": "id",
     "ownerId": "id", "owningBusinessUnit": "id", "owningUser": "id",
 }
 # --- Runs. All Observed 2026-12-29, with the flow of `run-flow.json`.
@@ -267,12 +267,13 @@ RIGHTS = {"ReadAccess, WriteAccess", "ReadAccess, WriteAccess, AppendAccess, App
 SHARES = {"@odata.context": "context", "PrincipalAccesses": [{"AccessMask": RIGHTS, "Principal": {
     "@odata.type": {"#Microsoft.Dynamics.CRM.team", "#Microsoft.Dynamics.CRM.systemuser"}, "ownerid": "id"}}]}
 USER_COLUMNS = "systemuserid,fullname,isdisabled,applicationid,azureactivedirectoryobjectid"
+PEOPLE_COLUMNS = "systemuserid,fullname,isdisabled,azureactivedirectoryobjectid"
 TEAM_COLUMNS = "teamid,name,azureactivedirectoryobjectid"
 USER = {"@odata.etag": "etag", "systemuserid": "id", "ownerid": "id", "fullname": "name", "isdisabled": "flag", "applicationid": "id",
         "azureactivedirectoryobjectid": "id"}
 TEAM = {"@odata.etag": "etag", "teamid": "id", "ownerid": "id", "name": "name", "azureactivedirectoryobjectid": "id"}
 VALUE = {"@odata.etag": "etag", "environmentvariablevalueid": "id", "value": "setting", "_environmentvariabledefinitionid_value": "id"}
-CONTEXTS |= {f"systemusers({USER_COLUMNS})", f"teams({TEAM_COLUMNS})", "Microsoft.Dynamics.CRM.RetrieveSharedPrincipalsAndAccessResponse",
+CONTEXTS |= {f"systemusers({USER_COLUMNS})", f"systemusers({PEOPLE_COLUMNS})", f"teams({TEAM_COLUMNS})", "Microsoft.Dynamics.CRM.RetrieveSharedPrincipalsAndAccessResponse",
              f"solutions({SOLUTION_COLUMNS})", "solutioncomponents(objectid)", f"connectionreferences({REFERENCE_COLUMNS})",
              f"environmentvariabledefinitions({VARIABLE_COLUMNS})", f"environmentvariablevalues({VALUE_COLUMNS})",
              f"environmentvariablevalues({ONE_VALUE_COLUMNS})", "dependencies"}
@@ -402,7 +403,7 @@ QUERY = {
     "api-version": {"2016-11-01", "2022-03-01-preview", "2024-10-01"}, "$top": "digits", "$skip": "digits",
     "$skiptoken": "token", "skiptoken": "token", "continuationToken": "token", "skiptokenSourceIndex": "digits",
     "include": {"includeSolutionCloudFlows", "softDeletedFlows"}, "connector": {"msnweather"}, "$select": {COLUMNS, EVERYTHING, RUN_COLUMNS, "flowruntimetoliveinseconds", "eventcode,createdon",
-                                                           SOLUTION_COLUMNS, USER_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS, ONE_VALUE_COLUMNS, TYPE_COLUMNS},
+                                                           SOLUTION_COLUMNS, USER_COLUMNS, PEOPLE_COLUMNS, TEAM_COLUMNS, "objectid", REFERENCE_COLUMNS, VARIABLE_COLUMNS, VALUE_COLUMNS, ONE_VALUE_COLUMNS, TYPE_COLUMNS},
     "$orderby": {"name,workflowid", "starttime desc", "uniquename", "connectionreferencelogicalname", "schemaname"}, "workflowId": "id",
     "$filter": "filter", "@flow": "target row", "@id": "id", "@type": {"380", "10170"},
 }
@@ -520,6 +521,10 @@ OUTPUT = {
     ("flow", "get"): {**ONE_FLOW, "environment": {"id": "id", "name": "name"}},
     ("admin", "run", "list"): [ONE_RUN],
     ("admin", "flow", "list"): [{**ONE_FLOW, "connectors": [APIS]}],
+    ("admin", "flow", "overview"): [{
+        **ONE_FLOW, "connectors": [APIS], "creator": {"name": "name", "disabled": "flag"},
+        "recent_runs": {"last": ONE_RUN, "read": "number", "failed": "number", "unknown": "number", "more": "flag",
+                        "kept_days": "number"}}],
     ("admin", "flow", "get"): {**ONE_FLOW, "connectors": [APIS], "environment": {"id": "id", "name": "name"}},
     ("admin", "flow", "uses"): [{"reference": "reference", "name": "name", "state": STATES, "operations": [{"CurrentWeather"}], "is_trigger": "flag"}],
     ("connection", "list"): [{"id": "connection", "title": "name", "connector": APIS, "health": {"connected"}, "statuses": [{"Connected"}],

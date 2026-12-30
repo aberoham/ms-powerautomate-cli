@@ -120,6 +120,8 @@ def admin(paflow):
     paflow("admin", "flow", "list", "{env}")
     paflow("admin", "flow", "list", "{default_env}", "--details")
     paflow("admin", "flow", "list", "{default_env}", "--deleted")
+    paflow("admin", "flow", "overview", "{env}", "--flow", "workflow:{run_flow}", "--flow", "workflow:{bound_flow}")
+    paflow("admin", "flow", "overview", "{default_env}", "--limit", "2")
     paflow("admin", "flow", "get", "{env}", "workflow:{bound_flow}")
     paflow("admin", "flow", "owners", "{env}", "workflow:{bound_flow}")
     paflow("admin", "flow", "uses", "{env}", "--connector", "shared_msnweather")

@@ -24,6 +24,7 @@ pub mod inventory;
 pub mod odata;
 pub mod origin;
 pub mod output;
+pub mod overview;
 pub mod paging;
 pub mod probe;
 pub mod redact;

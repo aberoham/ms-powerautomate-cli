@@ -319,7 +319,14 @@ fn tell_scope(env: &mut Env, outcome: &Completeness, plain: bool) -> Result<()> 
 /// The columns that hold what somebody or a service wrote, of any length.
 const LONG: [&str; 3] = ["NAME", "TITLE", "WHY"];
 /// The columns that hold a time.
-const TIMES: [&str; 5] = ["CHANGED", "CREATED", "INSTALLED", "MODIFIED", "STARTED"];
+const TIMES: [&str; 6] = [
+    "CHANGED",
+    "CREATED",
+    "INSTALLED",
+    "LAST RUN",
+    "MODIFIED",
+    "STARTED",
+];
 /// What a person sees of a long one.
 const WIDEST: usize = 60;
 
