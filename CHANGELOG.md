@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The plan of `flow disable` and `admin flow disable` says that `paflow` cannot turn the flow on again.
+- `auth refresh` fails when the new token is about to end, where it said that all was well.
+- Ctrl-C ends `flow diff` while it waits for a pipe.
+- A certificate with an empty signature is refused.
+
 ## 0.1.0-rc.4
 
 - When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or

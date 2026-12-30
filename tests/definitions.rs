@@ -564,3 +564,48 @@ async fn a_flow_that_its_row_calls_another_kind_is_not_exported_from_the_service
     assert!(told.to_string().contains("another kind"), "{told}");
     assert_eq!(files.count(), 0);
 }
+
+/// Nobody writes to the pipe, so only the interrupt can end this.
+#[cfg(unix)]
+#[test]
+fn an_interrupt_ends_a_comparison_that_waits_for_a_pipe() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let folder = tempfile::tempdir().unwrap();
+    let pipe = folder.path().join("pipe");
+    assert!(Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap()
+        .success());
+    let mut child = Command::new(assert_cmd::cargo::cargo_bin!("paflow"))
+        .args(["flow", "diff", "--env", "Dev", "Alpha"])
+        .arg(&pipe)
+        .env_clear()
+        .env("PAFLOW_CONFIG_DIR", folder.path())
+        .env("PAFLOW_TOKEN_STORE", "file")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(child.try_wait().unwrap().is_none(), "it did not wait");
+    let interrupt = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status();
+    assert!(interrupt.unwrap().success());
+    let started = Instant::now();
+    let ended = loop {
+        match child.try_wait().unwrap() {
+            Some(status) => break status.code(),
+            None if started.elapsed() > Duration::from_secs(10) => {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("the interrupt did nothing");
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    };
+    assert_eq!(ended, Some(130));
+}
