@@ -454,6 +454,8 @@ action itself is read first (Observed 2026-12-29).
 
 The service can give an action in a loop the same start and end, however long its rounds took (Observed 2026-12-30). Less than a millisecond is
 taken for the same (Assumption). A table shows `-` there, and JSON the 0 that it is.
+Actions in one loop can also all have the end of the loop as their start, and stand before the action that holds them (Observed 2026-12-30). So where
+two have one start, a note says that their order does not tell which ran first. A table for a person leaves the time of a skipped action empty.
 
 **`run actions`** returns actions in the order they started, in every output mode, with the
 service's own position kept as a field. One surveyed tool found failed actions returned

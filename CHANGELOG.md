@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `paflow run actions` leaves the time of a skipped action empty, where it said `0ms`, and says when actions have the same
+  start, so that their order does not tell which ran first.
+- The note of `flow owners` names the service that says whether an account is enabled.
+
 ## 0.1.0-rc.8
 
 - `paflow admin flow overview` shows chosen flows with what starts each, its last run, how many of its newest ten runs failed, and whether Dataverse has

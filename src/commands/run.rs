@@ -487,9 +487,11 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
             row.course.status.as_str().to_owned(),
             row.course.code.clone().unwrap_or_default(),
             row.course.started.clone().unwrap_or_default(),
-            match human && timeless(row) {
-                true => "-".to_owned(),
-                false => row.course.took(),
+            match row.course.status {
+                // It never ran, so it took no time and not 0ms.
+                Status::Skipped if human => String::new(),
+                _ if human && timeless(row) => "-".to_owned(),
+                _ => row.course.took(),
             },
             row.course.why(),
         ]);
@@ -500,6 +502,18 @@ async fn actions(env: &mut Env, options: &Options, args: ActionsArgs) -> Result<
             env.stderr,
             "note: '-' stands where the service gave less than a millisecond from the start to the \
              end, as it does for an action in a loop. --repetitions shows how long each round of one took"
+        )?;
+    }
+    // As with the time that one took, less than a millisecond is none.
+    let tied = |pair: &[Action]| {
+        let both = pair[0].course.start().zip(pair[1].course.start());
+        both.is_some_and(|(one, other)| other.duration_since(one).as_millis() == 0)
+    };
+    if human && rows.windows(2).any(tied) {
+        writeln!(
+            env.stderr,
+            "note: some of these have one and the same start, as those in a loop can. The order \
+             among them does not say which ran first"
         )?;
     }
     let results: Vec<Value> = rows.iter().map(Action::document).collect();

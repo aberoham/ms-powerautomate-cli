@@ -265,10 +265,12 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
     };
     assert_eq!(
         ["Inner", "Skipped", "Alone", "Brief"].map(took),
-        ["-", "0ms", "1.0s", "-"],
+        // The time it started is the last that is said of a skipped one.
+        ["-", "2026-01-01T00:00:02Z", "1.0s", "-"],
         "{text}"
     );
-    assert!(shown.captured.stderr.text().contains("--repetitions"));
+    let note = shown.captured.stderr.text();
+    assert!(note.contains("--repetitions"), "{note}");
     assert_eq!(
         column(&run(&world, &args, 0).await, "duration_ms"),
         [0, 0, 1000, 0]
@@ -277,6 +279,39 @@ async fn an_action_that_took_no_time_at_all_is_not_called_fast() {
         .run(&[&args[..], &["--select", "took", "--plain"]].concat())
         .await;
     assert_eq!(plain.captured.stdout.text(), "0ms\n0ms\n1.0s\n0ms\n");
+}
+
+/// The order of what started at one time is no order.
+#[tokio::test]
+async fn actions_with_one_start_are_told_to_have_no_order() {
+    let at_second = |second: &str| json!(format!("2026-01-01T00:00:{second}Z"));
+    for (one, other, is_told) in [
+        (at_second("02"), at_second("02.000"), true),
+        (at_second("02"), at_second("02.0007"), true),
+        (at_second("02.1"), at_second("02.5"), false),
+        (at_second("02"), at_second("03"), false),
+        (Value::Null, Value::Null, false),
+    ] {
+        let world = world().await;
+        let ended = json!({"endTime": at_second("09")});
+        let skipped = json!({"endTime": at_second("09"), "status": "Skipped"});
+        let rows =
+            json!({"value": [action("One", one.clone(), ended), action("Other", other, skipped)]});
+        let route = at(&format!("/runs/{RUN}/actions"));
+        answer(&world.flow, &route, &[], 200, rows).await;
+        let args = ["run", "actions", ENVIRONMENT, SERVICE, RUN];
+        let shown = world.run(&args).await.captured;
+        let told = "does not say which ran first";
+        assert_eq!(shown.stderr.text().contains(told), is_told, "{one}");
+        // Only the one that ran has a time.
+        let took =
+            shown.stdout.text().matches(".0s").count() + shown.stdout.text().matches(".9s").count();
+        assert_eq!(took, usize::from(!one.is_null()), "{}", shown.stdout.text());
+        for mode in ["--json", "--plain"] {
+            let shown = world.run(&[&args[..], &[mode]].concat()).await.captured;
+            assert!(!shown.stderr.text().contains(told), "{mode}");
+        }
+    }
 }
 
 #[tokio::test]
