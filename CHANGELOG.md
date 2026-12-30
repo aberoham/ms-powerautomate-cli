@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.5
 
 - `paflow flow enable` and `paflow admin flow enable` turn a flow on. It can run at once, so the approval is that of a deletion.
 - `paflow run cancel` cancels one run of a flow of your own.
