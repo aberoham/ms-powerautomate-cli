@@ -399,6 +399,21 @@ const SAMPLES: &[(&str, &str)] = &[
     ("envvar list", "contoso-dev"),
 ];
 
+/// The same with what each needs, for the tests that take a service away.
+#[doc(hidden)]
+pub fn samples() -> Vec<(String, Need)> {
+    let needs = needs(false).into_iter();
+    needs
+        .map(|(name, need)| {
+            let rest = SAMPLES.iter().find(|sample| sample.0 == name);
+            (
+                format!("{name} {}", rest.map_or("", |sample| sample.1)),
+                need,
+            )
+        })
+        .collect()
+}
+
 /// `application` is for a sign-in that can name no environment. A command that
 /// takes `org:<host>` is then judged with it, also where only `--source
 /// dataverse` allows that.

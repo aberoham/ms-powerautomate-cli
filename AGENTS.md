@@ -88,6 +88,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 - `tests/recordings.rs` plays the files of `tests/recordings/` back, without a tenant. `tests/live/` records
   and cleans them ([docs/live-tests.md](docs/live-tests.md)). Every new command gets a scenario there, and its fields in
   `tests/live/tables.py`. What `run.py` writes to `target/live/` is the tenant's data: never commit or quote it.
+- `docs/command-reference.md` and `docs/routes.md` are generated: `PAFLOW_UPDATE_DOCS=1 cargo test --test documents`.
 - Tests never use the real credential store. `Env::in_memory()` has one of its own.
 
 ## Before you finish

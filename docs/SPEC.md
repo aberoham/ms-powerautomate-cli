@@ -1672,9 +1672,11 @@ is a decision for the maintainer (D5).
   servers**, so a request or a token on the wrong host fails the test. A request that no test
   expected answers 418 **and fails the test even if the code swallows the 418**. Exact addresses
   are mounted, query included. Tests never use the real credential store.
-- **Persona suites.** Each read command runs against the same fixture environment as a maker, a
-  Dataverse administrator, a platform administrator and an application user, and with each
-  resource's consent missing in turn. Expected statuses come from `docs/api-notes.md` once observed.
+- **Consents and personas.** `tests/consents.rs` runs each command that needs a service with each service that it needs missing in
+  turn. It refuses with `SignInNeeded`, or answers in part and exits 4. An administrator's commands are tested in
+  `tests/admin.rs`, and an application's in `tests/application.rs`. There is no suite that runs each command as each persona, as was
+  planned: what a role may see is decided by the service, so such a suite would test its own fixtures. Recordings and live
+  sessions show that instead.
 - **Required failure suites:**
   - exact paths, query encoding, scopes, methods and headers for every route;
   - a token that expires between two pages; a store update that fails; an account that changes
@@ -1696,9 +1698,10 @@ is a decision for the maintainer (D5).
   GitHub. It refuses any other `*.dynamics.com` organisation and any `Default-<guid>` that is not
   synthetic.
 
-**Documentation:** `man/paflow.1`, `README.md`, `AGENTS.md`, `SKILL.md`, `docs/auth.md`,
-`docs/command-reference.md`, `docs/troubleshooting.md`, `docs/api-notes.md`, and `docs/routes.md`,
-generated from the route table with each row's support and evidence.
+**Documentation:** `README.md`, `AGENTS.md`, `SKILL.md`, `docs/auth.md`, `docs/troubleshooting.md` and `docs/api-notes.md`.
+`docs/command-reference.md` is generated from the commands' help, and `docs/routes.md` from the route table with each row's support
+and evidence. `tests/documents.rs` compares them with the code. There is no manual page: it would say what the command reference and
+`--help` say, and neither the archives nor the Homebrew formula carry one.
 
 **CI and release** are copied from `spo`: Linux, macOS and Windows; `clippy -D warnings`;
 `cargo deny`; the lint workflow; signed and notarised macOS builds; the Homebrew tap. Versions stay
@@ -1832,8 +1835,8 @@ have been used on a tenant that was not made for tests, every version is a pre-r
 ### Phase 6: finishing what there is
 
 - **6.1** Signing a release restarts a `trustd` that does not see the job's keychain. Built. **6.2** What reviews left open: a renewed token about to
-  end, an interrupt while a pipe is read, a certificate without a signature.
-- **6.3** `SKILL.md`, and `--wrap-untrusted` (section 7.4). **6.4** The rest of the documentation of section 10, and the persona suites, each built or struck out.
+  end, an interrupt while a pipe is read, a certificate without a signature. Built.
+- **6.3** `SKILL.md`, and `--wrap-untrusted` (section 7.4). Built. **6.4** The rest of the documentation of section 10, and the persona suites, each built or struck out. Built, apart from what section 10 says is left out.
 
 ### Phase 7: deleting, and coming back from it
 
