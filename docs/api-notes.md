@@ -15,6 +15,9 @@ specification. No name, address, id or count of the tenant is here.
   gives the scope back in that form. The form with two slashes was not tried.
 - **Q2, other services.** The refresh token of a sign-in for the flow service was redeemed for the Power
   Platform API and for a Dataverse organisation, without another prompt. Consent to all three existed.
+- **Renewing began to fail within a day of the sign-in** with 400 `AADSTS530035`, "Access has been blocked by security defaults", for
+  `paflow` and for Azure CLI (Observed 2026-12-29). Microsoft says that security defaults block device codes. That this is the cause, and that it
+  reaches a sign-in made earlier, is an Assumption.
 - Both ways of signing in work: device code, and the browser with PKCE on a loopback address. The
   registration has "Allow public client flows" switched on. Device code was not tried without it.
 - An access token lasted between 60 and 90 minutes.

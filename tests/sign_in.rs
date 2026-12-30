@@ -485,6 +485,31 @@ async fn r01_a_failed_sign_in_never_looks_like_success() {
     });
     let message = failure(&world.login(&[]).await);
     assert!(message.contains("AADSTS50105"), "{message}");
+    assert!(!message.contains("--browser"), "{message}");
+    // Security defaults block device codes, and another way is there.
+    let world = World::new().await;
+    world.fake.with(|state| {
+        state.refuse_asking.insert("service.flow", 530_035);
+    });
+    let message = failure(&world.login(&[]).await);
+    assert!(
+        message.contains("the same command with --browser"),
+        "{message}"
+    );
+    // One who came with the browser is not sent there again.
+    let mut world = World::new().await;
+    world.browser = "error=access_denied&error_description=AADSTS530035%3A+nein";
+    let message = failure(&world.login(&["--browser"]).await);
+    assert!(message.contains("AADSTS530035"), "{message}");
+    assert!(!message.contains("--browser"), "{message}");
+    // Nobody knows how a saved sign-in was made.
+    let world = World::new().await;
+    results(&world.login(&[]).await);
+    world.fake.with(|state| {
+        state.refuse_silently.insert("service.flow", 530_035);
+    });
+    let message = failure(&world.run(&["auth", "refresh", "--json"]).await);
+    assert!(message.contains("was made with a device code"), "{message}");
 
     // The same for a later service, once the first is signed in to.
     for silently in [true, false] {
