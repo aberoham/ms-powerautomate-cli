@@ -13,7 +13,7 @@ specification. No name, address, id or count of the tenant is here.
   so whether a user can consent alone is still open.
 - **Q1, without `Activity.Read.All`** (2026-12-30, an administrator on flows of their own, with a registration made for it). A token with `Flows.Read.All`
   alone read the flows, one flow, its runs, one run, its actions and the history of its trigger. With `Flows.Manage.All` it cancelled a run, and with
-  `User` it read the administrators' lists of flows and runs. The repetitions of a loop were not tried. So `paflow` no longer asks for it.
+  `User` it read the administrators' lists of flows and runs. The repetitions of a loop came with `Flows.Read.All` alone too. So `paflow` no longer asks for it.
 - **What is asked for and not consented to costs the renewal:** a refresh for both, of an account with consent to `Flows.Read.All` alone, was 400 `invalid_grant`,
   `AADSTS65001`. An interactive sign-in that asked for both ended with consent to both, though the registration names one.
 - **Q2, "Allow public client flows" off** (2026-12-30): the browser sign-in and its renewal work.
