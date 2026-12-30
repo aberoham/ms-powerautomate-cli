@@ -681,14 +681,18 @@ class Recording(Folder):
             if words[1] == "update" and words[-2] == "--yes" and not same:
                 code = 3
             elif "--expect-digest" in words:
+                (self.folder / addon.PERMIT).unlink()
                 self.held = text
             if self.count == self.fails:
+                if self.late:
+                    raise run.subprocess.TimeoutExpired(command, 400)
                 code = 1
             return types.SimpleNamespace(returncode=code, stdout=json.dumps({"results": results}), stderr="")
 
         with mock.patch.object(run.subprocess, "run", program), mock.patch("builtins.print") as said:
             # At the change itself, whose answer was lost, and at each look after it.
-            for self.fails, stops in ((None, False), (5, True), (6, True), (7, True), (8, True)):
+            for self.fails, stops, self.late in ((None, False, False), (5, True, False), (5, True, True), (6, True, False), (6, True, True),
+                                                 (7, True, False), (8, True, False)):
                 self.count, self.held = 0, "before"
                 for file in (clean.SAVED_DEFINITION, clean.CHANGED_DEFINITION):
                     (self.folder / file).unlink(missing_ok=True)
@@ -702,6 +706,16 @@ class Recording(Folder):
                     run.put_back(run.scenarios.flow_update, paflow)
                     self.assertFalse(paflow.good)
                 self.assertEqual("before", self.held, self.fails)
+            # Another run changed it, and this one nothing: it is left.
+            self.fails, self.count, self.held = 3, 0, "before"
+            for file in (clean.SAVED_DEFINITION, clean.CHANGED_DEFINITION):
+                (self.folder / file).unlink(missing_ok=True)
+            untouched = run.Run("paflow", self.folder, {}, SETTINGS, True)
+            with self.assertRaises(run.Stopped):
+                run.scenarios.flow_update(untouched)
+            self.held = tables.CHANGED_TEXT
+            run.put_back(run.scenarios.flow_update, untouched)
+            self.assertEqual(tables.CHANGED_TEXT, self.held)
             # Somebody else changed it: it is left, and the file is named.
             self.held = "newer"
             run.put_back(run.scenarios.flow_update, paflow)

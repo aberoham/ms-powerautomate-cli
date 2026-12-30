@@ -43,6 +43,8 @@ class Run:
         self.checked = set()
         # Of the last plan that `--dry-run` showed.
         self.digest = self.version = ""
+        # Whether the proxy let a change of this run through.
+        self.sent = False
 
     def filled(self, arg):
         """A placeholder can stand after a word, as in `service:{flow}`."""
@@ -74,8 +76,14 @@ class Run:
             # One plan, one change: the same command again gets no second one.
             self.checked.discard(whole)
         args = [*args, "--json"]
-        done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
-                              capture_output=True, text=True, encoding="utf-8", timeout=400)
+        approved = (self.raw / addon.PERMIT).exists()
+        try:
+            done = subprocess.run([self.program, *map(self.filled, args)], env=self.env,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=400)
+        except subprocess.TimeoutExpired:
+            done = subprocess.CompletedProcess(args, None, "", "it took too long")
+        # The proxy takes the permit away with the change that it lets through.
+        self.sent |= approved and not (self.raw / addon.PERMIT).exists()
         try:
             shown = json.loads(done.stdout) if done.stdout.strip() else None
         except ValueError:
@@ -147,7 +155,7 @@ def changed(args):
 def put_back(scenario, run):
     """After a stop in the middle. It goes through the same plan and the same permit as the change did, so it changes nothing that
     somebody else has changed since."""
-    if not (run.raw / CHANGED_DEFINITION).exists():
+    if not run.sent:
         return
     try:
         scenario.undo(run)
