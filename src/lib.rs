@@ -35,3 +35,4 @@ pub mod secrets;
 pub mod solution;
 pub mod subject;
 pub mod token;
+pub mod untrusted;

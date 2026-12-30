@@ -31,6 +31,7 @@ use crate::output::{
     error_value, escape_invisible, sanitize, sanitize_multiline, Completeness, Document,
     OutputFormat, OutputOptions,
 };
+use crate::untrusted::Marker;
 
 /// The command line. Clap never reads the process environment here: flag
 /// defaults come from `Env::vars` (see `FlagDefaults`).
@@ -111,7 +112,7 @@ goes to standard error [env: PAFLOW_RESULTS_ONLY=true]"
     #[arg(
         long,
         global = true,
-        help = "Refuse every command that changes something in the tenant \
+        help = "Refuse every change in the tenant; a --dry-run still works \
 [env: PAFLOW_NO_WRITE=true]"
     )]
     no_write: bool,
@@ -143,6 +144,13 @@ content [env: PAFLOW_VERBOSE=true]"
         help = "Write the same to a new file in this folder, as JSON [env: PAFLOW_TRACE]"
     )]
     trace: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "In JSON, put text that somebody else may have written between [UNTRUSTED:<id>] \
+markers [env: PAFLOW_WRAP_UNTRUSTED=true]"
+    )]
+    wrap_untrusted: bool,
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -190,6 +198,7 @@ struct FlagDefaults {
     no_input: bool,
     no_write: bool,
     verbose: bool,
+    wrap_untrusted: bool,
     account: Option<String>,
     env: Option<String>,
     select: Option<String>,
@@ -219,6 +228,7 @@ impl FlagDefaults {
             no_input: flag("PAFLOW_NO_INPUT")?,
             no_write: flag("PAFLOW_NO_WRITE")?,
             verbose: flag("PAFLOW_VERBOSE")?,
+            wrap_untrusted: flag("PAFLOW_WRAP_UNTRUSTED")?,
             account: text("PAFLOW_ACCOUNT")?,
             env: text("PAFLOW_ENV")?,
             select: text("PAFLOW_SELECT")?,
@@ -280,6 +290,12 @@ impl Outcome {
             document,
         }
     }
+}
+
+/// The tree of commands, for tests that compare documents with it.
+#[doc(hidden)]
+pub fn command() -> clap::Command {
+    Cli::command()
 }
 
 /// Runs the process's own command line and returns its exit code.
@@ -578,7 +594,17 @@ async fn drive<P>(
     // Read on its own, so that another invalid variable still gets its error
     // in JSON when asked.
     let json_default = variable(&env.vars, "PAFLOW_JSON").unwrap_or(false);
-    let mut printer = Printer::default();
+    // Of what was typed and not of what was parsed, for an error in either.
+    // A variable that is neither true nor false marks too.
+    let wrap = args
+        .iter()
+        .take_while(|arg| *arg != "--")
+        .any(|arg| arg == "--wrap-untrusted")
+        || variable(&env.vars, "PAFLOW_WRAP_UNTRUSTED").unwrap_or(true);
+    let mut printer = Printer {
+        wrap,
+        ..Printer::default()
+    };
     let mut outcome = match (parsed, FlagDefaults::from_vars(&env.vars)) {
         (Ok((globals, payload)), Ok(defaults)) => {
             let options = OutputOptions {
@@ -673,15 +699,34 @@ fn output_format(cli: &GlobalArgs, defaults: &FlagDefaults) -> OutputFormat {
 #[derive(Debug, Default)]
 struct Printer {
     stdout_failed: bool,
+    /// `--wrap-untrusted`.
+    wrap: bool,
 }
 
 impl Printer {
+    /// Puts markers around what others may have written. Secrets go first, so
+    /// that they are looked for in the text as it came.
+    fn wrapped(&self, env: &Env, documents: &mut [&mut Value]) -> Result<()> {
+        if self.wrap {
+            let marker = Marker::new()?;
+            for document in documents {
+                **document = env.redactor.redact_value(document);
+                marker.document(document);
+            }
+        }
+        Ok(())
+    }
+
     /// The scope that `--results-only` leaves out of the results is written
     /// first, and results whose scope could not be told are not printed.
     fn deliver(&mut self, env: &mut Env, outcome: Outcome) -> Outcome {
-        let Some(document) = outcome.document else {
+        let Some(mut document) = outcome.document else {
             return outcome;
         };
+        let parts = std::iter::once(&mut document.stdout).chain(&mut document.scope);
+        if let Err(error) = self.wrapped(env, &mut parts.collect::<Vec<_>>()) {
+            return self.fail(env, true, &error);
+        }
         let unprintable = || {
             PaflowError::message(
                 "refusing to print the result: a part of it outside a JSON string, such as a \
@@ -723,7 +768,13 @@ impl Printer {
     fn fail(&mut self, env: &mut Env, json_mode: bool, error: &PaflowError) -> Outcome {
         let message = safe_message(env, error);
         if json_mode && !self.stdout_failed {
-            if let Some((stdout, bytes)) = printable(env, &error_value(error, &message), true) {
+            let mut document = error_value(error, &message);
+            // Without a marker the message is not shown.
+            if self.wrapped(env, &mut [&mut document]).is_err() {
+                let error = PaflowError::message("could not draw a random marker");
+                document = error_value(&error, &error.to_string());
+            }
+            if let Some((stdout, bytes)) = printable(env, &document, true) {
                 return match env.stdout.write_all(&bytes) {
                     Ok(()) => Outcome::finished(
                         1,

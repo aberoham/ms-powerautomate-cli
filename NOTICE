@@ -12,6 +12,7 @@ suit Power Automate and maintained separately:
 - `src/auth.rs`: the device code and browser sign-in, with its tests;
 - `src/cli.rs`, `src/config.rs`, `src/env.rs`, `src/error.rs`,
   `src/redact.rs`, and the terminal sanitiser in `src/output.rs`;
+- the markers of `src/untrusted.rs`, and the check of links in `tests/documents.rs`;
 - the checks on folders and links in `src/files.rs`, from its `src/config.rs`;
 - `tests/fixture_lint.rs`, `tests/cli.rs` and `tests/support/`;
 - `tests/recordings.rs` and the scripts in `tests/live/`;

@@ -655,7 +655,12 @@ pub async fn disable(
     administrator: bool,
 ) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, &session.credential, administrator)?;
+    safety::allowed(
+        options,
+        &session.credential,
+        administrator,
+        args.approval.dry_run(),
+    )?;
     let stop = match administrator {
         true => &ADMIN_STOP_FLOW,
         false => &STOP_FLOW,
@@ -771,7 +776,12 @@ pub async fn delete(
     administrator: bool,
 ) -> Result<Outcome> {
     let session = Session::open(env, options)?;
-    safety::allowed(options, &session.credential, administrator)?;
+    safety::allowed(
+        options,
+        &session.credential,
+        administrator,
+        args.change.approval.dry_run(),
+    )?;
     let remove = match administrator {
         true => &ADMIN_DELETE_FLOW,
         false => &DELETE_FLOW,

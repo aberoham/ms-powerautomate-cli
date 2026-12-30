@@ -339,3 +339,49 @@ async fn another_request_than_the_recorded_ones_is_refused() {
     other["exchanges"][0]["requestHeaders"]["prefer"] = "respond-async".into();
     assert!(play(&other, &mut String::new()).await.is_err());
 }
+
+/// The names in the recordings were made up, so it is known what has to be marked.
+#[test]
+fn every_name_in_a_recording_is_marked_and_every_id_is_not() {
+    use ms_powerautomate_cli::untrusted::Marker;
+    fn compare(before: &Value, after: &Value, key: &str, seen: &mut [usize; 2]) {
+        match (before, after) {
+            (Value::String(before), Value::String(after)) => {
+                let is_marked = after.starts_with("[UNTRUSTED:") && after.contains(before);
+                assert!(is_marked || before == after, "{key}: {after}");
+                let names = ["Contoso Flow", "Contoso Solution", "Made-up name", "value "];
+                if names.iter().any(|name| before.contains(name)) {
+                    assert!(is_marked, "{key}: {after}");
+                    seen[0] += 1;
+                }
+                if ["id", "state", "status", "code"].contains(&key) {
+                    assert!(!is_marked, "{key}: {after}");
+                    seen[1] += 1;
+                }
+            }
+            (Value::Array(before), Value::Array(after)) => {
+                for (before, after) in before.iter().zip(after) {
+                    compare(before, after, key, seen);
+                }
+            }
+            (Value::Object(before), Value::Object(after)) => {
+                for (key, value) in before {
+                    compare(value, &after[key], key, seen);
+                }
+            }
+            _ => assert_eq!(before, after),
+        }
+    }
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recordings");
+    let mut seen = [0, 0];
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let text = std::fs::read(entry.unwrap().path()).unwrap();
+        let recording: Value = serde_json::from_slice(&text).unwrap();
+        for step in recording["steps"].as_array().unwrap() {
+            let mut marked = step["stdout"].clone();
+            Marker::new().unwrap().document(&mut marked);
+            compare(&step["stdout"], &marked, "", &mut seen);
+        }
+    }
+    assert!(seen.iter().all(|count| *count > 100), "{seen:?}");
+}

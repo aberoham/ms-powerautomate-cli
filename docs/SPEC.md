@@ -161,7 +161,8 @@ is refused before sending.
 The write flags arrive with the first write, in phase W (section 7): `--dry-run`, `--yes`,
 `--expect-digest HEX`, `--accept-unconditional`, `--no-write`, `--backup-dir DIR`. **None of them
 can be set by a variable**, except `PAFLOW_NO_WRITE=1`: nothing in an environment can approve a
-write. `--accept-unconditional` and `--backup-dir` arrive with `flow delete`, the first write that needs them.
+write. `--no-write` lets a dry run through, which sends no change. An agent that had to lift it to show a
+plan would have it lifted when it matters. `--accept-unconditional` and `--backup-dir` arrive with `flow delete`, the first write that needs them.
 
 `PAFLOW_CONFIG_DIR` moves the configuration. **No variable or flag changes an endpoint.** A
 Dataverse organisation that cannot be discovered is named as the target itself, `org:<host>`
@@ -1368,7 +1369,7 @@ plan and in the result.
 - **The file is read before the flow, in both plans,** so that the read of the flow stays the last thing before the request. The digest covers the
   SHA-256 of the file. Its path is shown beside the target and is not in the digest. If the second read
   finds other bytes or fails, the result is `not_sent`, exit 1. What happens to the file after that read is not noticed.
-- **It loosens nothing.** `--no-write` and the access level refuse before the file is opened. The flow must be off, the approval is
+- **It loosens nothing.** `--no-write`, for all but a dry run, and the access level refuse before the file is opened. The flow must be off, the approval is
   the same, and the copy is saved as before. The warning that the copy has no definition stays, and names the file instead of
   saying how to make one.
 - **The file is only read.** It is not moved, changed or put into the copy, which would be a second place for the secrets in it.
@@ -1403,9 +1404,12 @@ someone else.
   characters are removed. JSON holds them as escapes, so nothing is lost.
 - **`--json` keeps service data in fields of its own.** The tool never puts the service's text
   into a field that suggests a command to run.
-- **`--wrap-untrusted`** wraps every such value in a tag that carries a random value made for that
-  run, so that text inside a flow's description cannot close it. `SKILL.md` tells agents to set
-  `PAFLOW_WRAP_UNTRUSTED=1`.
+- **`--wrap-untrusted`** puts every such value in JSON between markers that carry a random value made for that
+  run, so that text inside a flow's description cannot close them. `SKILL.md` tells agents to set
+  `PAFLOW_WRAP_UNTRUSTED=1`. **Everything is marked except what is known to be harmless:** a GUID, a time, one plain word in a field
+  that holds a state or an id, and what `covers` says in the `outcome`. So a field that is new is marked until somebody has looked
+  at it, and some of the tool's own sentences are marked too, because they name a flow. Not marked: the names of fields
+  inside a definition, standard error apart from the scope of `--results-only`, tables, and files.
 
 ### 7.5 Secrets and files
 

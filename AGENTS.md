@@ -51,6 +51,7 @@ request with `PAFLOW_LINT_FILES=<file> cargo test --test fixture_lint -- --ignor
 | `cli.rs` | parsing, global options, interrupt, printing, exit codes |
 | `env.rs` | everything a command reads or writes outside its arguments, so that tests can replace it |
 | `output.rs` | the result envelope, `Completeness`, terminal sanitising |
+| `untrusted.rs` | `--wrap-untrusted`: a new field is marked until it is listed there as harmless |
 | `files.rs` | the one way a file is written |
 | `config.rs`, `secrets.rs` | `config.json` and the credential store |
 | `cloud.rs`, `origin.rs` | the only source of hosts, and which one a URL is on |

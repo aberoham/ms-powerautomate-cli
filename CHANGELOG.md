@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [SKILL.md](SKILL.md) tells a coding agent how to use `paflow`.
+- `--wrap-untrusted`, or `PAFLOW_WRAP_UNTRUSTED=1`, puts text in JSON that somebody else may have written between markers.
+- `--dry-run` works under `--no-write` and `PAFLOW_NO_WRITE=1`, which it did not. It sends no change.
+
 ## 0.1.0-rc.4
 
 - When `paflow admin flow delete` can save no definition, the plan says how to keep it, with the command that an owner or

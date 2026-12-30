@@ -32,9 +32,15 @@ const FORMAT: &str = "paflow.plan/1";
 const DEADLINE: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_secs(3);
 
-/// Refused before anything is asked of a service, a dry run too.
-pub fn allowed(options: &Options, credential: &Credential, administrator: bool) -> Result<()> {
-    if options.no_write {
+/// Refused before anything is asked of a service. `--no-write` lets a dry run
+/// through, which sends no change, so that nobody has to lift it for a plan.
+pub fn allowed(
+    options: &Options,
+    credential: &Credential,
+    administrator: bool,
+    dry_run: bool,
+) -> Result<()> {
+    if options.no_write && !dry_run {
         return Err(PaflowError::NotSent(
             "--no-write, or PAFLOW_NO_WRITE, forbids it".to_owned(),
         ));
@@ -270,6 +276,12 @@ pub struct Approval {
         help = "Change something only if the plan is the one with this digest"
     )]
     expect_digest: Option<String>,
+}
+
+impl Approval {
+    pub fn dry_run(&self) -> bool {
+        self.dry_run
+    }
 }
 
 /// Why a plan was not sent.
